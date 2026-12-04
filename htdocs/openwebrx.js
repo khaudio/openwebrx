@@ -236,6 +236,7 @@ function scale_setup() {
     scale_canvas.addEventListener("touchmove", process_touch, false);
     scale_canvas.addEventListener("touchend", process_touch, false);
     scale_canvas.addEventListener("touchstart", process_touch, false);
+    scale_canvas.addEventListener("touchcancel", process_touch, false);
     resize_scale();
     var frequency_container = $("#openwebrx-frequency-container");
     frequency_container.on("mousemove", frequency_container_mousemove, false);
@@ -548,9 +549,60 @@ var touch_id2 = -1;
 var touch_zoom0;
 var touch_dst0;
 
+function touch_in_list(list, id) {
+    for (var i = 0 ; i < list.length ; ++i) {
+        if (list[i].identifier == id) return true;
+    }
+    return false;
+}
+
+// Tells if a finger we have been keeping track of has left the screen
+// without us being told. That is the case if this event does not know it.
+function touch_is_gone(evt, id) {
+    if (evt.type == "touchstart") {
+        // A finger that goes down now is a new one, even if it has got
+        // the identifier of the one we know, as it does on Android.
+        return touch_in_list(evt.changedTouches, id) || !touch_in_list(evt.touches, id);
+    }
+    return !touch_in_list(evt.touches, id) && !touch_in_list(evt.changedTouches, id);
+}
+
+// Makes the mouse handlers forget about the button they believe to be
+// down, without that having the effect of a click.
+function touch_release_mouse() {
+    canvas_mouse_down = false;
+    canvas_drag = false;
+    if (canvas_container) canvas_container.style.cursor = "crosshair";
+
+    if (scale_canvas_drag_params.drag) {
+        getDemodulators().forEach(function(d) { d.envelope.drag_end(); });
+        if (scale_canvas) scale_canvas.style.cursor = "default";
+    }
+    scale_canvas_drag_params.drag = false;
+    scale_canvas_drag_params.mouse_down = false;
+}
+
+// Ends whatever the fingers were doing.
+function touch_abort() {
+    touch_id1 = -1;
+    touch_id2 = -1;
+    touch_release_mouse();
+}
+
 function process_touch(evt) {
     var t0 = null;
     var type = "";
+
+    // A finger we believe to be down may be gone without us ever being
+    // told. iOS does that to a touch it takes over for a gesture of its
+    // own, such as a swipe from the edge of the screen. iOS also gives
+    // every new touch an identifier that has not been used before, so we
+    // would be waiting for that finger forever and ignore all the others.
+    if ((touch_id1 >= 0) && touch_is_gone(evt, touch_id1)) {
+        touch_abort();
+    } else if ((touch_id2 >= 0) && touch_is_gone(evt, touch_id2)) {
+        touch_id2 = -1;
+    }
 
     switch(evt.type)
     {
@@ -576,6 +628,9 @@ function process_touch(evt) {
                                 touch_zoom0 = zoom_level;
                                 touch_dst0  = Math.abs(t2.clientX - t1.clientX);
                                 touch_id2   = t2.identifier;
+                                // Two fingers zoom. The first one is no longer
+                                // dragging, and it is not going to click either.
+                                touch_release_mouse();
                                 break;
                             }
                         }
@@ -665,6 +720,12 @@ function process_touch(evt) {
                     }
                 }
             }
+            break;
+
+        case "touchcancel":
+            // The system has taken the touch away from us
+            touch_abort();
+            break;
     }
 
     // If first finger has changed its state, simulate mouse event
@@ -677,8 +738,12 @@ function process_touch(evt) {
             false, 0/*left*/, null);
 
         t0.target.dispatchEvent(mouseEvt);
-        evt.preventDefault();
     }
+
+    // Whatever the fingers do here is ours to deal with. The browser must
+    // not scroll or zoom the page for it, or make up mouse events of its
+    // own. This includes the second finger of a pinch.
+    if (evt.cancelable) evt.preventDefault();
 }
 
 function canvas_mousedown(evt) {
@@ -1350,6 +1415,7 @@ function init_canvas_container() {
     canvas_container.addEventListener("touchmove", process_touch, false);
     canvas_container.addEventListener("touchend", process_touch, false);
     canvas_container.addEventListener("touchstart", process_touch, false);
+    canvas_container.addEventListener("touchcancel", process_touch, false);
     var frequency_container = $("#openwebrx-frequency-container");
     frequency_container.on("wheel", canvas_mousewheel, false);
 }
@@ -1624,6 +1690,7 @@ function initSpectrum() {
     canvas.addEventListener("touchmove", process_touch, false);
     canvas.addEventListener("touchend", process_touch, false);
     canvas.addEventListener("touchstart", process_touch, false);
+    canvas.addEventListener("touchcancel", process_touch, false);
 
     // Create spectrum display
     spectrum = new Spectrum(canvas, 150);
