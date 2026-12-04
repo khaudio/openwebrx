@@ -1,10 +1,11 @@
 """Listens the way a page would, in a mode that follows calls, and prints what the server says about it:
 what is decoded (metadata), where the server moves the listener (tuned), errors, and how much audio arrives.
 
-Usage: python ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--restore] [--key KEY]
+Usage: python ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--restore] [--key KEY]
   MOD         the modulation to listen in, for example dsdp25q
   --profile   switch the SDR to the profile of this name first. THIS CHANGES WHAT EVERY LISTENER HEARS.
   --freq      tune to this frequency in Hz, in place of the one the profile starts on
+  --gain      set the gain of the SDR first, for example LNA=32,VGA=20. This too is for every listener.
   --restore   switch back to the profile that was active, when done
   --key       the receiver's magic key, if profiles are locked
 """
@@ -22,7 +23,7 @@ def option(name, takes_value=True):
     return value
 
 
-PROFILE, FREQ, KEY = option("--profile"), option("--freq"), option("--key")
+PROFILE, FREQ, KEY, GAIN = option("--profile"), option("--freq"), option("--key"), option("--gain")
 RESTORE = option("--restore", False)
 host, port, seconds, mod = args[0], int(args[1]), float(args[2]), args[3]
 
@@ -117,6 +118,8 @@ class Probe:
             message = json.loads(payload.decode("utf-8", "replace"))
             kind, value = message.get("type"), message.get("value")
             if kind == "config":
+                if "rf_gain" in value and value["rf_gain"] != self.config.get("rf_gain"):
+                    self.say("gain     %s" % value["rf_gain"])
                 self.config.update(value)
             elif kind == "profiles":
                 self.profiles = value
@@ -157,6 +160,13 @@ if PROFILE:
     if wanted[0] != previous:
         probe.select(wanted[0])
         probe.say("switched to profile: %s" % names[wanted[0]])
+
+if GAIN:
+    params = {"gain": {name: float(value) for name, value in (part.split("=") for part in GAIN.split(","))}}
+    if KEY:
+        params["key"] = KEY
+    probe.send({"type": "setgain", "params": params})
+    probe.pump(1)
 
 center = probe.config["center_freq"]
 frequency = int(FREQ) if FREQ else probe.config.get("start_freq", center)
