@@ -142,47 +142,85 @@ body.has-theme #openwebrx-digimode-content-container .gradient {
 /*
     Phosphor themes: one colour on black.
 
-    Radio gear has looked like this before. Green is the phosphor of the tubes
-    in old spectrum analysers and radar scopes, red is the light that is used
-    at night to keep the eyes adapted to the dark. A theme of this kind only
-    has to pick its colour. Everything else is shared, and applies to any
-    theme whose name starts with "phosphor-".
+    Radio gear has looked like this before: the tubes of old spectrum analysers
+    and radar scopes had a single phosphor, and showed everything in its colour.
 
-      --phosphor        text, lines and whatever is switched on
-      --phosphor-soft   text of lesser importance
-      --phosphor-line   outlines, tracks and other things that are not read
-      --phosphor-deep   filled areas
-      --phosphor-glow   the glow around the frequency display
+    A theme of this kind only has to name that colour:
+
+        body.theme-phosphor-<name> { --phosphor: <colour>; }
+
+    Everything else is shared, and applies to any theme whose name starts with
+    "phosphor-". A new one also needs:
+
+      - its waterfall colours, in UI.themeWfColors (htdocs/lib/UI.js) and as a
+        waterfall of the same name in owrx/waterfall.py
+      - an entry in both lists of the receiver panel (htdocs/index.html)
+      - an entry among the themes in the settings (owrx/controllers/settings/general.py)
+
+    test/test_themes.py fails if any of that is missing or does not match.
 */
-
-/* Theme: phosphor green */
 body.theme-phosphor-green {
     --phosphor: #00FF41;
-    --phosphor-soft: #00B32D;
-    --phosphor-line: #007A1F;
-    --phosphor-deep: #003B00;
-    --phosphor-glow: rgba(0, 255, 65, 0.6);
 }
 
-/* Theme: phosphor red. Red only, which is easy on eyes that are used to the dark. */
+/* red only, which is easy on eyes that are used to the dark */
 body.theme-phosphor-red {
     --phosphor: #FF3B30;
-    --phosphor-soft: #D4281E;
-    --phosphor-line: #8A1008;
-    --phosphor-deep: #3D0500;
-    --phosphor-glow: rgba(255, 59, 48, 0.6);
 }
 
+body.theme-phosphor-yellow {
+    --phosphor: #FFD21F;
+}
+
+/* a blue that is light enough to be read on black, which a pure blue is not */
+body.theme-phosphor-blue {
+    --phosphor: #4DA6FF;
+}
+
+body.theme-phosphor-white {
+    --phosphor: #E6E6E6;
+}
+
+/*
+    How it works.
+
+    Each part of the page is covered by a layer of the theme's colour, the
+    glass, which lets through only as much of that colour as there is light
+    underneath it. And everything underneath loses its own colours first, so
+    that it is brightness alone that counts. White comes out in the colour of
+    the theme, grey in a darker shade of it, and black stays black.
+
+    This takes care of what cannot be given a colour from a stylesheet: the
+    pictures, the icons, and what is drawn by script, like the scale and the
+    filter envelope. It also means that the rules below do not use the colour
+    of the theme where they are under the glass. They use white and shades of
+    grey, the inks, and leave the colour to the glass.
+
+    The waterfall is not under the glass. It gets colours of its own, see
+    UI.themeWfColors.
+*/
 body[class*="theme-phosphor-"] {
+    /* the inks: what things are drawn with under the glass */
+    --ink: #FFFFFF;
+    /* text of lesser importance */
+    --ink-soft: #D0D0D0;
+    /* outlines, tracks and other things that are not read */
+    --ink-line: #7A7A7A;
+    /* filled areas */
+    --ink-deep: #3A3A3A;
+    /* the same shades of the colour itself, for the few things that are not under the glass */
+    --phosphor-soft: color-mix(in srgb, var(--phosphor) 82%, #000);
+    --phosphor-line: color-mix(in srgb, var(--phosphor) 48%, #000);
+    --phosphor-deep: color-mix(in srgb, var(--phosphor) 23%, #000);
     /* for the parts of the page that follow the simpler themes above */
     --theme-color1: #000000;
     --theme-color2: #000000;
     --theme-gradient-color1: #000000;
     --theme-gradient-color2: #000000;
     /* what the level on the squelch slider is drawn with, see setSquelchSliderBackground() */
-    --squelch-level-open: var(--phosphor);
-    --squelch-level-closed: var(--phosphor-line);
-    --squelch-level-rest: var(--phosphor-deep);
+    --squelch-level-open: var(--ink);
+    --squelch-level-closed: var(--ink-line);
+    --squelch-level-rest: var(--ink-deep);
     /* the colour of the browser's own bars, where it has any */
     --theme-chrome: #000000;
     background-color: #000;
@@ -190,25 +228,16 @@ body[class*="theme-phosphor-"] {
 }
 
 body[class*="theme-phosphor-"] ::selection {
-    background: var(--phosphor);
+    background: var(--ink);
     color: #000;
 }
 
 body[class*="theme-phosphor-"] :focus-visible {
-    outline: 1px solid var(--phosphor);
+    outline: 1px solid var(--ink);
     outline-offset: 1px;
 }
 
-/*
-    The glass. A layer of the theme's colour over each part of the page, which
-    lets through only as much of that colour as there is light underneath it.
-    White comes out in the colour of the theme and black stays black, like on
-    a tube that has a single phosphor. This takes care of what cannot be given
-    a colour from here: pictures, icons, and what is drawn by script, like the
-    scale and the filter envelope.
-
-    The waterfall is left out. It gets colours of its own, see UI.themeWfColors.
-*/
+/* The glass */
 body[class*="theme-phosphor-"] #openwebrx-frequency-container {
     position: relative;
     isolation: isolate;
@@ -235,35 +264,40 @@ body[class*="theme-phosphor-"] .webrx-cross-freq::after {
     z-index: 10000;
 }
 
-/* Colours that have little or nothing of the theme's colour in them would come
-   out black under the glass. These lose their colour first, so that it is their
-   brightness that counts. */
-body[class*="theme-phosphor-"] #openwebrx-bandplan-canvas,
-body[class*="theme-phosphor-"] .webrx-rx-avatar,
-body[class*="theme-phosphor-"] .openwebrx-meta-slot,
-body[class*="theme-phosphor-"] .openwebrx-message-panel table {
+/* ...and what is under it loses its colours. This cannot be done on the parts of the
+   page themselves, since the glass belongs to them and would lose its colour, too. */
+body[class*="theme-phosphor-"] .webrx-top-container > *,
+body[class*="theme-phosphor-"] #openwebrx-frequency-container > *,
+body[class*="theme-phosphor-"] .openwebrx-panel > *,
+body[class*="theme-phosphor-"] .openwebrx-dialog > *,
+body[class*="theme-phosphor-"] .openwebrx-plugin-window > *,
+body[class*="theme-phosphor-"] .openwebrx-overlay > *,
+body[class*="theme-phosphor-"] .openwebrx-bubble > *,
+body[class*="theme-phosphor-"] .webrx-cross-freq > * {
     filter: grayscale(1);
 }
 
-/* Header */
+/* the picture in the header is a background, which takes a different way of losing its colours */
 body[class*="theme-phosphor-"] .webrx-top-container {
-    background-color: #000;
+    background-color: #777;
+    background-blend-mode: luminosity;
 }
 
+/* Header */
 body[class*="theme-phosphor-"] .webrx-top-bar {
     background: rgba(0, 0, 0, 0.6);
 }
 
 body[class*="theme-phosphor-"] .webrx-rx-texts h1 {
-    color: var(--phosphor);
+    color: var(--ink);
 }
 
 body[class*="theme-phosphor-"] .webrx-rx-texts div {
-    color: var(--phosphor-soft);
+    color: var(--ink-soft);
 }
 
 body[class*="theme-phosphor-"] .openwebrx-main-buttons {
-    color: var(--phosphor);
+    color: var(--ink);
     text-shadow: none;
 }
 
@@ -290,7 +324,7 @@ body[class*="theme-phosphor-"] #webrx-canvas-background {
 }
 
 body[class*="theme-phosphor-"] .openwebrx-spectrum-container.expanded {
-    border-bottom-color: var(--phosphor-line);
+    border-bottom-color: var(--ink-line);
 }
 
 /* The three kinds of bookmarks, told apart by how they are filled rather than by colour */
@@ -329,7 +363,7 @@ body[class*="theme-phosphor-"] .openwebrx-dialog,
 body[class*="theme-phosphor-"] .openwebrx-plugin-window,
 body[class*="theme-phosphor-"] .openwebrx-bubble {
     background-color: #000;
-    color: var(--phosphor);
+    color: var(--ink);
     border-radius: 4px;
     /* an outline, since a border would change the size of the panel */
     outline: 1px solid var(--phosphor-line);
@@ -341,31 +375,37 @@ body[class*="theme-phosphor-"] .openwebrx-plugin-window {
     border-color: transparent;
 }
 
-/* this one has never had a background, and is all bars */
+/* This one has never had a background, and is all bars. Without a background the glass
+   would have nothing to work on but itself, and show as a slab of colour in between the
+   bars. So it goes without, and its bars are given the colour of the theme directly. */
 body[class*="theme-phosphor-"] #openwebrx-panel-status {
     background-color: transparent;
+    color: var(--phosphor);
     outline: none;
 }
 
-/* ...and without a background, the glass would show as a slab of colour in between the bars */
 body[class*="theme-phosphor-"] #openwebrx-panel-status::after {
     content: none;
 }
 
+body[class*="theme-phosphor-"] #openwebrx-panel-status > * {
+    filter: none;
+}
+
 body[class*="theme-phosphor-"] .openwebrx-overlay {
     background-color: #000;
-    color: var(--phosphor);
+    color: var(--ink);
 }
 
 body[class*="theme-phosphor-"] .webrx-cross-freq {
-    color: var(--phosphor);
+    color: var(--ink);
     background: #000;
     border-radius: 2px;
 }
 
 body[class*="theme-phosphor-"] .openwebrx-panel a,
 body[class*="theme-phosphor-"] .webrx-rx-photo-desc a {
-    color: var(--phosphor);
+    color: var(--ink);
     text-decoration: underline;
 }
 
@@ -375,67 +415,67 @@ body[class*="theme-phosphor-"] .webrx-mouse-freq,
 body[class*="theme-phosphor-"] #openwebrx-clock-utc,
 body[class*="theme-phosphor-"] #openwebrx-smeter-db,
 body[class*="theme-phosphor-"] #openwebrx-messages .chatname {
-    color: var(--phosphor-soft);
+    color: var(--ink-soft);
 }
 
 body[class*="theme-phosphor-"] .openwebrx-section-divider {
-    border-bottom: 1px solid var(--phosphor-line);
+    border-bottom: 1px solid var(--ink-line);
 }
 
 body[class*="theme-phosphor-"] .openwebrx-dialog .buttons {
-    border-top-color: var(--phosphor-line);
+    border-top-color: var(--ink-line);
 }
 
 /* errors cannot be red here, so they are underlined */
 body[class*="theme-phosphor-"] .webrx-error {
-    color: var(--phosphor);
+    color: var(--ink);
     text-decoration: underline;
 }
 
 /* The frequency is what this is all about, so it is the one thing that glows */
 body[class*="theme-phosphor-"] .webrx-actual-freq {
-    color: var(--phosphor);
-    text-shadow: 0 0 6px var(--phosphor-glow), 0 0 14px var(--phosphor-glow);
+    color: var(--ink);
+    text-shadow: 0 0 6px rgba(255, 255, 255, 0.6), 0 0 14px rgba(255, 255, 255, 0.6);
 }
 
 body[class*="theme-phosphor-"] .webrx-actual-freq .digit:hover {
     color: #000;
-    background: var(--phosphor);
+    background: var(--ink);
     border-radius: 0;
     text-shadow: none;
 }
 
 body[class*="theme-phosphor-"] .webrx-actual-freq .input-group input {
-    border-right-color: var(--phosphor-line);
+    border-right-color: var(--ink-line);
 }
 
 /* Buttons. What is switched on is shown the way a terminal would: reversed. */
 body[class*="theme-phosphor-"] .openwebrx-button {
     background: #000;
-    color: var(--phosphor);
+    color: var(--ink);
     border-radius: 2px;
     /* a shadow on the inside in place of a border, which would change the size */
-    box-shadow: inset 0 0 0 1px var(--phosphor-line);
+    box-shadow: inset 0 0 0 1px var(--ink-line);
 }
 
 body[class*="theme-phosphor-"] .openwebrx-button:hover {
-    background: var(--phosphor-deep);
-    color: var(--phosphor);
+    background: var(--ink-deep);
+    color: var(--ink);
     filter: none;
 }
 
 body[class*="theme-phosphor-"] .openwebrx-button:active,
 body[class*="theme-phosphor-"] .openwebrx-demodulator-button.highlighted,
 body[class*="theme-phosphor-"] .openwebrx-button.highlighted {
-    background: var(--phosphor);
+    background: var(--ink);
     color: #000;
     box-shadow: none;
     filter: none;
 }
 
 body[class*="theme-phosphor-"] .openwebrx-demodulator-button.same-mod {
-    color: var(--phosphor);
-    box-shadow: inset 0 0 0 1px var(--phosphor);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 /* icons are white on a dark button. on a button that is switched on, they have to be dark. */
@@ -445,7 +485,7 @@ body[class*="theme-phosphor-"] .openwebrx-button:active svg {
 }
 
 body[class*="theme-phosphor-"] .openwebrx-record-button {
-    color: var(--phosphor);
+    color: var(--ink);
 }
 
 /* Lists and text fields */
@@ -454,8 +494,8 @@ body[class*="theme-phosphor-"] .openwebrx-panel input,
 body[class*="theme-phosphor-"] .openwebrx-dialog select,
 body[class*="theme-phosphor-"] .openwebrx-dialog input {
     background-color: #000;
-    color: var(--phosphor);
-    border-color: var(--phosphor-line);
+    color: var(--ink);
+    border-color: var(--ink-line);
     border-radius: 2px;
 }
 
@@ -464,9 +504,10 @@ body[class*="theme-phosphor-"] .openwebrx-panel select,
 body[class*="theme-phosphor-"] .openwebrx-dialog select,
 body[class*="theme-phosphor-"] .openwebrx-panel input:not([type=range]):not([type=checkbox]),
 body[class*="theme-phosphor-"] .openwebrx-dialog input:not([type=range]):not([type=checkbox]) {
-    box-shadow: inset 0 0 0 1px var(--phosphor-line);
+    box-shadow: inset 0 0 0 1px var(--ink-line);
 }
 
+/* the lists that open are drawn by the system, outside of the page and of the glass */
 body[class*="theme-phosphor-"] .openwebrx-panel select option,
 body[class*="theme-phosphor-"] .openwebrx-dialog select option {
     background-color: #000;
@@ -485,61 +526,62 @@ body[class*="theme-phosphor-"] input[type=checkbox] {
     vertical-align: middle;
     border-radius: 0;
     background: #000;
-    box-shadow: inset 0 0 0 1px var(--phosphor-soft);
+    box-shadow: inset 0 0 0 1px var(--ink-soft);
 }
 
 body[class*="theme-phosphor-"] input[type=checkbox]:checked {
-    background: var(--phosphor);
-    box-shadow: inset 0 0 0 1px var(--phosphor-soft), inset 0 0 0 3px #000;
+    background: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink-soft), inset 0 0 0 3px #000;
 }
 
 /* Sliders */
 body[class*="theme-phosphor-"] input[type=range]::-webkit-slider-runnable-track {
-    background: var(--phosphor-deep);
-    background: var(--track-background, var(--phosphor-deep));
-    border-color: var(--phosphor-line);
+    background: var(--ink-deep);
+    background: var(--track-background, var(--ink-deep));
+    border-color: var(--ink-line);
     box-shadow: none;
 }
 
 body[class*="theme-phosphor-"] input[type=range]::-moz-range-track {
-    background: var(--phosphor-deep);
-    background: var(--track-background, var(--phosphor-deep));
-    border-color: var(--phosphor-line);
+    background: var(--ink-deep);
+    background: var(--track-background, var(--ink-deep));
+    border-color: var(--ink-line);
     box-shadow: none;
 }
 
 body[class*="theme-phosphor-"] input[type=range]::-webkit-slider-thumb {
-    background: var(--phosphor);
+    background: var(--ink);
     border-color: #000;
     box-shadow: none;
 }
 
 body[class*="theme-phosphor-"] input[type=range]::-moz-range-thumb {
-    background: var(--phosphor);
+    background: var(--ink);
     border-color: #000;
     box-shadow: none;
 }
 
 body[class*="theme-phosphor-"] input[type=range]:disabled::-webkit-slider-thumb {
-    background: var(--phosphor-line);
+    background: var(--ink-line);
 }
 
 body[class*="theme-phosphor-"] input[type=range]:disabled::-moz-range-thumb {
-    background: var(--phosphor-line);
+    background: var(--ink-line);
 }
 
 /* Meters and bars */
 body[class*="theme-phosphor-"] #openwebrx-smeter {
-    background-color: var(--phosphor-deep);
+    background-color: var(--ink-deep);
     border-radius: 0;
 }
 
 /* the script gives this bar a colour that tells the state of the squelch, which is of no use here */
 body[class*="theme-phosphor-"] .openwebrx-smeter-bar {
-    background: var(--phosphor) !important;
+    background: var(--ink) !important;
     border-radius: 0;
 }
 
+/* these are in the panel that has no glass, so this is the colour of the theme itself */
 body[class*="theme-phosphor-"] .openwebrx-progressbar {
     background-color: #000;
     color: var(--phosphor);
@@ -565,11 +607,11 @@ body[class*="theme-phosphor-"] .openwebrx-progressbar--over .openwebrx-progressb
 
 /* Scrollbars of the log and the message panels */
 body[class*="theme-phosphor-"] .nano .nano-pane {
-    background: var(--phosphor-deep);
+    background: var(--ink-deep);
 }
 
 body[class*="theme-phosphor-"] .nano .nano-slider {
-    background: var(--phosphor-soft) !important;
+    background: var(--ink-soft) !important;
 }
 
 /* Panels of the digital modes */
@@ -583,19 +625,19 @@ body[class*="theme-phosphor-"] #openwebrx-digimode-content-container .gradient {
 }
 
 body[class*="theme-phosphor-"] #openwebrx-cursor-blink {
-    background-color: var(--phosphor);
+    background-color: var(--ink);
 }
 
 body[class*="theme-phosphor-"] .openwebrx-meta-slot,
 body[class*="theme-phosphor-"] .openwebrx-meta-slot:not(.active) {
     background-color: #000;
-    color: #FFF;
-    filter: grayscale(1);
-    box-shadow: inset 0 0 0 1px #777;
+    color: var(--ink);
+    filter: none;
+    box-shadow: inset 0 0 0 1px var(--ink-line);
 }
 
 body[class*="theme-phosphor-"] .openwebrx-meta-slot.active {
-    background-color: #FFF;
+    background-color: var(--ink);
     color: #000;
 }
 
@@ -606,9 +648,9 @@ body[class*="theme-phosphor-"] #openwebrx-panel-adsb-message tbody {
 body[class*="theme-phosphor-"] #openwebrx-dialog-search-bookmarks .search-results tr:nth-child(odd),
 body[class*="theme-phosphor-"] #openwebrx-dialog-search-bookmarks .search-results tr:nth-child(even) {
     background-color: #000;
-    color: var(--phosphor);
+    color: var(--ink);
 }
 
 body[class*="theme-phosphor-"] #openwebrx-dialog-search-bookmarks .search-results tr:nth-child(odd) {
-    background-color: var(--phosphor-deep);
+    background-color: var(--ink-deep);
 }

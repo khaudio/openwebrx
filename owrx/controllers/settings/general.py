@@ -266,6 +266,9 @@ class GeneralSettingsController(SettingsFormController):
                         Option("night", "Night"),
                         Option("phosphor-green", "Phosphor Green"),
                         Option("phosphor-red", "Phosphor Red"),
+                        Option("phosphor-yellow", "Phosphor Yellow"),
+                        Option("phosphor-blue", "Phosphor Blue"),
+                        Option("phosphor-white", "Phosphor White"),
                     ]
                 ),
                 DropdownInput(
