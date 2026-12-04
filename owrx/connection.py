@@ -19,6 +19,7 @@ from owrx.websocket import Handler
 from queue import Queue, Full, Empty
 from abc import ABCMeta, abstractmethod
 import json
+import os
 import threading
 import struct
 import time
@@ -28,6 +29,14 @@ import logging
 logger = logging.getLogger(__name__)
 
 PoisonPill = object()
+
+# With OPENWEBRX_CLIENT_DEBUG=1 in the environment of the server, the receiver pages are asked to report what is going
+# on at their end: what their screen looks like, where touches go and what comes of them, what the browser does to
+# the audio. Their reports end up in our log. This is for finding out what happens on a device one cannot look into.
+CLIENT_DEBUG = os.environ.get("OPENWEBRX_CLIENT_DEBUG", "") not in ("", "0")
+# what a single connection gets to write into our log: this many reports, each no longer than that
+CLIENT_LOG_LIMIT = 500
+CLIENT_LOG_MAX_LENGTH = 500
 
 # number of messages that may be waiting for a client to take them
 SEND_QUEUE_SIZE = 100
@@ -61,6 +70,8 @@ class Client(Handler, metaclass=ABCMeta):
         self.multithreadingQueue = Queue(SEND_QUEUE_SIZE)
         # number of perishable messages this client has missed since it was not keeping up
         self.dropped = 0
+        # number of reports this client has written into our log
+        self.clientLogCount = 0
 
         def mp_passthru():
             run = True
@@ -141,6 +152,18 @@ class Client(Handler, metaclass=ABCMeta):
             # tell the connection why. it would not know otherwise, and neither would the log.
             self.conn.close(socketError=True, reason="send queue is full, client is not keeping up")
             self.close(error=True)
+
+    def handleClientLog(self, message):
+        """
+        Puts a report from the page into our log, if we have asked for those.
+        """
+        if not CLIENT_DEBUG or self.clientLogCount >= CLIENT_LOG_LIMIT:
+            return
+        self.clientLogCount += 1
+        text = str(message["value"] if "value" in message else "")[:CLIENT_LOG_MAX_LENGTH]
+        # this comes from somebody else and goes into our log, so it is plain text on a single line or nothing
+        text = "".join(c if c.isprintable() else " " for c in text)
+        logger.info("client %s: %s", getattr(self.conn, "client", "unknown"), text)
 
     def _drop(self):
         self.dropped += 1
@@ -349,7 +372,13 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
 
         globalConfig = Config.get().filter(*OpenWebRxReceiverClient.global_config_keys)
         self.configSubs.append(globalConfig.wire(writeConfig))
-        writeConfig(globalConfig.__dict__())
+        config = globalConfig.__dict__()
+        if CLIENT_DEBUG:
+            # ask the page to tell us what is going on at its end, and note what it is that we are talking to
+            config["client_debug"] = True
+            headers = getattr(self.conn.handler, "headers", None) or {}
+            logger.info("client %s: user agent %s", getattr(self.conn, "client", "unknown"), headers.get("User-Agent"))
+        writeConfig(config)
 
     def onStateChange(self, state: SdrSourceState):
         if state is SdrSourceState.RUNNING:
@@ -435,6 +464,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                             message["text"],
                             message["name"] if "name" in message else None
                         )
+
+                elif message["type"] == "clientlog":
+                    self.handleClientLog(message)
 
                 elif message["type"] == "txcontrol":
                     if "action" in message and "params" in message:
