@@ -1,0 +1,474 @@
+import logging
+import os
+import queue
+import socket
+import struct
+import sys
+import threading
+import time
+import unittest
+from socketserver import _SocketWriter
+from unittest.mock import patch
+
+from owrx.websocket import WebSocketConnection, Handler
+
+OPCODE_CONTINUATION = 0x00
+OPCODE_TEXT = 0x01
+OPCODE_BINARY = 0x02
+OPCODE_CLOSE = 0x08
+OPCODE_PING = 0x09
+OPCODE_PONG = 0x0A
+
+# how long we are willing to wait for the server to do something
+TIMEOUT = 2
+# pause between two parts of a frame; long enough for the server to pick up the first part on its own
+GAP = 0.02
+
+BODY = b'{"type":"dspcontrol","params":{"offset_freq":1500}}'
+
+
+def client_frame(opcode, payload=b"", fin=True, mask=None, length_code=None):
+    """
+    Builds a frame the way a client sends it, which is masked.
+
+    length_code forces a specific length encoding (126 or 127) even if the payload would fit a shorter one.
+    """
+    if mask is None:
+        mask = os.urandom(4)
+    first = (0x80 if fin else 0x00) | opcode
+    size = len(payload)
+    if length_code is None:
+        length_code = 127 if size > 0xFFFF else 126 if size > 125 else size
+    if length_code == 127:
+        header = bytes([first, 0x80 | 127]) + struct.pack("!Q", size)
+    elif length_code == 126:
+        header = bytes([first, 0x80 | 126]) + struct.pack("!H", size)
+    else:
+        header = bytes([first, 0x80 | size])
+    return header + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+
+
+class FakeRequestHandler(object):
+    """
+    Stands in for the http.server request handler that owns the socket in production.
+    """
+
+    def __init__(self, sock):
+        self.connection = sock
+        self.rfile = sock.makefile("rb", -1)
+        self.wfile = _SocketWriter(sock)
+        self.client_address = ("192.0.2.1", 54321)
+        self.headers = {"Upgrade": "websocket", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="}
+
+
+class RecordingHandler(Handler):
+    def __init__(self):
+        self.messages = queue.Queue()
+        self.closed = 0
+        self.failOn = None
+
+    def handleTextMessage(self, connection, message: str):
+        if message == self.failOn:
+            raise RuntimeError("handler failure requested by test")
+        self.messages.put(("text", message))
+
+    def handleBinaryMessage(self, connection, data: bytes):
+        self.messages.put(("binary", data))
+
+    def handleClose(self):
+        self.closed += 1
+
+
+class LogRecorder(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.records = []
+
+    def emit(self, record):
+        self.records.append(record)
+
+
+@unittest.skipIf(sys.platform == "win32", "the websocket read loop uses select() on a pipe, which windows cannot do")
+class WebSocketTestCase(unittest.TestCase):
+    def setUp(self):
+        self.serverSocket, self.clientSocket = socket.socketpair()
+        self.clientSocket.settimeout(TIMEOUT)
+        self.messageHandler = RecordingHandler()
+        self.connection = None
+        self.thread = None
+        # exceptions that made it out of WebSocketConnection.handle()
+        self.escaped = []
+
+        self.log = LogRecorder()
+        logger = logging.getLogger("owrx.websocket")
+        self.previousLevel = logger.level
+        logger.setLevel(logging.DEBUG)
+        logger.addHandler(self.log)
+
+    def tearDown(self):
+        try:
+            if self.connection is not None:
+                self.connection.close()
+                self.thread.join(TIMEOUT * 5)
+                self.connection.cancelPing()
+                self.assertFalse(self.thread.is_alive(), "websocket loop is still running")
+                self.assertEqual([], self.escaped, "exception escaped from handle()")
+        finally:
+            logger = logging.getLogger("owrx.websocket")
+            logger.removeHandler(self.log)
+            logger.setLevel(self.previousLevel)
+            if self.connection is not None:
+                self.connection.handler.rfile.close()
+            self.clientSocket.close()
+            self.serverSocket.close()
+
+    def connect(self, requestHandler=None):
+        if requestHandler is None:
+            requestHandler = FakeRequestHandler(self.serverSocket)
+        self.connection = WebSocketConnection(requestHandler, self.messageHandler)
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+        response = b""
+        while not response.endswith(b"\r\n\r\n"):
+            response += self.readExactly(1)
+        self.assertTrue(response.startswith(b"HTTP/1.1 101 "), response)
+
+    def _serve(self):
+        try:
+            self.connection.handle()
+        except Exception as e:
+            self.escaped.append(e)
+
+    def send(self, *parts):
+        """
+        Sends the parts as separate writes, pausing in between so that the server sees them one at a time.
+        """
+        for index, part in enumerate(parts):
+            if index:
+                time.sleep(GAP)
+            self.clientSocket.sendall(part)
+
+    def readExactly(self, size):
+        data = b""
+        while len(data) < size:
+            chunk = self.clientSocket.recv(size - len(data))
+            if not chunk:
+                self.fail("server closed the connection while we were expecting {0} more bytes".format(size - len(data)))
+            data += chunk
+        return data
+
+    def readFrame(self):
+        """
+        Reads one frame as sent by the server and returns it as (opcode, payload).
+        """
+        header = self.readExactly(2)
+        self.assertTrue(header[0] & 0x80, "server sent a fragmented frame")
+        self.assertFalse(header[1] & 0x80, "server sent a masked frame")
+        size = header[1] & 0x7F
+        if size == 126:
+            (size,) = struct.unpack("!H", self.readExactly(2))
+        elif size == 127:
+            (size,) = struct.unpack("!Q", self.readExactly(8))
+        return header[0] & 0x0F, self.readExactly(size)
+
+    def nextMessage(self, hint=None):
+        try:
+            return self.messageHandler.messages.get(timeout=TIMEOUT)
+        except queue.Empty:
+            self.fail("no message was delivered to the handler" + ("" if hint is None else " ({0})".format(hint)))
+
+    def assertNoMessage(self):
+        time.sleep(GAP * 3)
+        self.assertTrue(self.messageHandler.messages.empty(), "unexpected message delivered to the handler")
+
+    def assertAlive(self):
+        """
+        Checks that the connection is open and that the server has not lost its place in the stream.
+        """
+        self.clientSocket.sendall(client_frame(OPCODE_TEXT, b"still there?"))
+        self.assertEqual(("text", "still there?"), self.nextMessage("connection should still be alive"))
+        self.assertTrue(self.connection.open)
+        self.assertEqual(0, self.messageHandler.closed)
+
+    def assertClosed(self, timeout=TIMEOUT):
+        self.thread.join(timeout)
+        self.assertFalse(self.thread.is_alive(), "websocket loop is still running")
+        self.assertFalse(self.connection.open)
+        self.assertEqual(1, self.messageHandler.closed, "handleClose() must be called exactly once")
+        self.assertIsNone(self.connection.interruptPipeRecv, "interrupt pipe has not been cleaned up")
+        self.assertIsNone(self.connection.interruptPipeSend, "interrupt pipe has not been cleaned up")
+
+    def warnings(self):
+        return [r.getMessage() for r in self.log.records if r.levelno >= logging.WARNING]
+
+
+class PartialFrameTest(WebSocketTestCase):
+    """
+    A frame may arrive in as many pieces as the network sees fit. None of that may be visible to the handler.
+    """
+
+    def testFrameInOnePiece(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, BODY))
+        self.assertEqual(("text", BODY.decode()), self.nextMessage())
+        self.assertAlive()
+
+    def testFrameOneByteAtATime(self):
+        self.connect()
+        for byte in client_frame(OPCODE_TEXT, BODY):
+            self.clientSocket.sendall(bytes([byte]))
+            time.sleep(0.002)
+        self.assertEqual(("text", BODY.decode()), self.nextMessage())
+        self.assertNoMessage()
+        self.assertAlive()
+
+    def testFrameSplitAtEveryPosition(self):
+        self.connect()
+        frame = client_frame(OPCODE_TEXT, BODY)
+        for position in range(1, len(frame)):
+            self.send(frame[:position], frame[position:])
+            self.assertEqual(("text", BODY.decode()), self.nextMessage("split at byte {0}".format(position)))
+        self.assertNoMessage()
+        self.assertAlive()
+
+    def testSplitDoesNotMakeParserLoseItsPlace(self):
+        # with this masking key, a parser that forgets the header it has already read takes the key for a
+        # complete unmasked text frame and hands "AB" to the handler
+        frame = client_frame(OPCODE_TEXT, BODY, mask=bytes([0x81, 0x02, 0x41, 0x42]))
+        self.connect()
+        self.send(frame[:2], frame[2:])
+        self.assertEqual(("text", BODY.decode()), self.nextMessage())
+        self.assertNoMessage()
+        self.assertAlive()
+
+    def testPongSplitBetweenHeaderAndMaskingKey(self):
+        pong = client_frame(OPCODE_PONG)
+        self.connect()
+        self.send(pong[:2], pong[2:])
+        self.assertNoMessage()
+        self.assertAlive()
+
+    def testTwoFramesInOnePiece(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, b"first") + client_frame(OPCODE_TEXT, b"second"))
+        self.assertEqual(("text", "first"), self.nextMessage())
+        self.assertEqual(("text", "second"), self.nextMessage())
+        self.assertAlive()
+
+    def testFrameBoundaryInsideAPiece(self):
+        first = client_frame(OPCODE_TEXT, b"first")
+        second = client_frame(OPCODE_TEXT, b"second")
+        third = client_frame(OPCODE_TEXT, b"third")
+        self.connect()
+        self.send(first + second[:4], second[4:] + third[:1], third[1:])
+        self.assertEqual(("text", "first"), self.nextMessage())
+        self.assertEqual(("text", "second"), self.nextMessage())
+        self.assertEqual(("text", "third"), self.nextMessage())
+        self.assertAlive()
+
+    def testSixteenBitLengthSplitInsidePayload(self):
+        payload = os.urandom(3000)
+        frame = client_frame(OPCODE_BINARY, payload)
+        self.assertEqual(126, frame[1] & 0x7F)
+        self.connect()
+        self.send(frame[:3], frame[3:1000], frame[1000:])
+        self.assertEqual(("binary", payload), self.nextMessage())
+        self.assertAlive()
+
+    def testFrameAlreadyBufferedByRequestParser(self):
+        # the request is parsed through a buffered reader. if a client sends its first frame right behind the
+        # request, that reader has already taken it off the socket by the time the websocket takes over.
+        self.clientSocket.sendall(b"\n" + client_frame(OPCODE_TEXT, b"early bird"))
+        requestHandler = FakeRequestHandler(self.serverSocket)
+        self.assertEqual(b"\n", requestHandler.rfile.readline())
+        self.connect(requestHandler)
+        self.assertEqual(("text", "early bird"), self.nextMessage())
+        self.assertAlive()
+
+
+class FrameFormatTest(WebSocketTestCase):
+    def testSixtyFourBitLength(self):
+        payload = os.urandom(70000)
+        frame = client_frame(OPCODE_BINARY, payload)
+        self.assertEqual(127, frame[1] & 0x7F)
+        self.connect()
+        self.send(frame)
+        self.assertEqual(("binary", payload), self.nextMessage())
+        self.assertAlive()
+
+    def testSixtyFourBitLengthForSmallPayload(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, b"tiny", length_code=127))
+        self.assertEqual(("text", "tiny"), self.nextMessage())
+        self.assertAlive()
+
+    def testOversizedFrameIsRejected(self):
+        self.connect()
+        # the header is all we send. the server must not wait for a payload it is not going to accept.
+        self.send(bytes([0x80 | OPCODE_BINARY, 0x80 | 127]) + struct.pack("!Q", 16 * 1024 * 1024))
+        self.assertEqual((OPCODE_CLOSE, struct.pack("!H", 1009)), self.readFrame())
+        self.assertClosed()
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testUnmaskedFrameIsAccepted(self):
+        # not what the standard asks of a client, but we have always accepted it
+        self.connect()
+        self.send(bytes([0x80 | OPCODE_TEXT, 5]) + b"plain")
+        self.assertEqual(("text", "plain"), self.nextMessage())
+        self.assertAlive()
+
+    def testEmptyMessage(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT))
+        self.assertEqual(("text", ""), self.nextMessage())
+        self.assertAlive()
+
+    def testInvalidUtf8ClosesConnection(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, b"\xff\xfe\xfd"))
+        self.assertEqual((OPCODE_CLOSE, struct.pack("!H", 1007)), self.readFrame())
+        self.assertClosed()
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testPingIsAnsweredWithItsPayload(self):
+        self.connect()
+        self.send(client_frame(OPCODE_PING, b"marco"))
+        self.assertEqual((OPCODE_PONG, b"marco"), self.readFrame())
+        self.send(client_frame(OPCODE_PING))
+        self.assertEqual((OPCODE_PONG, b""), self.readFrame())
+        self.assertAlive()
+
+    def testHandlerExceptionDoesNotCloseConnection(self):
+        self.messageHandler.failOn = "boom"
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, b"boom"))
+        self.assertAlive()
+
+
+class FragmentationTest(WebSocketTestCase):
+    def testFragmentedMessageWithPingInBetween(self):
+        self.connect()
+        self.send(
+            client_frame(OPCODE_TEXT, b"one ", fin=False),
+            client_frame(OPCODE_CONTINUATION, b"two ", fin=False),
+            client_frame(OPCODE_PING, b"in between"),
+            client_frame(OPCODE_CONTINUATION, b"three"),
+        )
+        self.assertEqual((OPCODE_PONG, b"in between"), self.readFrame())
+        self.assertEqual(("text", "one two three"), self.nextMessage())
+        self.assertNoMessage()
+        self.assertAlive()
+
+    def testFragmentedBinaryMessage(self):
+        self.connect()
+        self.send(client_frame(OPCODE_BINARY, b"\x00\x01", fin=False) + client_frame(OPCODE_CONTINUATION, b"\x02"))
+        self.assertEqual(("binary", b"\x00\x01\x02"), self.nextMessage())
+        self.assertAlive()
+
+    def testMultiByteCharacterSplitAcrossFragments(self):
+        encoded = "größer".encode("utf-8")
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, encoded[:3], fin=False) + client_frame(OPCODE_CONTINUATION, encoded[3:]))
+        self.assertEqual(("text", "größer"), self.nextMessage())
+        self.assertAlive()
+
+    def testFragmentedMessageOverLimitIsRejected(self):
+        with patch("owrx.websocket.MAX_MESSAGE_SIZE", 1000):
+            self.connect()
+            self.send(
+                client_frame(OPCODE_BINARY, bytes(400), fin=False),
+                client_frame(OPCODE_CONTINUATION, bytes(400), fin=False),
+                client_frame(OPCODE_CONTINUATION, bytes(400)),
+            )
+            self.assertEqual((OPCODE_CLOSE, struct.pack("!H", 1009)), self.readFrame())
+            self.assertClosed()
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testContinuationWithoutMessageIsRejected(self):
+        self.connect()
+        self.send(client_frame(OPCODE_CONTINUATION, b"lost"))
+        self.assertEqual((OPCODE_CLOSE, struct.pack("!H", 1002)), self.readFrame())
+        self.assertClosed()
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testNewMessageInsideFragmentedMessageIsRejected(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, b"one ", fin=False) + client_frame(OPCODE_TEXT, b"two"))
+        self.assertEqual((OPCODE_CLOSE, struct.pack("!H", 1002)), self.readFrame())
+        self.assertClosed()
+        self.assertTrue(self.messageHandler.messages.empty())
+
+
+class CloseTest(WebSocketTestCase):
+    def testPeerClosingConnectionIsNotAnError(self):
+        self.connect()
+        self.assertAlive()
+        self.clientSocket.close()
+        self.assertClosed()
+        self.assertEqual([], self.warnings())
+
+    def testPeerClosingConnectionInsideFrameIsReported(self):
+        frame = client_frame(OPCODE_TEXT, BODY)
+        self.connect()
+        self.send(frame[:10])
+        time.sleep(GAP)
+        self.clientSocket.close()
+        self.assertClosed()
+        self.assertIn("incomplete read on websocket; closing connection", self.warnings())
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testStalledFrameIsClosedAfterDeadline(self):
+        frame = client_frame(OPCODE_TEXT, BODY)
+        with patch("owrx.websocket.FRAME_TIMEOUT", 0.4):
+            self.connect()
+            start = time.monotonic()
+            self.send(frame[:10])
+            self.thread.join(0.2)
+            self.assertTrue(self.thread.is_alive(), "connection closed before the deadline")
+            self.assertClosed()
+            elapsed = time.monotonic() - start
+        self.assertGreaterEqual(elapsed, 0.4)
+        self.assertLess(elapsed, 1.5)
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testFrameCompletedBeforeDeadlineIsDelivered(self):
+        frame = client_frame(OPCODE_TEXT, BODY)
+        with patch("owrx.websocket.FRAME_TIMEOUT", 0.4):
+            self.connect()
+            self.send(frame[:10])
+            time.sleep(0.2)
+            self.send(frame[10:])
+            self.assertEqual(("text", BODY.decode()), self.nextMessage())
+            # the deadline of the completed frame must be gone now
+            time.sleep(0.5)
+            self.assertAlive()
+
+    def testCloseFrameIsAnsweredWithSameStatus(self):
+        self.connect()
+        self.send(client_frame(OPCODE_CLOSE, struct.pack("!H", 1001) + b"going away"))
+        self.assertEqual((OPCODE_CLOSE, struct.pack("!H", 1001)), self.readFrame())
+        self.assertClosed()
+        self.assertEqual([], self.warnings())
+
+    def testCloseFrameWithoutStatus(self):
+        self.connect()
+        self.send(client_frame(OPCODE_CLOSE))
+        self.assertEqual((OPCODE_CLOSE, b""), self.readFrame())
+        self.assertClosed()
+        self.assertEqual([], self.warnings())
+
+    def testFramesBehindCloseFrameAreIgnored(self):
+        self.connect()
+        self.send(client_frame(OPCODE_CLOSE) + client_frame(OPCODE_TEXT, b"too late"))
+        self.assertEqual((OPCODE_CLOSE, b""), self.readFrame())
+        self.assertClosed()
+        self.assertTrue(self.messageHandler.messages.empty())
+
+    def testClosingFromServerSideSendsCloseFrame(self):
+        self.connect()
+        self.assertAlive()
+        self.connection.close()
+        self.assertEqual((OPCODE_CLOSE, b""), self.readFrame())
+        self.assertClosed()
+        self.assertEqual([], self.warnings())

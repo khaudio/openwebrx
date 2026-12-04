@@ -4,32 +4,49 @@ import hashlib
 import json
 from multiprocessing import Pipe
 import select
+import struct
 import threading
+import time
 from abc import ABC, abstractmethod
 from datetime import datetime
-from ssl import SSLWantReadError
+from ssl import SSLWantReadError, SSLWantWriteError
 
 import logging
 
 logger = logging.getLogger(__name__)
 
+OPCODE_CONTINUATION = 0x00
 OPCODE_TEXT_MESSAGE = 0x01
 OPCODE_BINARY_MESSAGE = 0x02
 OPCODE_CLOSE = 0x08
 OPCODE_PING = 0x09
 OPCODE_PONG = 0x0A
 
+# status codes for close frames, see RFC 6455 section 7.4.1
+CLOSE_PROTOCOL_ERROR = 1002
+CLOSE_INVALID_DATA = 1007
+CLOSE_MESSAGE_TOO_BIG = 1009
+
+# the largest message we accept from a client, in bytes. what clients send us is small, so this is generous.
+MAX_MESSAGE_SIZE = 1024 * 1024
+# the time a client gets to deliver the rest of a frame once the first part of it has arrived, in seconds
+FRAME_TIMEOUT = 30
+# control frames cannot carry more payload than this, see RFC 6455 section 5.5
+MAX_CONTROL_PAYLOAD = 125
+
 
 class WebSocketException(IOError):
     pass
 
 
-class IncompleteRead(WebSocketException):
-    pass
+class ProtocolError(WebSocketException):
+    """
+    The client has sent something we cannot accept. The code is what we tell it in our close frame.
+    """
 
-
-class Drained(WebSocketException):
-    pass
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
 
 
 class Handler(ABC):
@@ -67,6 +84,16 @@ class WebSocketConnection(object):
         self.open = True
         self.socketError = False
         self.sendLock = threading.Lock()
+        # bytes that have been received, but do not make up a complete frame yet
+        self.recvBuffer = bytearray()
+        # point in time at which the frame at the start of recvBuffer must be complete; None if there is no such frame
+        self.frameDeadline = None
+        # opcode and payloads of a fragmented message that is still missing its final frame
+        self.fragmentOpcode = None
+        self.fragments = []
+        self.fragmentSize = 0
+        # status code to put into our close frame; None for no status
+        self.closeCode = None
 
         headers = {key.lower(): value for key, value in self.handler.headers.items()}
         if "upgrade" not in headers:
@@ -169,10 +196,15 @@ class WebSocketConnection(object):
         return self.open
 
     def interrupt(self):
-        if self.interruptPipeSend is None:
+        pipe = self.interruptPipeSend
+        if pipe is None:
             logger.debug("interrupt with closed pipe")
             return
-        self.interruptPipeSend.send(bytes(0x00))
+        try:
+            pipe.send(bytes(0x00))
+        except (OSError, ValueError):
+            # the read loop has ended and closed the pipe while we were getting here
+            logger.debug("interrupt with closed pipe")
 
     def handle(self):
         WebSocketConnection.connections.append(self)
@@ -189,8 +221,8 @@ class WebSocketConnection(object):
             else:
                 logger.debug("websocket loop ended; sending close frame")
 
-                header = self.get_header(0, OPCODE_CLOSE)
-                self._sendBytes(header)
+                payload = b"" if self.closeCode is None else struct.pack("!H", self.closeCode)
+                self._sendBytes(self.get_header(len(payload), OPCODE_CLOSE) + payload)
 
             try:
                 WebSocketConnection.connections.remove(self)
@@ -198,80 +230,209 @@ class WebSocketConnection(object):
                 pass
 
     def read_loop(self):
-        def protected_read(num):
-            data = self.handler.rfile.read(num)
-            if data is None:
-                raise Drained()
-            if len(data) != num:
-                raise IncompleteRead()
-            return data
-
         self.open = True
-        while self.open:
-            (read, _, _) = select.select([self.interruptPipeRecv, self.handler.rfile], [], [], 15)
-            if self.handler.rfile in read:
-                available = True
-                self.resetPing()
-                while self.open and available:
-                    try:
-                        header = protected_read(2)
-                        opcode = header[0] & 0x0F
-                        length = header[1] & 0x7F
-                        mask = (header[1] & 0x80) >> 7
-                        if length == 126:
-                            header = protected_read(2)
-                            length = (header[0] << 8) + header[1]
-                        if mask:
-                            masking_key = protected_read(4)
-                            data = protected_read(length)
-                            data = bytes([b ^ masking_key[index % 4] for (index, b) in enumerate(data)])
-                        else:
-                            data = protected_read(length)
-                        if opcode == OPCODE_TEXT_MESSAGE:
-                            message = data.decode("utf-8")
-                            try:
-                                self.messageHandler.handleTextMessage(self, message)
-                            except Exception:
-                                logger.exception("Exception in websocket handler handleTextMessage()")
-                        elif opcode == OPCODE_BINARY_MESSAGE:
-                            try:
-                                self.messageHandler.handleBinaryMessage(self, data)
-                            except Exception:
-                                logger.exception("Exception in websocket handler handleBinaryMessage()")
-                        elif opcode == OPCODE_PING:
-                            self.sendPong()
-                        elif opcode == OPCODE_PONG:
-                            # since every read resets the ping timer, there's nothing to do here.
-                            pass
-                        elif opcode == OPCODE_CLOSE:
-                            logger.debug("websocket close frame received; closing connection")
-                            self.open = False
-                        else:
-                            logger.warning("unsupported opcode: {0}".format(opcode))
-                    except Drained:
-                        available = False
-                    except SSLWantReadError:
-                        available = False
-                    except IncompleteRead:
-                        logger.warning("incomplete read on websocket; closing connection")
-                        self.socketError = True
-                        self.open = False
-                    except OSError:
-                        logger.exception("OSError while reading data; closing connection")
-                        self.socketError = True
-                        self.open = False
-
-        self.interruptPipeSend.close()
-        self.interruptPipeSend = None
-        # drain messages left in the queue so that the queue can be successfully closed
-        # this is necessary since python keeps the file descriptors open otherwise
+        connection = self.handler.connection
         try:
-            while True:
-                self.interruptPipeRecv.recv()
-        except EOFError:
+            self._feed(self._takeBufferedInput())
+            while self.open:
+                timeout = 15
+                if self.frameDeadline is not None:
+                    timeout = min(timeout, max(0, self.frameDeadline - time.monotonic()))
+                (read, _, _) = select.select([self.interruptPipeRecv, connection], [], [], timeout)
+                if connection in read:
+                    self.resetPing()
+                    self._receive()
+                if self.open and self.frameDeadline is not None and time.monotonic() >= self.frameDeadline:
+                    logger.warning("timeout while waiting for the rest of a websocket frame; closing connection")
+                    self.socketError = True
+                    self.open = False
+        except ProtocolError as e:
+            logger.warning("websocket protocol error: %s; closing connection", e)
+            self.closeCode = e.code
+        except (ConnectionError, TimeoutError) as e:
+            # the network is gone, or the peer has dropped the connection without the usual formalities.
+            logger.warning("OSError while reading data; closing connection: %s", e)
+            self.socketError = True
+        except OSError:
+            logger.exception("OSError while reading data; closing connection")
+            self.socketError = True
+        finally:
+            self.open = False
+
+            pipe = self.interruptPipeSend
+            self.interruptPipeSend = None
+            pipe.close()
+            # drain messages left in the queue so that the queue can be successfully closed
+            # this is necessary since python keeps the file descriptors open otherwise
+            try:
+                while True:
+                    self.interruptPipeRecv.recv()
+            except EOFError:
+                pass
+            self.interruptPipeRecv.close()
+            self.interruptPipeRecv = None
+
+    def _takeBufferedInput(self):
+        """
+        The request that got us here has been parsed through handler.rfile, which is a buffered reader. If the client
+        has sent its first frame right behind the request, that reader already holds it, and it will never show up on
+        the socket. Everything after this comes from the socket directly.
+        """
+        peek = getattr(self.handler.rfile, "peek", None)
+        if peek is None:
+            return b""
+        try:
+            return peek()
+        except (OSError, ValueError):
+            return b""
+
+    def _receive(self):
+        """
+        Reads whatever the socket has got for us right now.
+
+        This is where a frame can arrive in parts. Nothing guarantees that a frame comes in a single read, since TCP
+        delivers a stream of bytes that knows nothing about our frames. Whatever does not make up a complete frame
+        yet stays in recvBuffer until the rest of it arrives.
+        """
+        while self.open:
+            try:
+                data = self.handler.connection.recv(4096)
+            except (BlockingIOError, SSLWantReadError, SSLWantWriteError):
+                # nothing left to read for now
+                return
+            if not data:
+                if self.recvBuffer:
+                    logger.warning("incomplete read on websocket; closing connection")
+                else:
+                    logger.debug("websocket connection closed by peer without a close frame")
+                self.socketError = True
+                self.open = False
+                return
+            self._feed(data)
+
+    def _feed(self, data):
+        """
+        Adds received data to the buffer and handles all the frames that are complete.
+        """
+        self.recvBuffer += data
+        handled = False
+        while self.open:
+            frame = self._parseFrame()
+            if frame is None:
+                break
+            handled = True
+            self._handleFrame(*frame)
+
+        if not self.recvBuffer:
+            self.frameDeadline = None
+        elif handled or self.frameDeadline is None:
+            # what is left over is the beginning of a frame we have not seen before
+            self.frameDeadline = time.monotonic() + FRAME_TIMEOUT
+
+    def _parseFrame(self):
+        """
+        Takes one frame off the start of the buffer and returns it as a (fin, opcode, payload) tuple.
+
+        Returns None and leaves the buffer untouched if it does not hold a complete frame.
+        """
+        buffer = self.recvBuffer
+        available = len(buffer)
+        if available < 2:
+            return None
+        fin = bool(buffer[0] & 0x80)
+        opcode = buffer[0] & 0x0F
+        masked = buffer[1] & 0x80
+        length = buffer[1] & 0x7F
+        offset = 2
+        if length == 126:
+            if available < 4:
+                return None
+            (length,) = struct.unpack_from("!H", buffer, 2)
+            offset = 4
+        elif length == 127:
+            if available < 10:
+                return None
+            (length,) = struct.unpack_from("!Q", buffer, 2)
+            offset = 10
+        # check this before the payload arrives. there's no point in buffering what we are going to turn down.
+        if length > MAX_MESSAGE_SIZE:
+            raise ProtocolError(CLOSE_MESSAGE_TOO_BIG, "frame of {0} bytes is too big".format(length))
+        if masked:
+            offset += 4
+        end = offset + length
+        if available < end:
+            return None
+        payload = bytes(buffer[offset:end])
+        if masked:
+            payload = self._unmask(bytes(buffer[offset - 4:offset]), payload)
+        del buffer[:end]
+        return fin, opcode, payload
+
+    @staticmethod
+    def _unmask(key, data):
+        length = len(data)
+        if not length:
+            return data
+        # XOR all of it in one go as big integers. this is a lot faster than doing it byte by byte.
+        mask = (key * (length // 4 + 1))[:length]
+        return (int.from_bytes(data, "big") ^ int.from_bytes(mask, "big")).to_bytes(length, "big")
+
+    def _handleFrame(self, fin, opcode, payload):
+        if opcode == OPCODE_TEXT_MESSAGE or opcode == OPCODE_BINARY_MESSAGE:
+            if self.fragmentOpcode is not None:
+                raise ProtocolError(CLOSE_PROTOCOL_ERROR, "new message started inside a fragmented message")
+            if fin:
+                self._handleMessage(opcode, payload)
+            else:
+                # first part of a fragmented message. the rest follows in continuation frames.
+                self.fragmentOpcode = opcode
+                self.fragments = [payload]
+                self.fragmentSize = len(payload)
+        elif opcode == OPCODE_CONTINUATION:
+            if self.fragmentOpcode is None:
+                raise ProtocolError(CLOSE_PROTOCOL_ERROR, "continuation frame without a message to continue")
+            self.fragmentSize += len(payload)
+            if self.fragmentSize > MAX_MESSAGE_SIZE:
+                raise ProtocolError(
+                    CLOSE_MESSAGE_TOO_BIG, "fragmented message of more than {0} bytes is too big".format(MAX_MESSAGE_SIZE)
+                )
+            self.fragments.append(payload)
+            if fin:
+                opcode = self.fragmentOpcode
+                payload = b"".join(self.fragments)
+                self.fragmentOpcode = None
+                self.fragments = []
+                self.fragmentSize = 0
+                self._handleMessage(opcode, payload)
+        elif opcode == OPCODE_PING:
+            self.sendPong(payload)
+        elif opcode == OPCODE_PONG:
+            # since every read resets the ping timer, there's nothing to do here.
             pass
-        self.interruptPipeRecv.close()
-        self.interruptPipeRecv = None
+        elif opcode == OPCODE_CLOSE:
+            logger.debug("websocket close frame received; closing connection")
+            if len(payload) >= 2:
+                # the status code goes back to the client in our own close frame
+                (self.closeCode,) = struct.unpack_from("!H", payload)
+            self.open = False
+        else:
+            logger.warning("unsupported opcode: {0}".format(opcode))
+
+    def _handleMessage(self, opcode, payload):
+        if opcode == OPCODE_TEXT_MESSAGE:
+            try:
+                message = payload.decode("utf-8")
+            except UnicodeDecodeError:
+                raise ProtocolError(CLOSE_INVALID_DATA, "text message is not valid UTF-8")
+            try:
+                self.messageHandler.handleTextMessage(self, message)
+            except Exception:
+                logger.exception("Exception in websocket handler handleTextMessage()")
+        else:
+            try:
+                self.messageHandler.handleBinaryMessage(self, payload)
+            except Exception:
+                logger.exception("Exception in websocket handler handleBinaryMessage()")
 
     def close(self, socketError: bool = False):
         # only set flag if it is True
@@ -301,6 +462,8 @@ class WebSocketConnection(object):
         self._sendBytes(header)
         self.resetPing()
 
-    def sendPong(self):
-        header = self.get_header(0, OPCODE_PONG)
-        self._sendBytes(header)
+    def sendPong(self, payload: bytes = b""):
+        # a pong carries the payload of the ping it answers, see RFC 6455 section 5.5.3
+        payload = payload[:MAX_CONTROL_PAYLOAD]
+        header = self.get_header(len(payload), OPCODE_PONG)
+        self._sendBytes(header + payload)
