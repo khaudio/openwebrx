@@ -1,0 +1,54 @@
+# Tools for working on this fork
+
+None of this is needed to run a receiver. These are the tools that the changes in this fork were found,
+tested and verified with. They talk to a receiver from the outside, or run the code of the receiver page
+outside of a browser. See `CLAUDE.md` in the root of the repository for what they were used for.
+
+## Talking to a running receiver
+
+All of these take the host and port of a receiver. They behave like a listener, never change profile or
+frequency, and need nothing but Python 3.
+
+| Tool | What it does | What it tells |
+|---|---|---|
+| `ws_split_probe.py HOST [PORT]` | Sends its handshake frame in two TCP segments 150 ms apart, then a split ping, then a close frame. Connects as a map client, so it does not start the SDR. | Whether the server has the partial-frame fix. The unfixed server drops the connection at the first split. |
+| `ws_listener_probe.py HOST PORT PLAN [early]` | Does what the page does on opening: connects, starts the demodulator with the squelch open, counts what arrives. `PLAN` is a list of sessions, `gap:listen:close`, for example `0:8:clean,3:8:abrupt`. With `early` it starts the demodulator the way a page that reconnects does, before the server has told it everything. | Whether audio and waterfall actually flow, and how long after connecting. |
+| `ws_stall_probe.py HOST PORT SECONDS [BYTES_PER_SECOND]` | Reads normally for a few seconds, then not at all for `SECONDS` (a phone whose browser is suspended), or no faster than `BYTES_PER_SECOND` (a slow link). | Whether the server keeps a client that falls behind. The server log tells why it dropped one. |
+| `ws_hangup_probe.py HOST PORT` | Connects and resets the connection a quarter of a second later, while the server is still starting the SDR. Use it when nobody is listening: it only shows something if the SDR has to start. | Whether a client that leaves during start-up causes exceptions in the server log. |
+| `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
+
+## Running the code of the page without a browser
+
+These need Node. They take the file to test, load the relevant part of it as it is, and give it stand-ins
+for the rest of the page. Nothing in them is a reimplementation of what they test, so they can be run
+against any version of the file, including the one a receiver serves (`compiled/receiver.js`).
+
+| Tool | What it does |
+|---|---|
+| `node touch_harness.js htdocs/openwebrx.js` | Scripted touch sequences against the touch and drag code: drags, taps with a wobbling finger, pinches, touches that the system takes away, identifiers as iOS and as Android hand them out, including negative ones. Prints what the page made of each. |
+| `node audio_harness.js htdocs/lib/AudioEngine.js` | The audio engine against a stand-in for the audio context that gets interrupted and resumed the way a phone does it. |
+| `node clientlog_harness.js htdocs/lib/ClientLog.js` | Shows the lines that the page would report to the server for a number of gestures. |
+
+## Looking at the page
+
+`node screenshot.js URL OUT.jpg [options]` takes a screenshot with a headless Edge (any Chromium, see `EDGE`
+in the file). It can set things up before the page loads and run script in it afterwards:
+
+    node devtools/screenshot.js http://receiver:8073/ green.jpg --width 1280 --height 800 \
+        --before "localStorage.setItem('ui_theme','phosphor-green')" --wait 13000
+
+    # a phone in portrait
+    node devtools/screenshot.js http://receiver:8073/ phone.jpg --width 433 --height 736 --scale 2 --mobile --wait 9000
+
+The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
+on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.
+
+## On the machine the receiver runs on
+
+Both need `OWRX_VM=user@host`, and take `OWRX_VM_KEY` for an ssh key.
+
+- `vm-test.sh [unittest arguments]` runs the tests there against the working tree of this checkout. Tests
+  that import `owrx.connection`, `owrx.waterfall` and the like need the csdr bindings, and are skipped
+  anywhere else.
+- `vm-push-wip.sh` copies changed page files into the checkout the receiver runs from, for a look at work
+  in progress. The server reads page files from disk for every request, so no restart is needed.

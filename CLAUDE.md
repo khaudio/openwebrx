@@ -1,0 +1,167 @@
+# OpenWebRX+ fork: working notes
+
+This file is for whoever picks up work on this repository, a person or a model, without having been
+there for what came before. It says what the fork is for, how to work in it, what has been changed and
+why, and what has been learned the hard way. Keep it current: when something here stops being true, fix it.
+
+## What this is
+
+A fork of OpenWebRX+ (`luarvique/openwebrx`), taken at v1.2.133, commit `9bfc9212`. Upstream has said that
+mobile devices are not supported, so what it takes to make the receiver work on phones lives here. Beyond
+that, the fork is for fixing bugs and adding features: themes, integration of decoders that are normally
+installed separately, tuning the center frequency without a preset profile.
+
+The server is Python and only runs on Linux, with the csdr bindings and connectors of an OpenWebRX+
+installation. The page is plain JavaScript and CSS without a build step.
+
+## How to work here
+
+- Work goes on a branch. It is merged to `master` when the owner says so, fast-forward. The owner pushes.
+- Commit messages follow the history: one sentence that says what changes, ending in a period, then a
+  body that says why. One commit per thing.
+- Fix causes, not symptoms, and show that the fix works on the real receiver, not only in a test.
+- Do not guess about what a device does. Find out (see "Reports from the page" below). Two rounds of
+  plausible guesses about an iPhone were wrong; one look at what it reported was enough.
+- Names are plain and consistent: "Phosphor Green", not "Matrix".
+- Say what has been verified and how, and what has not.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `owrx/websocket.py` | The WebSocket server, written by hand on top of `http.server`. One thread per connection. |
+| `owrx/connection.py` | What a connected client is: its send queue, its SDR, its DSP chain, the messages it understands. |
+| `owrx/dsp.py`, `csdr/` | The demodulator chains. External decoders run as child processes (`ExecModule`). |
+| `owrx/source/` | SDR devices. A source runs while it has clients and is stopped when the last one leaves. |
+| `owrx/feature.py` | What the receiver can do, and the checks for the programs each feature needs. |
+| `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings. |
+| `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
+| `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
+| `htdocs/lib/` | The rest of the page: `AudioEngine.js`, `UI.js` (settings, themes), `ClientLog.js`, panels. |
+| `htdocs/css/themes.css` | Themes. |
+| `test/` | Unit tests (`unittest`). |
+| `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
+
+## Testing
+
+    python3 -m unittest discover -s test -t .
+
+- Not on Windows. The read loop of the WebSocket uses `select()` on a pipe. Use WSL or the receiver.
+- Tests that need the csdr bindings (`test_connection.py`, parts of `test_themes.py`, `test_template.py`
+  where its imports fail) are skipped where those are missing. `devtools/vm-test.sh` runs everything on
+  the machine the receiver runs on, without touching what runs there.
+- `test/test_websocket.py` drives the real `WebSocketConnection` over a socket pair. Add to it when
+  touching `owrx/websocket.py`.
+- There is no test framework for the page. `devtools/*_harness.js` run its own code under Node against
+  scripted input. Extend them when touching touch handling or the audio engine.
+- A change is not done when its tests pass. Check it against a running receiver with the probes in
+  `devtools/`, and read the server log.
+
+## Deploying
+
+- The server reads the page files (`htdocs`) from disk for every request. A change to them is live as
+  soon as the files are in the checkout the receiver runs from. Python changes need a restart of the
+  service, which disconnects whoever is listening.
+- Browsers are told to keep scripts and stylesheets for an hour. Pages refer to them with a version in
+  the URL that changes when any file under `htdocs` changes (`AssetVersion` in `template.py`), so a
+  reload gets the current code. Files that are loaded by script (the audio worklet) do not have it.
+- Where the receiver runs and how it is wired up is not in this file.
+
+## What this fork has changed, and why
+
+### WebSocket server (`owrx/websocket.py`)
+
+- **Frames that arrive in pieces.** The read loop made up to four reads per frame and closed the
+  connection on a short one (`incomplete read on websocket`). TCP delivers frames in as many pieces as it
+  likes; iOS clients were seen to split 11 of 66. A split exactly between two reads lost the bytes
+  already read and parsed the rest as a new frame. Now there is a receive buffer per connection and only
+  complete frames are taken out of it. Also: 64-bit lengths, a size limit, fragmented messages, pong
+  with the payload of the ping, close with the status of the close, invalid UTF-8 closes cleanly.
+- **Why a connection ended.** One log line per connection with client, duration and reason; INFO if it
+  ended in an error, DEBUG otherwise. The first split frame of a connection is logged at INFO.
+- **Writing.** `send()` in a loop that copes with partial writes, in place of `sendall()` on a
+  non-blocking socket. A client is given up on after it has taken no data at all for `SEND_TIMEOUT`
+  (30 s), not after 10 s of a full buffer. The size of a text frame is that of the encoded text.
+
+### Clients that are slow (`owrx/connection.py`)
+
+- The waterfall goes to the client through a queue of 100 messages. A full queue used to disconnect the
+  client, without a word in the log. At 30 lines per second that is three seconds: any stall, or any
+  link slower than the stream (about 1 Mbit/s here), dropped the client over and over. This, not the
+  split frames, was what dropped phones most.
+- Waterfall data is now `Perishable`: dropped when the queue is filling up with it, when it has waited
+  for more than a second, and when the socket is not ready to take it. The last one leaves a slow link
+  to the audio, which is small and cannot be skipped.
+- A client that disconnects while the SDR is starting no longer raises an exception that kept the other
+  clients of that SDR from being told that it runs (`handleSdrAvailable`, `SdrSource.setState`).
+
+### The page
+
+- **Touch** (`process_touch` in `openwebrx.js`). The identifier of a touch can be any number. An iPhone
+  on iOS 18.6 counts from about minus 941 million, and the code took a negative number for "no finger":
+  nothing but a mouse-down ever came of a touch. iOS also gives every touch a new identifier and does
+  not always report that a finger has gone, which left the code waiting for it forever. A tap had to
+  stay within one pixel to tune; it is ten now. A drag past the edge of the band stops at the edge.
+- **Audio** (`AudioEngine.js`). A browser can stop a page's audio at any time, and phones do so to a
+  page that has been in the background. The page kept drawing the waterfall in silence until it was
+  reloaded. It now notices, asks for the audio back on every touch and when it becomes visible, and
+  brings back the start button if that takes a touch.
+- **Reports from the page** (`ClientLog.js`). With `OPENWEBRX_CLIENT_DEBUG=1` in the environment of the
+  server, pages report to the server log: the layout of the screen, every touch gesture and what came of
+  it, what the browser does to the audio, reconnects. This is how to see what happens on a device that
+  one cannot look into. Turn it on before theorizing, and off again afterwards.
+
+### Themes (`htdocs/css/themes.css`, `UI.js`, `owrx/waterfall.py`)
+
+- The phosphor themes show everything in one colour on black: Phosphor Green, Red, Yellow, Blue, White.
+  Phosphor Green is the default theme and the default waterfall of a new receiver.
+- A theme is defined by `--phosphor` alone. A layer of that colour lies over each part of the page
+  (`mix-blend-mode: multiply`), and everything under it loses its own colours first
+  (`filter: grayscale(1)` on the children). So rules for what is under the layer are written in white
+  and grey (`--ink…`), and the few things that are not under it use the colour itself. This is what
+  colours pictures, icons, and what is drawn by script.
+- The comment at the top of the phosphor section lists what a new theme needs and where.
+  `test/test_themes.py` fails if a part is missing or the waterfall colours on page and server differ.
+- A theme can bring waterfall colours (`UI.themeWfColors`), which stand in for the default waterfall
+  while it is in use, and the colour of the browser's own bars (`--theme-chrome`).
+
+## Learned the hard way
+
+**About phones**
+
+- iOS touch identifiers: any number, negative included, never reused. A touch that iOS takes over for a
+  gesture of its own may end without `touchend` or `touchcancel`.
+- Over plain HTTP there is no `AudioWorklet` (it needs a secure context). The page falls back to
+  `ScriptProcessorNode`, which runs on the main thread.
+- The page has no layout for phones. On a screen 433 pixels wide, the receiver panel covers two thirds
+  of it, and a touch on a panel never reaches the waterfall, see-through or not.
+- The lists that open on a phone are drawn by the system and cannot be themed.
+- Screenshots from `devtools/screenshot.js` are Chromium. They say nothing about Safari.
+
+**About the server**
+
+- Stored settings (`settings.json` in the data directory) override `defaults.py`. A receiver that has a
+  theme set keeps it when the defaults change.
+- With a squelch level set and nobody transmitting, the server sends no audio at all. That is not a bug.
+- Stream size: waterfall lines per second times half the FFT size in bytes when compressed, plus audio.
+- The first client of a stopped SDR waits for it to start inside the handshake, on the thread that
+  reads its WebSocket. Messages it sends in the meantime are handled afterwards.
+- Lines to look for in the log: `websocket connection from … closed after … : <reason>`,
+  `arrived in more than one piece`, `is not keeping up, skipping waterfall data`, `client <addr>: …`
+  (reports from the page).
+
+**About the tools**
+
+- Calling `wsl.exe` or `ssh` from Git Bash: `$variables` and `$(…)` inside a quoted command are expanded
+  on the way. Put anything of that kind into a script file. `MSYS_NO_PATHCONV=1` keeps `/mnt/…` paths
+  from being rewritten.
+- Backslashes do not survive several layers of quoting either. Use forward slashes in Windows paths.
+
+**Seen in upstream code and left alone**
+
+- `owrx/dsp.py`: `stopDemodulator()` and `stop()` can run at the same time when a client leaves while
+  its mode changes (`'NoneType' object has no attribute 'stop'`). Harmless so far.
+- `htdocs/openwebrx.js`: `frequency_container.on("wheel", canvas_mousewheel, false)` passes arguments
+  jQuery does not understand that way, so the handler is never called.
+- `owrx/connection.py`: "other side must have closed connection" is logged several times for one client.
+- A reconnecting page backs off for up to 512 seconds, and does not reconnect when it becomes visible.
