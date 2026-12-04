@@ -681,6 +681,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
     def write_metadata(self, metadata):
         self.send({"type": "metadata", "value": metadata})
 
+    def write_tuned(self, offset):
+        # the server has moved this client's listener, to follow a call
+        self.send({"type": "tuned", "value": {"offset_freq": offset}})
+
     def write_dial_frequencies(self, frequencies):
         self.send({"type": "dial_frequencies", "value": frequencies})
 

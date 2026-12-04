@@ -321,6 +321,17 @@ Demodulator.prototype.set_offset_frequency = function(to_what) {
     mkenvelopes(get_visible_freq_range());
 };
 
+// The server has moved this listener, to follow a call to the channel it is on. Show where it
+// is now. There is nothing to tell the server: it knows.
+Demodulator.prototype.follow = function(to_what) {
+    to_what = Math.round(to_what);
+    if (isNaN(to_what) || this.offset_frequency === to_what) return;
+    this.offset_frequency = to_what;
+    this.state.offset_freq = to_what;
+    this.emit("frequencychange", to_what);
+    mkenvelopes(get_visible_freq_range());
+};
+
 Demodulator.prototype.get_offset_frequency = function() {
     return this.offset_frequency;
 };

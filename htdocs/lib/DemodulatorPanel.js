@@ -195,7 +195,7 @@ DemodulatorPanel.prototype.updatePanels = function() {
     });
 
     modulation = this.getDemodulator().get_modulation();
-    var showing = 'openwebrx-panel-metadata-' + modulation;
+    var showing = 'openwebrx-panel-metadata-' + MetaPanel.nameFor(modulation);
     var metaPanels = $(".openwebrx-meta-panel");
     metaPanels.each(function (_, p) {
         toggle_panel(p.id, p.id === showing && !p.classList.contains('disabled'));

@@ -1278,6 +1278,22 @@ img.openwebrx-mirror-img
     font-size: 12px;
 }
 
+.openwebrx-dsd-system {
+    font-weight: bold;
+}
+
+.openwebrx-dsd-note {
+    font-size: 12px;
+}
+
+.openwebrx-meta-slot.group .openwebrx-dsd-target:not(:empty):before {
+    content: "Talkgroup: ";
+}
+
+.openwebrx-meta-slot.direct .openwebrx-dsd-target:not(:empty):before {
+    content: "Direct: ";
+}
+
 .openwebrx-meta-slot.group .openwebrx-p25-destination:not(:empty):before {
     content: "Talkgroup: ";
 }

@@ -85,6 +85,7 @@ class FeatureDetector(object):
         "digital_voice_freedv": ["freedv_rx"],
         "digital_voice_rade": ["webrx_rade_decode"],
         "digital_voice_m17": ["m17_demod"],
+        "digital_voice_dsdfme": ["dsd_fme"],
         "wsjt-x": ["wsjtx"],
         "wsjt-x-2-3": ["wsjtx_2_3"],
         "wsjt-x-2-4": ["wsjtx_2_4"],
@@ -508,6 +509,15 @@ class FeatureDetector(object):
         `m17-demod` package from the OpenWebRX repositories.
         """
         return self.command_is_runnable("m17-demod", 0)
+
+    def has_dsd_fme(self):
+        """
+        [DSD-FME](https://github.com/lwvmobile/dsd-fme) decodes P25 phase 1 and 2, DMR, NXDN and
+        other digital voice, and follows the calls of trunked systems from the control channel
+        to the channel they are on. It is not packaged. This repository builds it:
+        `external/manage.py install dsd-fme`, see `external/README.md`.
+        """
+        return self.command_is_runnable("dsd-fme -h", 0)
 
     def has_direwolf(self):
         """

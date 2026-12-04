@@ -9,7 +9,9 @@
 SSH="ssh ${OWRX_VM_KEY:+-i $OWRX_VM_KEY -o IdentitiesOnly=yes} -o BatchMode=yes -o ConnectTimeout=8 $OWRX_VM"
 
 cd "$(dirname "$0")/.." || exit 1
-tar --exclude='__pycache__' --exclude='*.pyc' --exclude='htdocs/gfx' --exclude='htdocs/fonts' -cf - owrx csdr test htdocs openwebrx.py \
+tar --exclude='__pycache__' --exclude='*.pyc' --exclude='htdocs/gfx' --exclude='htdocs/fonts' -cf - \
+        owrx csdr test htdocs openwebrx.py \
+        .gitmodules external/manage.py external/manifest.toml external/Dockerfile external/patches \
     | $SSH 'rm -rf /tmp/owrx_wip && mkdir -p /tmp/owrx_wip && tar -xf - -C /tmp/owrx_wip' || exit 1
 
 if [ $# -eq 0 ]; then

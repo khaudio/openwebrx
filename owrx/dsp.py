@@ -5,12 +5,13 @@ from owrx.modes import Modes, DigitalMode
 from owrx.rigcontrol import RigControl
 from csdr.chain import Chain
 from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, HdAudio, HdStereo, \
-    SecondaryDemodulator, DialFrequencyReceiver, MetaProvider, SlotFilterChain, SecondarySelectorChain, \
+    SecondaryDemodulator, DialFrequencyReceiver, MetaProvider, SlotFilterChain, SecondarySelectorChain, TunerUser, \
     DeemphasisTauChain, DemodulatorError, RdsChain, AudioServiceSelector
 from csdr.chain.selector import Selector, SecondarySelector
 from csdr.chain.clientaudio import ClientAudioChain
 from csdr.chain.fft import FftChain
 from csdr.chain.dummy import DummyDemodulator
+from owrx.dsdfme import MODES as DSDFME_MODES
 from pycsdr.modules import Buffer, Writer
 from pycsdr.types import Format, AgcProfile
 from typing import Union, Optional
@@ -62,6 +63,7 @@ class ClientDemodulatorChain(Chain):
         self.secondaryFftCompression = "adpcm"
         self.secondaryFftChain = None
         self.metaWriter = None
+        self.tuner = None
         self.secondaryFftWriter = None
         self.secondaryWriter = None
         self.squelchLevel = -150
@@ -136,6 +138,9 @@ class ClientDemodulatorChain(Chain):
 
         if self.metaWriter is not None and isinstance(demodulator, MetaProvider):
             demodulator.setMetaWriter(self.metaWriter)
+
+        if isinstance(demodulator, TunerUser):
+            demodulator.setTuner(self.tuner)
 
         self.replace(1, demodulator)
 
@@ -333,6 +338,11 @@ class ClientDemodulatorChain(Chain):
         self.metaWriter = writer
         if isinstance(self.demodulator, MetaProvider):
             self.demodulator.setMetaWriter(self.metaWriter)
+
+    def setTuner(self, tuner) -> None:
+        self.tuner = tuner
+        if isinstance(self.demodulator, TunerUser):
+            self.demodulator.setTuner(self.tuner)
 
     def setSecondaryFftWriter(self, writer: Writer) -> None:
         if writer is self.secondaryFftWriter:
@@ -577,6 +587,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         self.chain.setMetaWriter(buffer)
         self.wireOutput("meta", buffer)
 
+        # demodulators that follow calls from channel to channel
+        self.chain.setTuner(self.tune)
+
         # wire secondary FFT
         buffer = Buffer(self.chain.getSecondaryFftOutputFormat())
         self.chain.setSecondaryFftWriter(buffer)
@@ -644,6 +657,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         elif demod == "m17":
             from csdr.chain.m17 import M17
             return M17()
+        elif demod in DSDFME_MODES:
+            from csdr.chain.dsdfme import DsdFme
+            return DsdFme(demod)
         elif demod == "drm":
             from csdr.chain.drm import Drm
             return Drm()
@@ -956,6 +972,30 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             sub.cancel()
         self.subscriptions = []
         self.rigControl.stop()
+
+    # how close to the edge of what the SDR receives a followed call may be
+    TUNE_MARGIN = 10000
+
+    def tune(self, frequency: int) -> bool:
+        """
+        A demodulator that follows calls asks to be tuned to the channel a call is on. All that takes
+        is to move this listener within what the SDR receives already, so it is immediate, and nobody
+        else is affected. What is outside of that cannot be followed.
+        """
+        try:
+            offset = int(frequency) - self.props["center_freq"]
+            if abs(offset) > self.props["samp_rate"] / 2 - self.TUNE_MARGIN:
+                logger.debug("cannot follow to %i Hz: not within what the SDR receives", frequency)
+                return False
+            if "offset_freq" in self.localProps and self.localProps["offset_freq"] == offset:
+                return True
+            self.setProperty("offset_freq", offset)
+            # the page has not asked for this; tell it where its listener is now
+            self.handler.write_tuned(offset)
+            return True
+        except Exception:
+            logger.exception("error while tuning to %s", frequency)
+            return False
 
     def setProperties(self, props):
         for k, v in props.items():

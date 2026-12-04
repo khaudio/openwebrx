@@ -1062,7 +1062,78 @@ P25MetaPanel.prototype.clear = function() {
     this.setEncryption();
 };
 
+// Digital voice decoded by DSD-FME: who is talking, on each of the two time slots where there are
+// two, what kind of signal the decoder has, and where it has gone to follow a call.
+function DsdMetaPanel(el) {
+    MetaPanel.call(this, el);
+    this.modes = ['DSD'];
+    this.slots = this.el.find('.openwebrx-meta-slot').toArray().map(function(slot) {
+        return $(slot);
+    });
+    this.clear();
+}
+
+DsdMetaPanel.prototype = new MetaPanel();
+
+DsdMetaPanel.prototype.update = function(data) {
+    if (!this.isSupported(data)) return;
+    if ('signal' in data) {
+        this.signal = data.signal;
+        this.showHeader();
+    }
+    if ('tuned' in data) {
+        this.tuned = data.tuned;
+        this.showHeader();
+    }
+    if ('slot' in data && data.slot in this.slots) {
+        if (data.sync === 'voice') {
+            this.showCall(data.slot, data);
+        } else {
+            this.showCall(data.slot);
+        }
+    }
+};
+
+// Where a name is known, show it with the number.
+DsdMetaPanel.prototype.label = function(id, name) {
+    if (typeof(id) === 'undefined') return '';
+    return name ? name + ' (' + id + ')' : '' + id;
+};
+
+DsdMetaPanel.prototype.showCall = function(index, call) {
+    var slot = this.slots[index];
+    var notes = [];
+    if (call && call.encrypted) notes.push('Encrypted');
+    if (call && call.emergency) notes.push('Emergency');
+    slot.toggleClass('active', !!call);
+    slot.toggleClass('group', !!call && call.type === 'group');
+    slot.toggleClass('direct', !!call && call.type === 'direct');
+    slot.find('.openwebrx-dsd-source').text(call ? this.label(call.source, call.sourcename) : '');
+    slot.find('.openwebrx-dsd-target').text(call ? this.label(call.target, call.targetname) : '');
+    slot.find('.openwebrx-dsd-note').text(notes.join(', '));
+    this.calls[index] = call;
+    this.showHeader();
+};
+
+DsdMetaPanel.prototype.showHeader = function() {
+    var first = this.calls[0] && this.calls[0].system || this.signal || 'No signal';
+    if (this.tuned) first += ' ' + (this.tuned / 1e6).toFixed(5) + ' MHz';
+    this.slots[0].find('.openwebrx-dsd-system').text(first);
+    this.slots[1].find('.openwebrx-dsd-system').text(this.calls[1] ? 'Slot 2' : '');
+};
+
+DsdMetaPanel.prototype.clear = function() {
+    MetaPanel.prototype.clear.call(this);
+    if (!this.slots) return;
+    this.signal = null;
+    this.tuned = null;
+    this.calls = [];
+    this.showCall(0);
+    this.showCall(1);
+};
+
 MetaPanel.types = {
+    dsd: DsdMetaPanel,
     dmr: DmrMetaPanel,
     ysf: YsfMetaPanel,
     dstar: DStarMetaPanel,
@@ -1075,6 +1146,11 @@ MetaPanel.types = {
     drm: DrmMetaPanel,
     p25: P25MetaPanel,
     tetra: TetraMetaPanel
+};
+
+// The panel that goes with a modulation. All that DSD-FME decodes shares one.
+MetaPanel.nameFor = function(modulation) {
+    return /^dsd/.test(modulation || '') ? 'dsd' : modulation;
 };
 
 $.fn.metaPanel = function() {

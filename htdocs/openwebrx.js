@@ -1183,6 +1183,10 @@ function on_ws_recv(evt) {
                             this.update(json['value']);
                         });
                         break;
+                    case "tuned":
+                        var followed = UI.getDemodulator();
+                        if (followed) followed.follow(json['value']['offset_freq']);
+                        break;
                     case "dial_frequencies":
                         var as_bookmarks = json['value'].map(function (d) {
                             return {

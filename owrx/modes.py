@@ -152,6 +152,25 @@ class Modes(object):
         AnalogMode("ysf", "YSF", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_digiham"], squelch=False),
         AnalogMode("p25", "P25", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_digiham"], squelch=False),
         AnalogMode("m17", "M17", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_m17"], squelch=False),
+        # by way of DSD-FME. These follow the calls of a trunked system when tuned to its control channel.
+        AnalogMode(
+            "dsdp25", "P25 Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False
+        ),
+        AnalogMode(
+            "dsdp25q", "P25 Trunk QPSK", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"],
+            squelch=False
+        ),
+        AnalogMode(
+            "dsddmr", "DMR Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False
+        ),
+        AnalogMode(
+            "dsdnxdn48", "NXDN48 Trunk", bandpass=Bandpass(-3250, 3250), requirements=["digital_voice_dsdfme"],
+            squelch=False
+        ),
+        AnalogMode(
+            "dsdnxdn96", "NXDN96 Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"],
+            squelch=False
+        ),
         AnalogMode("freedv", "FreeDV", bandpass=Bandpass(300, 3000), requirements=["digital_voice_freedv"], squelch=False),
         AnalogMode("tetra", "TETRA", bandpass=Bandpass(-12500, 12500), requirements=["tetra"], squelch=False),
         AnalogMode("radel", "RADEL", bandpass=Bandpass(-3000, -300), requirements=["digital_voice_rade"], squelch=False),

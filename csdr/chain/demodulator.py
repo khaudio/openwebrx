@@ -21,6 +21,16 @@ class DialFrequencyReceiver(ABC):
         pass
 
 
+class TunerUser(ABC):
+    """
+    A demodulator that follows what it decodes from channel to channel. It is given a function that
+    takes a frequency in Hz, tunes the listener to it, and says whether it could.
+    """
+    @abstractmethod
+    def setTuner(self, tuner) -> None:
+        pass
+
+
 # marker interface
 class HdAudio:
     pass

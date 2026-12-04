@@ -1,0 +1,115 @@
+from csdr.module import PopenModule
+from pycsdr.types import Format
+from pycsdr.modules import Writer
+from owrx.config.core import CoreConfig
+from owrx.dsdfme import CallParser, Mixdown, RigControlEndpoint, MODES, command
+from subprocess import Popen, PIPE
+from threading import Thread
+import pickle
+
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class DsdFmeModule(PopenModule):
+    """
+    Runs dsd-fme: demodulated FM goes in, decoded voice comes out. What it prints about the calls it
+    decodes is passed on as metadata, and where it wants to be tuned to is passed on to whoever set
+    themselves up as its tuner.
+    """
+
+    def __init__(self, mode: str):
+        self.mode = mode
+        self.metawriter = None
+        self.parser = CallParser()
+        self.mixdown = Mixdown(MODES[mode].channels)
+        self.dialFrequency = None
+        self.tuner = None
+        self.rigControl = None
+        super().__init__()
+
+    def getInputFormat(self) -> Format:
+        return Format.SHORT
+
+    def getOutputFormat(self) -> Format:
+        return Format.SHORT
+
+    def getCommand(self):
+        return command(self.mode, self.rigControl.port if self.rigControl is not None else None)
+
+    def _getProcess(self):
+        # the connection has to be there before dsd-fme looks for it, which it does once, as it starts
+        self.rigControl = RigControlEndpoint(self._getFrequency, self._setFrequency)
+        return Popen(
+            self.getCommand(),
+            stdin=PIPE,
+            stdout=PIPE,
+            stderr=PIPE,
+            # it keeps its files where it is started
+            cwd=CoreConfig().get_temporary_directory(),
+        )
+
+    def start(self):
+        self.process = self._getProcess()
+        # resume in case the reader has been stop()ed before
+        self.reader.resume()
+        process = self.process
+        Thread(target=self.pump(self.reader.read, process.stdin.write)).start()
+        Thread(target=self._readAudio, args=(process, self.writer)).start()
+        Thread(target=self._readMessages, args=(process,)).start()
+
+    def stop(self):
+        if self.rigControl is not None:
+            self.rigControl.stop()
+            self.rigControl = None
+        super().stop()
+
+    def _readAudio(self, process, writer):
+        while True:
+            data = process.stdout.read1(1024)
+            if not data:
+                break
+            data = self.mixdown.process(data)
+            # half a frame may have been held back, leaving nothing to pass on for now
+            if data:
+                try:
+                    writer.write(data)
+                except BrokenPipeError:
+                    break
+
+    def _readMessages(self, process):
+        for line in process.stderr:
+            try:
+                meta = self.parser.parse(line.decode("utf-8", errors="replace"))
+            except Exception:
+                logger.exception("error while reading what dsd-fme prints")
+                continue
+            if meta is not None:
+                self._writeMeta(meta)
+
+    def _writeMeta(self, meta):
+        writer = self.metawriter
+        if writer is not None:
+            meta["mode"] = self.mode
+            writer.write(pickle.dumps(meta))
+
+    def setMetaWriter(self, writer: Writer) -> None:
+        self.metawriter = writer
+
+    def setDialFrequency(self, frequency: int) -> None:
+        self.dialFrequency = frequency
+
+    def setTuner(self, tuner) -> None:
+        """tuner(frequency) tunes this decoder's listener to a frequency in Hz, and says if it could."""
+        self.tuner = tuner
+
+    def _getFrequency(self):
+        return self.dialFrequency
+
+    def _setFrequency(self, frequency: int) -> bool:
+        tuner = self.tuner
+        if tuner is None or not tuner(frequency):
+            return False
+        self._writeMeta({"protocol": "DSD", "tuned": frequency})
+        return True
