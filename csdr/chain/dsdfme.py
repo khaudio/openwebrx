@@ -8,7 +8,7 @@ from owrx.dsdfme import INPUT_RATE, OUTPUT_RATE, MODES
 from owrx.mixer import AudioMixer
 from pycsdr.modules import Buffer, FmDemod, DcBlock, Gain, Limit, Convert, Writer
 from pycsdr.types import Format
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 import pickle
 
 import logging
@@ -104,6 +104,11 @@ class DsdFmeBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCha
 
     # how close to the edge of what the SDR receives a channel may be, in Hz
     MARGIN = 10000
+    # how often the page is told what is on every channel even if nothing has changed, in seconds.
+    # A page that has just come, or has cleared what it showed, is up to date again after that long.
+    REPEAT = 5
+    # what of a call the page is told
+    CALL_KEYS = ("target", "source", "type", "encrypted", "emergency", "targetname", "sourcename")
 
     def __init__(self, mode: str, system: str, channels: list, bandpass: tuple):
         self.mode = mode
@@ -114,7 +119,10 @@ class DsdFmeBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCha
         self.lock = Lock()
         self.branches = []
         self.listening = []
+        # what is on each channel right now: whether there is a signal, and the calls by time slot
+        self.state = {}
         self.mixer = None
+        self.stopped = None
         self.outlet = BankOutlet()
         super().__init__([self.outlet])
 
@@ -160,6 +168,9 @@ class DsdFmeBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCha
                 self._stopBranches()
                 raise
             Thread(target=mixer.run, args=(self.outlet.write,), name="dsdfme-bank-mixer", daemon=True).start()
+            self.state = {channel: {"signal": False, "calls": {}} for channel in self.listening}
+            self.stopped = stopped = Event()
+            Thread(target=self._repeat, args=(stopped,), name="dsdfme-bank-repeat", daemon=True).start()
         logger.debug("decoding %i channels at once", len(self.listening))
         self._announce()
 
@@ -171,7 +182,14 @@ class DsdFmeBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCha
                 break
             mixer.feed(channel, data.tobytes())
 
+    def _repeat(self, stopped):
+        while not stopped.wait(self.REPEAT):
+            self._announce()
+
     def _stopBranches(self):
+        if self.stopped is not None:
+            self.stopped.set()
+            self.stopped = None
         if self.mixer is not None:
             self.mixer.stop()
             self.mixer = None
@@ -187,15 +205,34 @@ class DsdFmeBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCha
         super().stop()
 
     def _announce(self):
-        # for the page to lay out what it shows: one line per channel
-        if self.listening:
-            self._writeMeta({"protocol": "DSD", "channels": list(self.listening)})
+        """Tells the page what is on every channel: all of it every time, so that it only has to show it."""
+        writer = self.metaWriter
+        state = self.state
+        if writer is None or not state:
+            return
+        channels = [
+            {
+                "frequency": channel,
+                "signal": state[channel]["signal"],
+                "calls": [dict(call, slot=slot) for slot, call in sorted(state[channel]["calls"].items())],
+            }
+            for channel in sorted(state)
+        ]
+        writer.write(pickle.dumps({"protocol": "DSD", "mode": self.mode, "channels": channels}))
 
     def _onMeta(self, channel, meta):
-        self._writeMeta(dict(meta, channel=channel))
-
-    def _writeMeta(self, meta):
-        writer = self.metaWriter
-        if writer is not None:
-            meta["mode"] = self.mode
-            writer.write(pickle.dumps(meta))
+        """What the decoder of one channel reports: a signal or its loss, a call on a time slot or its end."""
+        state = self.state.get(channel)
+        if state is None:
+            return
+        if "signal" in meta:
+            state["signal"] = meta["signal"] is not None
+            if not state["signal"]:
+                state["calls"] = {}
+        if "slot" in meta:
+            if meta.get("sync") == "voice":
+                state["signal"] = True
+                state["calls"][meta["slot"]] = {key: meta[key] for key in self.CALL_KEYS if meta.get(key) is not None}
+            else:
+                state["calls"].pop(meta["slot"], None)
+        self._announce()

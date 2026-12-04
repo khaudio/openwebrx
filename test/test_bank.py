@@ -71,14 +71,34 @@ class DsdFmeBankTest(TestCase):
         self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
         self.assertEqual(self.bank.listening, [A, B])
         self.assertEqual(len(self.bank.branches), 2)
-        self.assertEqual(self.nextMeta(), {"protocol": "DSD", "channels": [A, B], "mode": "dsdp25p2"})
+        self.assertEqual(self.nextMeta(), {"protocol": "DSD", "mode": "dsdp25p2", "channels": [
+            {"frequency": A, "signal": False, "calls": []},
+            {"frequency": B, "signal": False, "calls": []},
+        ]})
 
     def testSaysWhichChannelACallIsOn(self):
         self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
         self.nextMeta()
-        self.bank._onMeta(B, {"protocol": "DSD", "slot": 0, "sync": "voice", "target": "1234"})
-        meta = self.nextMeta()
-        self.assertEqual((meta["channel"], meta["slot"], meta["target"], meta["mode"]), (B, 0, "1234", "dsdp25p2"))
+        self.bank._onMeta(B, {"protocol": "DSD", "slot": 1, "sync": "voice", "target": "1234", "source": "56",
+                              "encrypted": False, "type": None, "nac": "123"})
+        self.assertEqual(self.nextMeta()["channels"], [
+            {"frequency": A, "signal": False, "calls": []},
+            {"frequency": B, "signal": True, "calls": [{"slot": 1, "target": "1234", "source": "56", "encrypted": False}]},
+        ])
+        self.bank._onMeta(B, {"protocol": "DSD", "slot": 0, "sync": "voice", "target": "7", "source": "8", "encrypted": True})
+        self.assertEqual([call["slot"] for call in self.nextMeta()["channels"][1]["calls"]], [0, 1])
+        self.bank._onMeta(B, {"protocol": "DSD", "slot": 1, "sync": None})
+        self.assertEqual([call["slot"] for call in self.nextMeta()["channels"][1]["calls"]], [0])
+        # losing the signal ends what was on it
+        self.bank._onMeta(B, {"protocol": "DSD", "signal": None})
+        self.assertEqual(self.nextMeta()["channels"][1], {"frequency": B, "signal": False, "calls": []})
+
+    def testSaysItAgainEveryFewSeconds(self):
+        self.bank.REPEAT = 0.2
+        self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
+        first = self.nextMeta()
+        # nothing has happened, and it comes again
+        self.assertEqual(self.nextMeta(), first)
 
     def testStartsAfreshWhenWhatTheSdrReceivesChanges(self):
         self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
