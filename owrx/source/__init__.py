@@ -788,6 +788,13 @@ class SdrDeviceDescription(object):
             ),
             ExponentialInput("start_freq", "Initial frequency", "Hz"),
             ModesInput("start_mod", "Initial modulation"),
+            TextInput(
+                "dsd_p25_system",
+                "P25 system",
+                infotext="For the mode P25 Phase 2: WACN, system ID and NAC of the system this profile"
+                + " receives, in hexadecimal, as scanner databases list them. Example: BEE00 123 456."
+                + " Phase 2 voice cannot be decoded without them, unless its control channel is received.",
+            ),
             NumberInput(
                 "initial_squelch_level",
                 "Initial squelch level",
@@ -846,6 +853,7 @@ class SdrDeviceDescription(object):
             "services",
             "rf_gain",
             "lfo_offset",
+            "dsd_p25_system",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
             "scheduler",
@@ -864,6 +872,7 @@ class SdrDeviceDescription(object):
             "initial_nr_level",
             "rf_gain",
             "lfo_offset",
+            "dsd_p25_system",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
             "eibi_bookmarks_range",

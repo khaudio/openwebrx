@@ -1,8 +1,8 @@
-from csdr.module import PopenModule
+from csdr.module import PopenModule, ThreadModule
 from pycsdr.types import Format
 from pycsdr.modules import Writer
 from owrx.config.core import CoreConfig
-from owrx.dsdfme import CallParser, Mixdown, RigControlEndpoint, MODES, command
+from owrx.dsdfme import CallParser, Mixdown, PhaseStep, RigControlEndpoint, MODES, command
 from subprocess import Popen, PIPE
 from threading import Thread
 import io
@@ -13,6 +13,29 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+class PhaseStepModule(ThreadModule):
+    """The change of phase per symbol of the channel, for dsd-fme to decode. See PhaseStep."""
+
+    def __init__(self, delay: int):
+        self.step = PhaseStep(delay)
+        super().__init__()
+
+    def getInputFormat(self) -> Format:
+        return Format.COMPLEX_FLOAT
+
+    def getOutputFormat(self) -> Format:
+        return Format.SHORT
+
+    def run(self):
+        while self.doRun:
+            data = self.reader.read()
+            if data is None:
+                break
+            result = self.step.process(data.tobytes())
+            if result:
+                self.writer.write(result)
+
+
 class DsdFmeModule(PopenModule):
     """
     Runs dsd-fme: demodulated FM goes in, decoded voice comes out. What it prints about the calls it
@@ -20,8 +43,9 @@ class DsdFmeModule(PopenModule):
     themselves up as its tuner.
     """
 
-    def __init__(self, mode: str):
+    def __init__(self, mode: str, system: str = None):
         self.mode = mode
+        self.system = system
         self.metawriter = None
         self.parser = CallParser()
         self.mixdown = Mixdown(MODES[mode].channels)
@@ -37,7 +61,7 @@ class DsdFmeModule(PopenModule):
         return Format.SHORT
 
     def getCommand(self):
-        return command(self.mode, self.rigControl.port if self.rigControl is not None else None)
+        return command(self.mode, self.rigControl.port if self.rigControl is not None else None, self.system)
 
     def _getProcess(self):
         # the connection has to be there before dsd-fme looks for it, which it does once, as it starts

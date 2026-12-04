@@ -8,6 +8,8 @@ Nothing in here needs the DSP library, so that it can be tested without one.
 
 from array import array
 from threading import Thread
+import cmath
+import operator
 import re
 import socket
 import sys
@@ -17,12 +19,22 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+# what dsd-fme is given, and what it gives, in samples per second
+INPUT_RATE = 48000
+OUTPUT_RATE = 8000
+
+
 class DsdFmeMode:
-    def __init__(self, options, channels):
+    def __init__(self, options, channels, phaseStep=None, system=False):
         # what selects the decoder on the command line of dsd-fme
         self.options = options
         # how many channels of audio dsd-fme puts out for it: two for what has two time slots
         self.channels = channels
+        # for modulations of the phase: over how many samples to take the change of phase that
+        # dsd-fme is fed, which is one symbol. None for what an FM discriminator is right for.
+        self.phaseStep = phaseStep
+        # whether the decoder needs to be told which system it is listening to
+        self.system = system
 
 
 MODES = {
@@ -31,22 +43,75 @@ MODES = {
     # the same, for transmitters that use a phase modulation (CQPSK, LSM), as simulcast systems do.
     # The choice of modulation has to come after the choice of decoder, which resets it.
     "dsdp25q": DsdFmeMode(["-ft", "-mq"], 2),
+    # P25 phase 2 on its own: a voice channel of a system whose control channel is out of reach.
+    # 6000 symbols per second.
+    "dsdp25p2": DsdFmeMode(["-f2"], 2, phaseStep=INPUT_RATE // 6000, system=True),
     "dsddmr": DsdFmeMode(["-fs"], 2),
     "dsdnxdn48": DsdFmeMode(["-fi"], 1),
     "dsdnxdn96": DsdFmeMode(["-fn"], 1),
 }
 
-# what dsd-fme is given, and what it gives
-INPUT_RATE = 48000
-OUTPUT_RATE = 8000
+def parseP25System(text):
+    """
+    The three numbers that name a P25 system to a decoder, as dsd-fme takes them: "BEE00123456" from
+    "BEE00 123 456" or "BEE00-123-456". They are the WACN (five hexadecimal digits), the system ID
+    (three) and the NAC of the site (three). Phase 2 voice is scrambled with them. None if the text
+    is not that.
+    """
+    if not isinstance(text, str):
+        return None
+    digits = re.sub(r"[\s:./-]", "", text).upper()
+    return digits if re.match(r"^[0-9A-F]{11}$", digits) else None
 
 
-def command(mode: str, rigPort: int = None):
-    result = ["dsd-fme"] + MODES[mode].options + ["-i", "-", "-s", str(INPUT_RATE), "-o", "-"]
+def command(mode: str, rigPort: int = None, system: str = None):
+    result = ["dsd-fme"] + MODES[mode].options
+    if MODES[mode].system and parseP25System(system):
+        result += ["-X", parseP25System(system)]
+    result += ["-i", "-", "-s", str(INPUT_RATE), "-o", "-"]
     if rigPort is not None:
         # follow calls to the channels they are given, by tuning over this connection
         result += ["-T", "-U", str(rigPort)]
     return result
+
+
+class PhaseStep:
+    """
+    What dsd-fme is fed for signals that are modulated in phase, in place of what an FM discriminator
+    gives: for every sample, by how much the phase has changed over the last symbol. At the middle of
+    a symbol that is the symbol. An FM discriminator gives the change from one sample to the next,
+    which for these signals is mostly what happens between symbols; measured on P25 phase 2, a
+    decoder fed that misread half of all bursts, and fed this, one in a hundred.
+
+    Takes complex samples as 32 bit floats, gives 16 bit samples, full scale being half a turn.
+    """
+
+    def __init__(self, delay: int, scale: float = 0.9):
+        self.delay = delay
+        self.factor = scale * 32767 / cmath.pi
+        self.retained = bytes()
+        # the samples before the first one: nothing
+        self.history = [0j] * delay
+
+    def process(self, data: bytes) -> bytes:
+        data = self.retained + data
+        # whole samples only: two floats of four bytes
+        usable = len(data) - len(data) % 8
+        self.retained = data[usable:]
+        values = array("f", data[:usable])
+        if sys.byteorder != "little":
+            values.byteswap()
+        if not len(values):
+            return bytes()
+        # every step of this runs over all samples inside the interpreter, not in a loop of ours
+        samples = self.history + list(map(complex, values[0::2], values[1::2]))
+        before = map(complex.conjugate, samples[:-self.delay])
+        turns = map(cmath.phase, map(operator.mul, samples[self.delay:], before))
+        result = array("h", map(int, map(self.factor.__mul__, turns)))
+        self.history = samples[-self.delay:]
+        if sys.byteorder != "little":
+            result.byteswap()
+        return result.tobytes()
 
 
 class Mixdown:

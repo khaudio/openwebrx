@@ -161,6 +161,10 @@ class Modes(object):
             squelch=False
         ),
         AnalogMode(
+            "dsdp25p2", "P25 Phase 2", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"],
+            squelch=False
+        ),
+        AnalogMode(
             "dsddmr", "DMR Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False
         ),
         AnalogMode(

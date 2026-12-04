@@ -1,7 +1,9 @@
-from owrx.dsdfme import CallParser, Mixdown, RigControlEndpoint, MODES, command
+from owrx.dsdfme import CallParser, Mixdown, PhaseStep, RigControlEndpoint, MODES, command, parseP25System
 from array import array
 from pathlib import Path
 from unittest import TestCase
+import cmath
+import math
 import re
 import socket
 import sys
@@ -44,6 +46,82 @@ class CommandTest(TestCase):
         # the page finds the panel for a mode by this form of name
         for name in MODES:
             self.assertRegex(name, "^dsd[a-z0-9]+$")
+
+
+class P25SystemTest(TestCase):
+    def testReadsTheWaysItIsWritten(self):
+        for text in ("BEE00123456", "bee00 123 456", "BEE00-123-456", " BEE00.123.456 ", "BEE00:123:456"):
+            self.assertEqual(parseP25System(text), "BEE00123456", text)
+
+    def testWhatIsNotASystem(self):
+        for text in (None, "", 123, "BEE00 123", "BEE00 123 4567", "BEE00 12G 456", "BEE00123456; rm -rf /", "-X BEE00123456"):
+            self.assertIsNone(parseP25System(text), text)
+
+    def testIsGivenToTheDecoder(self):
+        cmd = command("dsdp25p2", None, "BEE00 123 456")
+        self.assertEqual(cmd[cmd.index("-X") + 1], "BEE00123456")
+        # before what says where the signal comes from, as with every option of the decoder
+        self.assertLess(cmd.index("-X"), cmd.index("-i"))
+
+    def testIsLeftOutIfThereIsNone(self):
+        self.assertNotIn("-X", command("dsdp25p2"))
+        self.assertNotIn("-X", command("dsdp25p2", None, "nonsense"))
+
+    def testOnlyForTheModeThatTakesIt(self):
+        self.assertNotIn("-X", command("dsdp25", None, "BEE00 123 456"))
+
+
+class PhaseStepTest(TestCase):
+    """The change of phase over one symbol, which is what the decoder is fed for phase modulations."""
+
+    def signal(self, turns):
+        # one complex sample per entry, each turned by that much from the one before
+        phase, values = 0.0, []
+        for turn in turns:
+            phase += turn
+            values += [math.cos(phase), math.sin(phase)]
+        data = array("f", values)
+        if sys.byteorder != "little":
+            data.byteswap()
+        return data.tobytes()
+
+    def result(self, data):
+        values = array("h", data)
+        if sys.byteorder != "little":
+            values.byteswap()
+        return list(values)
+
+    def testGivesTheChangeOverTheStep(self):
+        # turning by a sixteenth of a turn per sample is a quarter turn over four samples
+        out = self.result(PhaseStep(4, 1.0).process(self.signal([math.pi / 8] * 40)))
+        self.assertEqual(len(out), 40)
+        for value in out[4:]:
+            self.assertAlmostEqual(value / 32767, 0.5, places=3)
+
+    def testDirection(self):
+        out = self.result(PhaseStep(4, 1.0).process(self.signal([-math.pi / 16] * 40)))
+        for value in out[4:]:
+            self.assertAlmostEqual(value / 32767, -0.25, places=3)
+
+    def testNothingBeforeTheFirstSample(self):
+        out = self.result(PhaseStep(8).process(self.signal([0.3] * 8)))
+        self.assertEqual(out, [0] * 8)
+
+    def testDoesNotDependOnHowTheSignalIsCutUp(self):
+        data = self.signal([0.1 * (i % 7) - 0.3 for i in range(200)])
+        whole = PhaseStep(8).process(data)
+        step = PhaseStep(8)
+        pieces = b"".join(step.process(data[i:i + 13]) for i in range(0, len(data), 13))
+        self.assertEqual(pieces, whole)
+
+    def testStaysWithinRange(self):
+        # half a turn is the most there is, and it must not wrap around
+        out = self.result(PhaseStep(1, 0.9).process(self.signal([math.pi * 0.999] * 20)))
+        self.assertTrue(all(abs(value) <= 32767 * 0.9 + 1 for value in out))
+
+    def testTheModeForPhase2StepsByOneSymbol(self):
+        self.assertEqual(MODES["dsdp25p2"].phaseStep, 8)
+        self.assertIsNone(MODES["dsddmr"].phaseStep)
 
 
 class MixdownTest(TestCase):

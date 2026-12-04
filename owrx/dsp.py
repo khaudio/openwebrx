@@ -498,6 +498,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 "rig_enabled",
                 "rig_tx_enabled",
                 "dab_output_rate",
+                "dsd_p25_system",
                 "ssb_agc_profile",
                 "nfm_agc_profile",
                 "am_agc_profile"
@@ -659,7 +660,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             return M17()
         elif demod in DSDFME_MODES:
             from csdr.chain.dsdfme import DsdFme
-            return DsdFme(demod)
+            return DsdFme(demod, self.props["dsd_p25_system"] if "dsd_p25_system" in self.props else None)
         elif demod == "drm":
             from csdr.chain.drm import Drm
             return Drm()
