@@ -551,6 +551,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             return
         dsp.setProperties(self.connectionProperties)
         self.stack.replaceLayer(0, self.sdr.getProps())
+        # that has sent the configuration to the client. if the client has gone away in the meantime, sending it
+        # has failed and closed this connection, and we have let go of the sdr.
+        if self.sdr is None:
+            return
         self.sdr.addSpectrumClient(self)
 
     def handleNoSdrsAvailable(self):
