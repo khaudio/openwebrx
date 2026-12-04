@@ -30,57 +30,55 @@ and removes again. It can build in a container and pack the result, for a receiv
   second and holds it, and the decoder is gone when the listener leaves.
 - Seen once: when a page vanished without closing its connection, the decoder's process had ended but
   stayed in the process list, using nothing, until the receiver started its next child process.
-- **Not shown: a decoded call, on any system, and a followed call.** See the next section.
+- **Shown since: decoded calls.** The mode P25 Phase 2 (below) decodes the voice channels of the local
+  P25 system through the running receiver: talkgroups and radio numbers on both time slots, and voice.
+- **Not shown: a followed call**, on any system. See the next section for why.
 
 ## What was found on the air
 
-With `devtools/band_survey.py` and the scripts in `devtools/lab/`, on the receiver this fork runs on:
+With `devtools/band_survey.py` and the scripts in `devtools/lab/`, on the receiver this fork runs on.
+Frequencies and system numbers are left out here on purpose; they say where the receiver is.
 
-**700 MHz profile.** Three signals in twenty seconds, each as wide as a P25 channel. Nothing on the
-frequency the profile starts on.
-All three are P25 phase 2 (TDMA, 6000 symbols per second): DSD-FME finds their frames when told to
-expect phase 2 (`-f2`) and does not when left to look for a phase 1 control channel (`-ft`, which is
-what the P25 Trunk modes use).
+**The local P25 system is phase 2 (TDMA, 6000 symbols per second), and its control channel is not in
+the band its voice channels are in.** A scanner database lists control channels in two bands 85 MHz
+apart; the one in use was in the other band, out of reach of an SDR that receives 8 to 20 MHz at once.
+So there is nothing to follow calls from. What can be done is to listen to a voice channel, and for
+that a decoder has to be told the three numbers the voice is scrambled with (WACN, system ID, NAC),
+which it would otherwise learn from the control channel.
 
-- One of them carried voice. Fed with what an FM discriminator gives, DSD-FME misread about half of the
-  bursts. Fed with the change of phase over one symbol instead (`devtools/lab/phase_demod.py`), it found
-  three times as many bursts and misread about a tenth. This is the difference between an FM receiver
-  and one made for this modulation, and it is large.
-- Even then there is no voice: phase 2 voice is scrambled with three numbers of the system (WACN,
-  system ID, NAC), which a decoder learns from the control channel, or is given (`-X`).
-- Another transmits all the time, which is what a control channel does, but every burst on it comes
-  out as a type DSD-FME does not know ("DUID ERR 10"). Whether that is a control channel in TDMA, which
-  DSD-FME only partly supports, or something else, is open.
+- That is the mode **P25 Phase 2** (`dsdp25p2`): DSD-FME with `-f2 -X <numbers>`, the numbers taken
+  from a new setting of the profile ("P25 system").
+- **The change of phase per symbol, not an FM discriminator.** These signals are modulated in phase.
+  Fed what an FM discriminator gives, DSD-FME misread about half of all bursts. Fed by how much the
+  phase changed over the last symbol (`PhaseStep` in `owrx/dsdfme.py`), about a tenth, and with the
+  gain of the SDR raised, 2 of 525. It costs under 2 % of a processor core, in Python.
+- **Gain mattered.** At the gain the profile had, the signal was below one step of the HackRF's 8 bit
+  converter. Raising the last amplifier by 12 dB is what took the misread bursts from a tenth to
+  almost none. (Two recordings on two channels, so not a clean comparison.)
+- One channel of the system transmits all the time and every burst on it comes out as a type DSD-FME
+  does not know ("DUID ERR 10"). What it is, is open.
 
-**Business band profile.** Eighty signals. One is the control channel of a DMR tier III system.
-Another sends a DMR burst every two seconds.
-
-- DSD-FME locks onto the control channel at once, and reads its system messages now and then, but
-  reports errors in most blocks. The signal as received is not clean: measured with
-  `devtools/lab/fsk_eye.py`, the spread around the four levels of the modulation is a third of the
-  distance between them, where errors begin at half. Filter width, level and DSD-FME's own filter
-  options changed little.
-- Following calls on DMR tier III needs a list of the system's channels (`-C`), which is not wired up.
-
-**So the limit right now is reception more than software**, and it has not been separated into its
-parts: the signal at the antenna, the gain settings of the HackRF (which has 8 bits, and receives 8 to
-20 MHz at once with the gain of the profile), and how the channel is prepared for the decoder.
+**The local DMR tier III system** has its control channel in the business band profile. DSD-FME locks
+onto it at once but reports errors in most blocks. So does the receiver's own DMR decoder: it finds the
+channel and loses it again several times a second. Gain makes no difference to that between a level of
+0.003 and 0.04 of full scale, and too much of it (all three amplifiers high) overloads the SDR and
+loses the signal altogether. That channel is received badly, whatever the cause; other DMR channels
+decode on this receiver in its DMR mode. Following calls on DMR tier III would need a list of the
+system's channels (`-C`), which is not wired up.
 
 ## Next
 
-1. **Find out what limits reception.** Compare gain settings by the measured cleanliness of a known
-   signal (the DMR control channel is always there). This needs gain to be changeable while listening,
-   which is its own piece of work (the "gain control" plan). The connector's control port is not a way
-   to do it: it serves the receiver and nobody else.
-2. **Feed DSD-FME the change of phase per symbol** for the QPSK mode, in place of the FM discriminator.
-   There is no block for it in the DSP library the receiver uses; it is a few lines of C as a filter
-   between the two, or a change in DSD-FME. The symbol rate differs between phase 1 (4800) and phase 2
-   (6000).
-3. **P25 phase 2 without a phase 1 control channel:** a mode that expects phase 2 (`-f2`), with the
-   system's numbers given in the profile, and a look at what the channel that transmits all the time is.
-4. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
+1. **Scan the voice channels of a system whose control channel is out of reach.** DSD-FME can step
+   through a list of frequencies and stop where there is a call (`-Y` with a list, `-C`), tuning over
+   the same connection it follows calls over. With a list of channels in the profile, P25 Phase 2
+   would go to whichever voice channel is in use, as far as they are in the band.
+2. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
+   discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow
+   when a call is followed from one to the other.
+3. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
    need to follow calls, and which give names to talkgroups everywhere.
-5. Then what was planned before: one decoder that stays on the control channel for everybody, with a
+4. The mode buttons: five more of them is a lot on a phone. Show the ones a profile is for?
+5. Then what was planned before: one decoder that stays on a control channel for everybody, with a
    panel of who is talking, and listeners that pick what to follow.
 
 ## The other programs
@@ -108,9 +106,6 @@ Each is an entry in `external/manifest.toml` away; the ones that are built also 
 
 ## Open, for the owner
 
-1. What are the control channels and the system numbers (WACN, system ID, NAC) of the P25 system? A
-   scanner database has them. With those, phase 2 voice can be tried on a voice channel directly.
-2. Does DMR voice decode on this receiver today, in the existing DMR mode? If it does, on a channel
-   where DSD-FME reports errors, the way the signal is prepared for DSD-FME is at fault. If it does not,
-   reception is.
-3. Should the page plugins (`github.com/0xAF/openwebrxplus-plugins`) be part of this, or their own work?
+1. Should the page plugins (`github.com/0xAF/openwebrxplus-plugins`) be part of this, or their own work?
+2. `mbelib` on the receiver was built by hand without optimisation. `external/manage.py install
+   --replace mbelib` would put the optimised build in its place.

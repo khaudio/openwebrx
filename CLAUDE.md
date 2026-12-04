@@ -8,9 +8,11 @@ why, and what has been learned the hard way. Keep it current: when something her
 
 `integrations` is for bringing in the decoders that are normally installed separately, and for trunking.
 `docs/integrations-plan.md` says what is built, what was found when it was tried on the air, and what
-comes next. In short: the build mechanism works, DSD-FME runs as a demodulator and locks onto the local
-systems, and no call has been decoded yet, because reception of those systems is marginal and the local
-P25 system is phase 2 without a phase 1 control channel. This section goes away when the branch is merged.
+comes next. In short: the build mechanism works, DSD-FME runs as a demodulator, and the mode P25 Phase 2
+decodes the voice channels of the local P25 system, once the profile says which system it is and the gain
+is high enough. Following calls from a control channel has not been seen working: the control channels
+of the local systems are out of reach or badly received. This branch sits on top of `gain-control`.
+This section goes away when the branch is merged.
 
 ## What this is
 
