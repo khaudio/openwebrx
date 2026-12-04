@@ -86,16 +86,24 @@ class WebSocketConnection(object):
         self.sendLock = threading.Lock()
         # bytes that have been received, but do not make up a complete frame yet
         self.recvBuffer = bytearray()
-        # point in time at which the frame at the start of recvBuffer must be complete; None if there is no such frame
-        self.frameDeadline = None
+        # point in time since which recvBuffer has been holding on to an incomplete frame; None if there is no such frame
+        self.partialSince = None
         # opcode and payloads of a fragmented message that is still missing its final frame
         self.fragmentOpcode = None
         self.fragments = []
         self.fragmentSize = 0
         # status code to put into our close frame; None for no status
         self.closeCode = None
+        # what has made us close the connection, and the level at which that is worth logging
+        self.closeReason = None
+        self.closeLogLevel = logging.DEBUG
+        # number of frames received, and how many of them took more than one read to arrive
+        self.framesReceived = 0
+        self.splitFrames = 0
 
         headers = {key.lower(): value for key, value in self.handler.headers.items()}
+        self.client = self._describeClient(headers)
+        logger.debug("websocket connection from %s, user agent: %s", self.client, headers.get("user-agent", "unknown"))
         if "upgrade" not in headers:
             raise WebSocketException("Upgrade header not found")
         if headers["upgrade"].lower() != "websocket":
@@ -117,6 +125,29 @@ class WebSocketConnection(object):
 
     def setMessageHandler(self, messageHandler: Handler):
         self.messageHandler = messageHandler
+
+    def _describeClient(self, headers):
+        """
+        Tells who is on the other end, for the log.
+        """
+        address = getattr(self.handler, "client_address", None)
+        if isinstance(address, tuple) and len(address) >= 2:
+            ip = str(address[0])
+            if ip.startswith("::ffff:"):
+                # IPv4 client on an IPv6 socket
+                ip = ip[7:]
+            client = "{0}:{1}".format("[{0}]".format(ip) if ":" in ip else ip, address[1])
+        else:
+            client = "unknown address"
+        if "x-forwarded-for" in headers:
+            client += " (forwarded for {0})".format(headers["x-forwarded-for"])
+        return client
+
+    def _setCloseReason(self, reason, level=logging.INFO):
+        # the first reason is the real one. whatever comes after that is only a consequence of it.
+        if self.closeReason is None:
+            self.closeReason = reason
+            self.closeLogLevel = level
 
     def get_header(self, size, opcode):
         ws_first_byte = 0b10000000 | (opcode & 0x0F)
@@ -178,19 +209,19 @@ class WebSocketConnection(object):
                             written = self.handler.wfile.write(chunk)
                             if written != len(chunk):
                                 logger.error("incomplete write! closing socket!")
-                                self.close(socketError=True)
+                                self.close(socketError=True, reason="incomplete write")
                                 break
                         else:
                             logger.debug("socket not returned from select; closing")
-                            self.close(socketError=True)
+                            self.close(socketError=True, reason="client has not accepted any data for 10 seconds")
                             break
                 # these exception happen when the socket is closed
-                except OSError:
+                except OSError as e:
                     logger.exception("OSError while writing data")
-                    self.close(socketError=True)
-                except ValueError:
+                    self.close(socketError=True, reason="error while writing data: {0}".format(e))
+                except ValueError as e:
                     logger.exception("ValueError while writing data")
-                    self.close(socketError=True)
+                    self.close(socketError=True, reason="error while writing data: {0}".format(e))
 
         # if socked closed, we failed to send
         return self.open
@@ -229,32 +260,55 @@ class WebSocketConnection(object):
             except ValueError:
                 pass
 
+            # one line per connection that tells why it has ended. without this, a dropped client is guesswork.
+            logger.log(
+                self.closeLogLevel,
+                "websocket connection from %s closed after %.1f seconds: %s "
+                "(%d frames received, %d of them in more than one piece)",
+                self.client,
+                (datetime.now() - self.startTime).total_seconds(),
+                "unknown reason" if self.closeReason is None else self.closeReason,
+                self.framesReceived,
+                self.splitFrames,
+            )
+
     def read_loop(self):
         self.open = True
         connection = self.handler.connection
         try:
             self._feed(self._takeBufferedInput())
+            self._receive()
             while self.open:
                 timeout = 15
-                if self.frameDeadline is not None:
-                    timeout = min(timeout, max(0, self.frameDeadline - time.monotonic()))
+                if self.partialSince is not None:
+                    timeout = min(timeout, max(0, self.partialSince + FRAME_TIMEOUT - time.monotonic()))
                 (read, _, _) = select.select([self.interruptPipeRecv, connection], [], [], timeout)
                 if connection in read:
                     self.resetPing()
                     self._receive()
-                if self.open and self.frameDeadline is not None and time.monotonic() >= self.frameDeadline:
+                if (
+                    self.open
+                    and self.partialSince is not None
+                    and time.monotonic() - self.partialSince >= FRAME_TIMEOUT
+                ):
                     logger.warning("timeout while waiting for the rest of a websocket frame; closing connection")
+                    self._setCloseReason(
+                        "client has not completed a frame within {0} seconds".format(FRAME_TIMEOUT)
+                    )
                     self.socketError = True
                     self.open = False
         except ProtocolError as e:
             logger.warning("websocket protocol error: %s; closing connection", e)
+            self._setCloseReason("protocol error: {0}".format(e))
             self.closeCode = e.code
         except (ConnectionError, TimeoutError) as e:
             # the network is gone, or the peer has dropped the connection without the usual formalities.
             logger.warning("OSError while reading data; closing connection: %s", e)
+            self._setCloseReason("error while reading data: {0}".format(e))
             self.socketError = True
-        except OSError:
+        except OSError as e:
             logger.exception("OSError while reading data; closing connection")
+            self._setCloseReason("error while reading data: {0}".format(e))
             self.socketError = True
         finally:
             self.open = False
@@ -294,40 +348,57 @@ class WebSocketConnection(object):
         delivers a stream of bytes that knows nothing about our frames. Whatever does not make up a complete frame
         yet stays in recvBuffer until the rest of it arrives.
         """
+        # a frame that is already waiting in the buffer when we get here has not made it in one piece
+        waitingSince = self.partialSince
+        framesBefore = self.framesReceived
         while self.open:
             try:
                 data = self.handler.connection.recv(4096)
             except (BlockingIOError, SSLWantReadError, SSLWantWriteError):
                 # nothing left to read for now
-                return
+                break
             if not data:
                 if self.recvBuffer:
                     logger.warning("incomplete read on websocket; closing connection")
+                    self._setCloseReason("connection closed by the client in the middle of a frame")
                 else:
-                    logger.debug("websocket connection closed by peer without a close frame")
+                    self._setCloseReason("connection closed by the client without a close frame", logging.DEBUG)
                 self.socketError = True
                 self.open = False
                 return
             self._feed(data)
+            if waitingSince is not None and self.framesReceived > framesBefore:
+                self._reportSplitFrame(time.monotonic() - waitingSince)
+                waitingSince = None
+
+        # the socket has nothing more for us. if there's still part of a frame left, the rest of it is yet to arrive.
+        if not self.recvBuffer:
+            self.partialSince = None
+        elif self.partialSince is None or self.framesReceived > framesBefore:
+            # it's not the frame we have been waiting for before, so the clock starts now
+            self.partialSince = time.monotonic()
+
+    def _reportSplitFrame(self, waited):
+        self.splitFrames += 1
+        # the first one on a connection is worth a line in the log, since this is what used to get clients dropped.
+        logger.log(
+            logging.INFO if self.splitFrames == 1 else logging.DEBUG,
+            "websocket frame from %s arrived in more than one piece, the last of them after %d ms",
+            self.client,
+            waited * 1000,
+        )
 
     def _feed(self, data):
         """
         Adds received data to the buffer and handles all the frames that are complete.
         """
         self.recvBuffer += data
-        handled = False
         while self.open:
             frame = self._parseFrame()
             if frame is None:
                 break
-            handled = True
+            self.framesReceived += 1
             self._handleFrame(*frame)
-
-        if not self.recvBuffer:
-            self.frameDeadline = None
-        elif handled or self.frameDeadline is None:
-            # what is left over is the beginning of a frame we have not seen before
-            self.frameDeadline = time.monotonic() + FRAME_TIMEOUT
 
     def _parseFrame(self):
         """
@@ -414,6 +485,9 @@ class WebSocketConnection(object):
             if len(payload) >= 2:
                 # the status code goes back to the client in our own close frame
                 (self.closeCode,) = struct.unpack_from("!H", payload)
+                self._setCloseReason("close frame from the client, status {0}".format(self.closeCode), logging.DEBUG)
+            else:
+                self._setCloseReason("close frame from the client, no status", logging.DEBUG)
             self.open = False
         else:
             logger.warning("unsupported opcode: {0}".format(opcode))
@@ -434,12 +508,16 @@ class WebSocketConnection(object):
             except Exception:
                 logger.exception("Exception in websocket handler handleBinaryMessage()")
 
-    def close(self, socketError: bool = False):
+    def close(self, socketError: bool = False, reason: str = None):
         # only set flag if it is True
         if socketError:
             self.socketError = True
+        if reason is not None:
+            self._setCloseReason(reason, logging.INFO if socketError else logging.DEBUG)
         if not self.open:
             return
+        # nobody has told us why, so all we know is that it was not the client's idea
+        self._setCloseReason("closed by the server", logging.INFO if socketError else logging.DEBUG)
         self.open = False
         self.interrupt()
 
