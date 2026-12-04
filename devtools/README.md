@@ -69,6 +69,10 @@ somebody has switched profiles.
 - `lab/fsk_eye.py IN.cf32 SAMPLES_PER_SYMBOL` says how clean a four-level FSK signal is.
 - `lab/scan_levels.py CENTER_HZ RATE SECONDS MHZ[,MHZ...]` runs the scanner's spectrum watch next to
   the receiver and says how far each of the channels stands out of the noise, and how often.
+- `lab/cpu_sample.sh` says how busy the receiver, the SDR's connector and the decoders are, over six
+  seconds. For what one more listener, decoder or channel costs: sample with and without it.
+- `lab/slice_cost.py RATE SLICES CHANNELS_PER_SLICE SECONDS` runs that many FM channels next to the
+  receiver, cut out of slices of the band that they share, to measure what that costs.
 
 Keep recordings in `/tmp`, not in `/dev/shm`: what a user leaves there is deleted when their last
 session ends.

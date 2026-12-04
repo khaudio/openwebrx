@@ -37,6 +37,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `external/` | How programs the receiver uses but does not ship are built and installed. See its `README.md`. |
 | `owrx/dsdfme.py` | DSD-FME: its modes, reading what it prints, and the connection it tunes its receiver over. |
 | `owrx/scanner.py` | Taking a listener to whichever of a profile's channels has a call: the rules, and reading a spectrum. |
+| `owrx/mixer.py` | One stream of audio out of several decoders that come and go. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings. |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -152,6 +153,11 @@ the air, what is not done. In short:
   to scan"), and the receiver takes the listener to whichever has a call. It does not step through
   them: it sees all of them in the spectrum at once (`SpectrumWatch`), and `ChannelScanner` has the
   rules for where to be.
+- **All channels at once.** A profile can ask for a decoder on every listed channel instead
+  (`DsdFmeBank`), so that no call is missed while another is listened to. Their voice is mixed into
+  the one stream of audio (`owrx/mixer.py`), and the page shows a line per channel. Each channel
+  costs about as much as one more listener, because each is cut out of the full band; the plan says
+  what was measured and how that gets cheaper.
 
 ### Gain while listening (`owrx/gain.py`, `htdocs/lib/Gain.js`)
 
@@ -210,6 +216,14 @@ the air, what is not done. In short:
   when run from inside the checkout. Set `PYTHONPATH` to the checkout.
 - What is local to the receiver stays out of this repository: frequencies, names and numbers of the
   systems around it say where it is. They belong in the receiver's settings.
+- dsd-fme does not leave when asked to terminate while it waits for input; it leaves when its input
+  ends. Stopping it by closing its input takes no time; waiting for it to honour the signal took three
+  seconds per decoder.
+- The page clears its metadata panels every time it sets its mode, and it does that more than once as
+  it starts. What a panel needs to know has to be sent again, not once: send the whole state on every
+  change and every few seconds, and let the page show what it is sent.
+- What this does has to work with any SDR. What a particular SDR can do better belongs behind its
+  source (`owrx/source/`), where the rest does not see it.
 
 **About the tools**
 
@@ -229,3 +243,6 @@ the air, what is not done. In short:
   jQuery does not understand that way, so the handler is never called.
 - `owrx/connection.py`: "other side must have closed connection" is logged several times for one client.
 - A reconnecting page backs off for up to 512 seconds, and does not reconnect when it becomes visible.
+- `owrx/connection.py`: a fifth connection from one address within ten seconds fails. The check for
+  robots reads `self.stack` before it exists (`if self.robotAlert >= 30 and self.stack[...]`), the
+  constructor raises, and the connection never finishes its handshake.

@@ -88,16 +88,54 @@ when a carrier appears anew; leave a listener alone who tunes to a frequency tha
 - Not there yet: a way to hold a channel or lock one out from the page, picking calls by talkgroup,
   and the same for analog channels, where a carrier is all there is to go by.
 
+## All channels at once
+
+The scanner has one decoder and takes it to where a call is. While it is on one call it misses the
+start of the next, and on a channel with a carrier it has to wait and see whether a call shows up. A
+profile can now ask for a decoder on every channel it lists instead ("Decode all of these channels at
+once"). Then no call is missed and nothing is guessed.
+
+- `DsdFmeBank` (`csdr/chain/dsdfme.py`) runs one decoder per channel, each fed from all that the SDR
+  receives. The listener's own chain, which would cut out a channel nobody listens to, is given
+  nothing to do (`DspManager._feedChain`).
+- `AudioMixer` (`owrx/mixer.py`) makes one stream of audio out of what the decoders put out, at the
+  pace it was spoken. Two calls at the same time are both heard, on top of each other.
+- The page shows a line per channel with who is talking on each time slot. The server sends the
+  whole table whenever something changes and every five seconds, and the page shows what it is sent.
+- Shown by: 308 tests; and on the local system through the running receiver, four decoders at once.
+  Within a few seconds it had calls on two channels at the same time, three talkgroups and one
+  encrypted call, all decoded, the audio mixed. In a browser the list shows them.
+- **What it costs**, measured on the machine the receiver runs on (two cores; percent of one core):
+  one listener at 10 MS/s 28 %; each further channel that is cut out of the full band 17 % at
+  10 MS/s and 34 % at 20 MS/s, plus 3 % for its decoder. Four P25 decoders at 8 MS/s: 73 % for the
+  receiver, 7 % for the decoders, the machine 43 % busy.
+- Not there yet: muting or holding a channel from the page, a way to hear two calls apart (one stream
+  per channel, mixed in the page), and channels that share a slice of the band, which is what makes
+  many of them affordable (below).
+
 ## Next
 
-1. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
+1. **Channels that share a slice of the band, and FM channels with squelch.** Cutting each channel
+   out of the full band is what costs. Shifting and decimating the band once to a narrow slice, and
+   cutting the channels out of that, was measured (`devtools/lab/slice_cost.py`): 22 FM channels in
+   two slices cost 63 % of a core, where 22 on their own would cost 374 %. That is all of a band of
+   handheld radios at once. The receiver already has such slices for its background decoders
+   (`owrx/source/resampler.py`).
+2. **One stream of audio per channel to the page**, mixed there: mute, volume, left or right, hold.
+3. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
    discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow
    when a call is followed from one to the other.
-2. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
+4. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
    need to follow calls, and which give names to talkgroups everywhere.
-3. The mode buttons: six more of them is a lot on a phone. Show the ones a profile is for?
-4. Scanning from the page: hold, lock out, talkgroups, analog channels.
-5. Then what was planned before: one decoder that stays on a control channel for everybody, with a
+5. The mode buttons: six more of them is a lot on a phone. Show the ones a profile is for?
+6. Scanning from the page: hold, lock out, talkgroups, analog channels.
+7. **Doing more in the SDR itself.** Some SDRs can filter and decimate before the samples reach the
+   computer; the one this receiver uses has an FPGA in its receive path. Decimating there would mean
+   fewer samples to carry and to process, and more resolution for weak signals than eight bits at
+   the full rate give, which is what limited reception of the local P25 system. Not examined yet.
+   Whatever comes of it belongs behind the SDR source, so that everything above stays the same for
+   every device: what is here has to keep working with any SDR.
+8. Then what was planned before: one decoder that stays on a control channel for everybody, with a
    panel of who is talking, and listeners that pick what to follow.
 
 ## The other programs
@@ -119,7 +157,8 @@ Each is an entry in `external/manifest.toml` away; the ones that are built also 
 
 - The receiver's disk is 3 GB, all of it in use but 145 MB, and cannot be grown from inside. Nothing is
   built there. GNU Radio, which OP25 and trunk-recorder need, would be 493 packages.
-- 2 cores, 3.9 GB of memory.
+- 2 cores, 3.9 GB of memory. It is a virtual machine and can be given more of both if something
+  needs it.
 - The HackRF covers 8 to 20 MHz at once. For trunking that is the advantage this receiver has: the
   channels of a site are usually all inside what it already receives.
 
