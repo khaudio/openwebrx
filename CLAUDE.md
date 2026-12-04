@@ -4,17 +4,6 @@ This file is for whoever picks up work on this repository, a person or a model, 
 there for what came before. It says what the fork is for, how to work in it, what has been changed and
 why, and what has been learned the hard way. Keep it current: when something here stops being true, fix it.
 
-## On this branch
-
-`integrations` is for bringing in the decoders that are normally installed separately, and for trunking.
-`docs/integrations-plan.md` says what is built, what was found when it was tried on the air, and what
-comes next. In short: the build mechanism works, DSD-FME runs as a demodulator, and the mode P25 Phase 2
-decodes the voice channels of the local P25 system, once the profile says which system it is and the gain
-is high enough, and goes to whichever of the channels the profile lists has a call. Following calls from
-a control channel has not been seen working: the control channels of the local systems are out of reach
-or badly received. This branch sits on top of `gain-control`.
-This section goes away when the branch is merged.
-
 ## What this is
 
 A fork of OpenWebRX+ (`luarvique/openwebrx`), taken at v1.2.133, commit `9bfc9212`. Upstream has said that
@@ -138,6 +127,31 @@ installation. The page is plain JavaScript and CSS without a build step.
   `test/test_themes.py` fails if a part is missing or the waterfall colours on page and server differ.
 - A theme can bring waterfall colours (`UI.themeWfColors`), which stand in for the default waterfall
   while it is in use, and the colour of the browser's own bars (`--theme-chrome`).
+
+### Decoders that are installed separately (`external/`, `owrx/dsdfme.py`, `owrx/scanner.py`)
+
+`docs/integrations-plan.md` has the whole account: what was built, what was found when it was tried on
+the air, what is not done. In short:
+
+- **Getting them.** The receiver can use programs it does not ship. `external/` says which, pins the
+  version of each as a submodule, and `external/manage.py` builds, installs, checks and removes them,
+  in a container if the receiver has no room to build. See `external/README.md`.
+- **DSD-FME as a demodulator** (the modes that start with `dsd`). It is fed demodulated FM, or, for
+  signals that are modulated in phase, by how much the phase changed over the last symbol
+  (`PhaseStep`): fed the former, it misread half of the bursts of a P25 phase 2 signal, fed the latter,
+  one in a hundred. Who is talking is read from one line that DSD-FME is patched to print
+  (`external/patches/dsd-fme`).
+- **Following calls.** DSD-FME follows a call by telling the receiver that feeds it to retune. Here
+  that moves the listener's demodulator within what the SDR receives (`RigControlEndpoint`,
+  `DspManager.tune`), and the page is told (`tuned`). This has not been seen working on the air: the
+  control channels of the systems it was tried on are out of reach or badly received.
+- **P25 Phase 2** listens to a voice channel of a system without its control channel. The profile has
+  to say which system it is ("P25 system"), and the signal has to be well above one step of the SDR's
+  converter: gain mattered more than anything else.
+- **Scanning.** Where calls cannot be followed, a profile can list the channels of a system ("Channels
+  to scan"), and the receiver takes the listener to whichever has a call. It does not step through
+  them: it sees all of them in the spectrum at once (`SpectrumWatch`), and `ChannelScanner` has the
+  rules for where to be.
 
 ### Gain while listening (`owrx/gain.py`, `htdocs/lib/Gain.js`)
 

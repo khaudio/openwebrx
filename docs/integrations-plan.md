@@ -1,7 +1,7 @@
 # Bringing in what is normally installed separately: where it stands
 
-This is the working document of the `integrations` branch: what has been built, what was found when it
-was tried on the air, and what comes next. What is measured says so. Dates are 2026-12-04.
+This is the account of the work on decoders that are installed separately, and on trunked systems: what
+has been built, what was found when it was tried on the air, and what comes next. What is measured says so. Dates are 2026-12-04.
 
 ## Built, and shown to work
 
