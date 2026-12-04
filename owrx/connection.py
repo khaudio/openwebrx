@@ -546,16 +546,25 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             self.sdr.addClient(self)
 
     def handleSdrAvailable(self):
-        dsp = self.getDsp()
-        if dsp is None:
-            return
-        dsp.setProperties(self.connectionProperties)
-        self.stack.replaceLayer(0, self.sdr.getProps())
-        # that has sent the configuration to the client. if the client has gone away in the meantime, sending it
-        # has failed and closed this connection, and we have let go of the sdr.
-        if self.sdr is None:
-            return
-        self.sdr.addSpectrumClient(self)
+        # The connection can be closed at any point of this: by another thread that has failed to send something to
+        # the client, or by ourselves, when sending the configuration below fails. Closing lets go of the sdr.
+        # The lock keeps other threads out until we are done, so that they find something complete to take down.
+        # Every step of this may send something to the client, so every step may be the one that finds the client
+        # gone and closes the connection. That's why we keep checking if the sdr is still ours.
+        with self.dspLock:
+            sdr = self.sdr
+            if sdr is None:
+                return
+            dsp = self.getDsp()
+            if dsp is None or self.sdr is not sdr:
+                return
+            dsp.setProperties(self.connectionProperties)
+            if self.sdr is not sdr:
+                return
+            self.stack.replaceLayer(0, sdr.getProps())
+            if self.sdr is not sdr:
+                return
+            sdr.addSpectrumClient(self)
 
     def handleNoSdrsAvailable(self):
         self.write_sdr_error("No SDR Devices available")
