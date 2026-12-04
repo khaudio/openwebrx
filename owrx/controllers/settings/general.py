@@ -263,7 +263,9 @@ class GeneralSettingsController(SettingsFormController):
                         Option("blue", "Blue"),
                         Option("navy", "Navy"),
                         Option("black", "Black"),
-                        Option("night", "Night")
+                        Option("night", "Night"),
+                        Option("phosphor-green", "Matrix (green)"),
+                        Option("phosphor-red", "Hacker (nighttime red)"),
                     ]
                 ),
                 DropdownInput(
