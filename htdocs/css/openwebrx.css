@@ -2331,7 +2331,8 @@ img.openwebrx-mirror-img
     display: block;
     overflow-y: hidden;
     transition: max-height 0.2s ease-out;
-    max-height: 15rem;
+    /* room for all the modes a receiver can have, on a narrow screen too: what is beyond this is cut off */
+    max-height: 30rem;
 }
 
 .openwebrx-section.closed {
