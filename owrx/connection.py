@@ -29,11 +29,36 @@ logger = logging.getLogger(__name__)
 
 PoisonPill = object()
 
+# number of messages that may be waiting for a client to take them
+SEND_QUEUE_SIZE = 100
+# perishable data may only take up this many of them. the rest stays free for the messages that must not get lost.
+PERISHABLE_QUEUE_LIMIT = 60
+# perishable data that has been waiting for longer than this is not worth sending any more, in seconds
+PERISHABLE_MAX_AGE = 1
+
+
+class Perishable(object):
+    """
+    Data that is only worth something while it is fresh, like a line of the waterfall.
+
+    A client that cannot take its data as fast as we produce it should not have to wade through all of it later, and it
+    should not lose its connection over it either. So this kind of data is dropped once the client has fallen behind.
+    """
+
+    def __init__(self, data):
+        self.data = data
+        self.created = time.monotonic()
+
+    def isFresh(self):
+        return time.monotonic() - self.created <= PERISHABLE_MAX_AGE
+
 
 class Client(Handler, metaclass=ABCMeta):
     def __init__(self, conn):
         self.conn = conn
-        self.multithreadingQueue = Queue(100)
+        self.multithreadingQueue = Queue(SEND_QUEUE_SIZE)
+        # number of perishable messages this client has missed since it was not keeping up
+        self.dropped = 0
 
         def mp_passthru():
             run = True
@@ -42,6 +67,11 @@ class Client(Handler, metaclass=ABCMeta):
                     data = self.multithreadingQueue.get()
                     if data is PoisonPill:
                         run = False
+                    elif isinstance(data, Perishable):
+                        if data.isFresh():
+                            self.send(data.data)
+                        else:
+                            self._drop()
                     else:
                         self.send(data)
                     self.multithreadingQueue.task_done()
@@ -66,28 +96,55 @@ class Client(Handler, metaclass=ABCMeta):
         self.close(error=True)
 
     def close(self, error: bool = False):
-        if self.multithreadingQueue is not None:
+        # the queue thread unsets this on its way out, so hold on to it
+        queue = self.multithreadingQueue
+        if queue is not None:
             while True:
                 try:
-                    self.multithreadingQueue.get(block=False)
+                    queue.get(block=False)
                 except Empty:
                     break
             try:
-                self.multithreadingQueue.put(PoisonPill, block=False)
+                queue.put(PoisonPill, block=False)
             except Full:
                 # this shouldn't happen, we just emptied the queue, but it's not worth risking the exception
                 logger.exception("impossible queue state: Full after Empty")
+        if self.dropped:
+            logger.info(
+                "client %s has not been keeping up, %d messages of waterfall data were not sent to it",
+                getattr(self.conn, "client", "unknown"),
+                self.dropped,
+            )
+            self.dropped = 0
         self.conn.close(socketError=error)
 
-    def mp_send(self, data):
-        if self.multithreadingQueue is None:
+    def mp_send(self, data, perishable: bool = False):
+        # the queue thread unsets this on its way out, so hold on to it
+        queue = self.multithreadingQueue
+        if queue is None:
             return
+        if perishable:
+            if queue.qsize() >= PERISHABLE_QUEUE_LIMIT:
+                # the client is behind. it will not miss this, and the rest of the queue stays free for what matters.
+                self._drop()
+                return
+            data = Perishable(data)
         try:
-            self.multithreadingQueue.put(data, block=False)
+            queue.put(data, block=False)
         except Full:
+            if perishable:
+                self._drop()
+                return
             # tell the connection why. it would not know otherwise, and neither would the log.
             self.conn.close(socketError=True, reason="send queue is full, client is not keeping up")
             self.close(error=True)
+
+    def _drop(self):
+        if not self.dropped:
+            logger.info(
+                "client %s is not keeping up, skipping waterfall data for it", getattr(self.conn, "client", "unknown")
+            )
+        self.dropped += 1
 
     @abstractmethod
     def handleTextMessage(self, conn, message):
@@ -494,7 +551,8 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             return self.dsp
 
     def write_spectrum_data(self, data):
-        self.mp_send(bytes([0x01]) + data)
+        # a line of the waterfall is of no use to a client that gets it late, and never worth its connection
+        self.mp_send(bytes([0x01]) + data, perishable=True)
 
     def write_dsp_data(self, data):
         self.send(bytes([0x02]) + data)
