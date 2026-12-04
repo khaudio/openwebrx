@@ -276,7 +276,8 @@ function scale_canvas_mousemove(evt) {
     {
         scale_canvas_drag_params.drag = true;
         //call the drag_start for all demodulators (and they will decide if they're dragged, based on X coordinate)
-        for (i = 0; i < demodulators.length; i++) event_handled |= demodulators[i].envelope.drag_start(evt.pageX, scale_canvas_drag_params.key_modifiers);
+        //what gets dragged is what the button went down on. a finger may be some way from there by the time it is taken for a drag.
+        for (i = 0; i < demodulators.length; i++) event_handled |= demodulators[i].envelope.drag_start(scale_canvas_drag_params.start_x, scale_canvas_drag_params.key_modifiers);
         scale_canvas.style.cursor = "move";
     }
     else if (scale_canvas_drag_params.drag) {
@@ -549,6 +550,15 @@ var touch_id2 = -1;
 var touch_zoom0;
 var touch_dst0;
 
+// Where the first finger went down, and if it has moved far enough
+// from there to be dragging something.
+var touch_start_x;
+var touch_start_y;
+var touch_dragging = false;
+// A finger does not hold still the way a mouse pointer does. As long as
+// it stays within this many pixels of where it went down, it is tapping.
+var touch_tap_slop = 10;
+
 function touch_in_list(list, id) {
     for (var i = 0 ; i < list.length ; ++i) {
         if (list[i].identifier == id) return true;
@@ -611,6 +621,9 @@ function process_touch(evt) {
             if (touch_id1 < 0) {
                 t0 = evt.changedTouches[0];
                 touch_id1 = t0.identifier;
+                touch_start_x = t0.clientX;
+                touch_start_y = t0.clientY;
+                touch_dragging = false;
                 type = "mousedown";
             }
 
@@ -690,6 +703,20 @@ function process_touch(evt) {
                         zoom_set(touch_zoom0 - Math.round(touch_dst0 / dst) + 1);
                     }
                     // Cancel mouse movement
+                    t0 = null;
+                }
+            }
+
+            // A finger that has barely moved is tapping. The mouse handlers
+            // take a single pixel of movement for a drag, and a drag does
+            // not tune, so they do not get to see any of this.
+            if ((t0 != null) && !touch_dragging) {
+                if (
+                    Math.abs(t0.clientX - touch_start_x) > touch_tap_slop ||
+                    Math.abs(t0.clientY - touch_start_y) > touch_tap_slop
+                ) {
+                    touch_dragging = true;
+                } else {
                     t0 = null;
                 }
             }
