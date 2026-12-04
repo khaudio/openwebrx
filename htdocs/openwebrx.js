@@ -765,6 +765,7 @@ function process_touch(evt) {
             false, 0/*left*/, null);
 
         t0.target.dispatchEvent(mouseEvt);
+        ClientLog.madeMouseEvent(type);
     }
 
     // Whatever the fingers do here is ours to deal with. The browser must
@@ -980,6 +981,11 @@ function on_ws_recv(evt) {
                 switch (json.type) {
                     case "config":
                         var config = json['value'];
+
+                        // The first configuration tells if the server wants
+                        // reports about what is going on at our end
+                        if ('client_debug' in config || ClientLog.enabled === undefined)
+                            ClientLog.configure(config['client_debug']);
 
                         // Configure waterfall min/max levels, etc
                         Waterfall.configure(config);
@@ -1297,6 +1303,7 @@ function on_ws_recv(evt) {
 function on_ws_opened() {
     $('#openwebrx-error-overlay').hide();
     ws.send("SERVER DE CLIENT client=openwebrx.js type=receiver");
+    ClientLog.socketOpened();
     divlog("WebSocket opened to " + ws.url);
     if (!networkSpeedMeasurement) {
         networkSpeedMeasurement = new Measurement();
@@ -1339,6 +1346,7 @@ var audio_buffer_maximal_length_sec = 1; //actual number of samples are calculat
 
 function onAudioStart(apiType){
     divlog('Web Audio API successfully initialized, using ' + apiType  + ' API, sample rate: ' + audioEngine.getSampleRate() + " Hz");
+    ClientLog.send('audio: started, using ' + apiType + ' at ' + audioEngine.getSampleRate() + ' Hz');
 
     hideOverlay();
 
@@ -1356,7 +1364,8 @@ function onAudioStart(apiType){
 
 var reconnect_timeout = false;
 
-function on_ws_closed() {
+function on_ws_closed(evt) {
+    ClientLog.socketClosed(evt);
     var demodulatorPanel = UI.getDemodulatorPanel();
     demodulatorPanel.stopDemodulator();
     demodulatorPanel.resetInitialParams();
@@ -1664,6 +1673,9 @@ var audioStoppedTimeout = false;
 // background. If we cannot get it back by asking, we offer the button
 // that got it going in the first place, since a touch is what it takes.
 function onAudioStateChange(allowed) {
+    ClientLog.send('audio: ' + (allowed ? 'playing' : 'STOPPED by the browser')
+        + ', context is ' + ClientLog.audioState()
+        + ', page is ' + (document.hidden ? 'hidden' : 'visible'));
     if (allowed) {
         if (audioStoppedTimeout) {
             clearTimeout(audioStoppedTimeout);
@@ -1686,6 +1698,7 @@ function offerAudioRestart() {
         audioStoppedTimeout = false;
         if (!audioEngine.isAllowed()) {
             divlog('The browser has stopped the audio. Touch the page to start it again.');
+            ClientLog.send('audio: still stopped, showing the start button');
             showOverlay();
         }
     }, 500);

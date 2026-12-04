@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 import unittest
@@ -117,6 +118,45 @@ class ClientSendQueueTest(unittest.TestCase):
         self.assertEqual(["status", b"line 3"], self.sent())
         self.assertEqual(2, self.client.dropped)
         self.conn.close.assert_not_called()
+
+    def clientLogLines(self, messages):
+        with self.assertLogs("owrx.connection", level="INFO") as logs:
+            # so that there is always something to assert on
+            logging.getLogger("owrx.connection").info("start of test")
+            for message in messages:
+                self.client.handleClientLog(message)
+        return [line.split(":", 2)[2] for line in logs.output[1:]]
+
+    def testClientReportsGoToTheLogIfAskedFor(self):
+        with patch("owrx.connection.CLIENT_DEBUG", True):
+            lines = self.clientLogLines([{"type": "clientlog", "value": "touch 1: on canvas"}])
+        self.assertEqual(["client 192.0.2.1:54321: touch 1: on canvas"], lines)
+
+    def testClientReportsAreIgnoredUnlessAskedFor(self):
+        with patch("owrx.connection.CLIENT_DEBUG", False):
+            lines = self.clientLogLines([{"type": "clientlog", "value": "touch 1: on canvas"}])
+        self.assertEqual([], lines)
+
+    def testClientReportsCannotMessUpTheLog(self):
+        with patch("owrx.connection.CLIENT_DEBUG", True), patch("owrx.connection.CLIENT_LOG_MAX_LENGTH", 20):
+            lines = self.clientLogLines(
+                [
+                    {"type": "clientlog", "value": "one\ntwo\x1b[31m\x00"},
+                    {"type": "clientlog", "value": "x" * 1000},
+                    {"type": "clientlog", "value": {"not": "text"}},
+                    {"type": "clientlog"},
+                ]
+            )
+        self.assertEqual("client 192.0.2.1:54321: one two [31m ", lines[0])
+        self.assertEqual("client 192.0.2.1:54321: " + "x" * 20, lines[1])
+        self.assertEqual(4, len(lines))
+        for line in lines:
+            self.assertNotIn("\n", line)
+
+    def testClientReportsAreLimited(self):
+        with patch("owrx.connection.CLIENT_DEBUG", True), patch("owrx.connection.CLIENT_LOG_LIMIT", 3):
+            lines = self.clientLogLines([{"type": "clientlog", "value": str(i)} for i in range(10)])
+        self.assertEqual(3, len(lines))
 
     def testFreshPerishableDataIsSentAfterShortWait(self):
         self.client.mp_send(b"line 1", perishable=True)
