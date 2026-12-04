@@ -593,6 +593,31 @@ UI.setTheme = function(theme) {
         $('body').addClass('theme-' + theme);
         $('body').addClass('has-theme');
     }
+
+    // The theme that is actually showing, which is the default
+    // theme of the receiver if the user has not picked one
+    var colorsBefore = this.getDefaultWfColors();
+    this.activeTheme = theme;
+
+    // A theme may bring waterfall colors of its own. Those take
+    // the place of the default colors for as long as it is in use.
+    var colors = this.getDefaultWfColors();
+    if ((this.wfTheme === 'default') && (colors !== colorsBefore)) {
+        Waterfall.setTheme(colors);
+        // What is on the waterfall has been drawn in the colors of the
+        // other theme, and would stay around like that for a while
+        waterfall_clear();
+    }
+
+    // A theme may also have a say in the color of the browser's own
+    // bars, which is what phones draw around the page
+    var chrome = window.getComputedStyle(document.body).getPropertyValue('--theme-chrome').trim();
+    $('meta[name=theme-color]').attr('content', chrome || '#222');
+};
+
+// Get the colors that the default waterfall theme stands for right now.
+UI.getDefaultWfColors = function() {
+    return this.themeWfColors[this.activeTheme] || this.wfThemes['default'];
 };
 
 // Set waterfall color theme.
@@ -611,7 +636,7 @@ UI.setWfTheme = function(theme) {
     $('#openwebrx-wf-themes-listbox').val(theme);
 
     // Set new colors in the waterfall
-    Waterfall.setTheme(this.wfThemes[theme]);
+    Waterfall.setTheme(theme === 'default'? this.getDefaultWfColors() : this.wfThemes[theme]);
 };
 
 // Set default waterfall color theme.
@@ -621,13 +646,25 @@ UI.setDefaultWfTheme = function(colors) {
 
     // If default theme currently used, update waterfall
     if (this.wfTheme === 'default') {
-        Waterfall.setTheme(this.wfThemes[this.wfTheme]);
+        Waterfall.setTheme(this.getDefaultWfColors());
     }
+};
+
+// Waterfall colors of the user interface themes that have some. A
+// waterfall in all the colors of the rainbow would not go with a theme
+// that is all about a single one, and the waterfall is most of the page.
+// From nothing to a strong signal, they go from black through the color
+// of the theme to a lighter shade of it.
+UI.themeWfColors = {
+    'phosphor-green' : [0x000000, 0x002B0B, 0x006B1B, 0x00B830, 0x00FF41, 0xC4FFCE],
+    'phosphor-red'   : [0x000000, 0x2E0300, 0x6E0A04, 0xC01A10, 0xFF3B30, 0xFFA595]
 };
 
 // Waterfall color themes
 UI.wfThemes = {
     'default' : [0x000000, 0xFFFFFF],
+    'phosphor-green' : UI.themeWfColors['phosphor-green'],
+    'phosphor-red'   : UI.themeWfColors['phosphor-red'],
     'teejeez' : [0x000000, 0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000, 0xFF00FF, 0xFFFFFF],
     'ha7ilm'  : [0x000000, 0x2E6893, 0x69A5D0, 0x214B69, 0x9DC4E0, 0xFFF775, 0xFF8A8A, 0xB20000],
     'ocean'   : [0x000000, 0x000965, 0x00E0FF, 0x2EFF00, 0xFFEC00, 0xFF0000],

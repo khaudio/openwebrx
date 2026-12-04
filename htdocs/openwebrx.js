@@ -161,9 +161,11 @@ function setSquelchSliderBackground(val) {
     var sliderPosition = $slider.val();
     var relative = (val - min) / (max - min);
     // use a brighter color when squelch is open
-    var color = val >= sliderPosition ? '#22ff2f' : '#008908';
+    // (a theme can have its own colors here, the ones given are for when it does not)
+    var color = val >= sliderPosition ? 'var(--squelch-level-open, #22ff2f)' : 'var(--squelch-level-closed, #008908)';
+    var rest = 'var(--squelch-level-rest, #B6B6B6)';
     // we don't use the gradient, but separate the colors discretely using css tricks
-    var style = 'linear-gradient(90deg, ' + color + ', ' + color + ' ' + relative * 100 + '%, #B6B6B6 ' + relative * 100 + '%)';
+    var style = 'linear-gradient(90deg, ' + color + ', ' + color + ' ' + relative * 100 + '%, ' + rest + ' ' + relative * 100 + '%)';
     $slider.css('--track-background', style);
 }
 
