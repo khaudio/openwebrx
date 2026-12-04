@@ -18,6 +18,11 @@ frequency, and need nothing but Python 3.
 | `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
 | `ws_gain_probe.py HOST PORT [--key KEY] [STAGE=VALUE ...]` | Reports what the receiver tells pages about the gain of its SDR. With stages, asks for that gain, which changes it for every listener. | Whether gain can be set from the page, what the device's stages are, and what the receiver answers to a request. |
 
+`ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--restore]` listens in a mode the
+way a page would and prints what the server reports about it: what is decoded, where the server moves the
+listener to follow a call, errors, and how much audio arrives. With `--profile` it switches the SDR, which
+changes what every listener hears. Look at who is listening first.
+
 ## Running the code of the page without a browser
 
 These need Node. They take the file to test, load the relevant part of it as it is, and give it stand-ins
@@ -44,6 +49,27 @@ in the file). It can set things up before the page loads and run script in it af
 
 The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
 on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.
+
+## Finding channels, and measuring how well they are received
+
+These run on the machine the receiver runs on, in the directory of the receiver, while somebody is
+listening (the SDR stops when nobody is; `ws_trunk_probe.py` from another machine will do). They read
+the same samples the receiver reads, next to it. Give them the center frequency and sample rate of the
+active profile where they take them: what the SDR's process was started with is no longer true once
+somebody has switched profiles.
+
+- `band_survey.py [SECONDS] [DB] [CENTER_HZ RATE]` lists every signal in the band that stands out of
+  the noise: frequency, width, level. Levels are the strongest seen, so they flatter weak signals.
+- `lab/channel_record.py FREQ_HZ SECONDS OUT.cf32 [HALF_WIDTH_HZ]` records one channel as the receiver
+  cuts it out (`CENTER` and `RATE` in the environment, as above).
+- `lab/channel_demod.py IN.cf32 OUT.raw GAIN [nodc]` turns a recording into what the receiver feeds
+  DSD-FME, to try the decoder on it: `dsd-fme -fs -i - -s 48000 -o null < OUT.raw`.
+- `lab/phase_demod.py IN.cf32 OUT.raw DELAY SCALE` does the same with the change of phase over `DELAY`
+  samples in place of an FM discriminator (8 for P25 phase 2, 10 for phase 1).
+- `lab/fsk_eye.py IN.cf32 SAMPLES_PER_SYMBOL` says how clean a four-level FSK signal is.
+
+Keep recordings in `/tmp`, not in `/dev/shm`: what a user leaves there is deleted when their last
+session ends.
 
 ## On the machine the receiver runs on
 

@@ -7,8 +7,10 @@ why, and what has been learned the hard way. Keep it current: when something her
 ## On this branch
 
 `integrations` is for bringing in the decoders that are normally installed separately, and for trunking.
-The plan is in `docs/integrations-plan.md`. Nothing of it is built yet. This section goes away when the
-branch is merged.
+`docs/integrations-plan.md` says what is built, what was found when it was tried on the air, and what
+comes next. In short: the build mechanism works, DSD-FME runs as a demodulator and locks onto the local
+systems, and no call has been decoded yet, because reception of those systems is marginal and the local
+P25 system is phase 2 without a phase 1 control channel. This section goes away when the branch is merged.
 
 ## What this is
 
@@ -40,6 +42,8 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/dsp.py`, `csdr/` | The demodulator chains. External decoders run as child processes (`ExecModule`). |
 | `owrx/source/` | SDR devices. A source runs while it has clients and is stopped when the last one leaves. |
 | `owrx/feature.py` | What the receiver can do, and the checks for the programs each feature needs. |
+| `external/` | How programs the receiver uses but does not ship are built and installed. See its `README.md`. |
+| `owrx/dsdfme.py` | DSD-FME: its modes, reading what it prints, and the connection it tunes its receiver over. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings. |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -173,12 +177,25 @@ installation. The page is plain JavaScript and CSS without a build step.
   `arrived in more than one piece`, `is not keeping up, skipping waterfall data`, `client <addr>: …`
   (reports from the page).
 
+**About external decoders**
+
+- A decoder that prints text for people prints it differently for every protocol. Before parsing that,
+  look for one place in its source where it composes the same thing uniformly, and print that.
+- The SDR's control port (`-c` of the connector) serves the receiver and nobody else. Other connections
+  wait and time out. Settings of a running SDR are changed through the receiver's properties.
+- What the connector's process was started with (`ps`) is not what it is tuned to after a change of
+  profile: it is retuned, not always restarted.
+- "20 dB over the noise" in a spectrum that keeps the strongest value says little. Measure the signal
+  itself (`devtools/lab/fsk_eye.py`) before blaming a decoder, or a decoder's input.
+- Files in `/dev/shm` on the receiver's machine disappear when the last session of their owner ends.
+
 **About the tools**
 
 - Calling `wsl.exe` or `ssh` from Git Bash: `$variables` and `$(…)` inside a quoted command are expanded
   on the way. Put anything of that kind into a script file. `MSYS_NO_PATHCONV=1` keeps `/mnt/…` paths
   from being rewritten.
 - Backslashes do not survive several layers of quoting either. Use forward slashes in Windows paths.
+- `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 
 **Seen in upstream code and left alone**
 

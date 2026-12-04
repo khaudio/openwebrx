@@ -1,170 +1,116 @@
-# Bringing in what is normally installed separately: plan
+# Bringing in what is normally installed separately: where it stands
 
-This is the plan for the `integrations` branch. Nothing in it is built yet. It says where the receiver
-stands, what could be added, how to bring it into this repository, and in what order. The parts that are
-measured are marked as such; the rest is a proposal, and the questions at the end are for the owner.
+This is the working document of the `integrations` branch: what has been built, what was found when it
+was tried on the air, and what comes next. What is measured says so. Dates are 2026-12-04.
 
-## Where the receiver stands
+## Built, and shown to work
 
-Measured on the receiver this fork runs on (Debian 13, OpenWebRX+ packages 1.2.133, HackRF Pro),
-2026-12-04, from its `/api/features`.
+**A way to get programs the receiver does not ship** (`external/`, see its `README.md`). A manifest with
+one entry per program, a git submodule for each that is built, pinned to the commit to build, and
+`external/manage.py`, which installs packages, builds, installs, checks with the receiver's own check,
+and removes again. It can build in a container and pack the result, for a receiver without room.
 
-**Works today (37 features).** Among them: DMR, YSF, D-Star, NXDN and P25 phase 1 voice
-(`digital_voice_digiham`), ADS-B, ACARS, VDL2, HFDL, UAT, DAB, HD Radio, RDS, packet/APRS/AIS, POCSAG and
-other pagers, ISM sensors, LoRa, Meshtastic and MeshCore, radiosondes, WSJT-X modes, JS8, CW and RTTY
-skimmers, selective calling, EAS.
+- Shown by: building the two things that had been built by hand on the receiver (mbelib,
+  codecserver-softmbe) in a Debian 13 container. The codec server driver came out the same file, byte
+  for byte. mbelib did not: the one on the receiver was built without optimisation. It was left alone.
+- DSD-FME was built that way, installed on the receiver with `install --from`, upgraded once, and is
+  listed by the receiver as available.
 
-The digital voice only works because two things were built by hand, from checkouts in the home directory
-of that machine:
+**DSD-FME as a demodulator that follows calls** (`owrx/dsdfme.py`, `csdr/module/dsdfme.py`,
+`csdr/chain/dsdfme.py`). Five modes: P25 Trunk, P25 Trunk QPSK, DMR Trunk, NXDN48 Trunk, NXDN96 Trunk.
 
-| What | Source | At | Installed as |
+- DSD-FME follows a call by telling the receiver that feeds it to retune, over a network connection in
+  the protocol of hamlib's rigctld. The receiver is the other end of that connection
+  (`RigControlEndpoint`), and "retune" moves the listener's demodulator within what the SDR receives
+  (`DspManager.tune`). The page is told (`tuned`) and moves its marker.
+- Who is talking comes from one line DSD-FME is patched to print (`external/patches/dsd-fme`), which
+  has the same form for every kind of system. A panel on the page shows it.
+- Shown by: 220 tests on the receiver's machine; and on the air, through the running receiver, with
+  `devtools/ws_trunk_probe.py`: on a DMR control channel the mode reports "DMR" within a fraction of a
+  second and holds it, and the decoder is gone when the listener leaves.
+- Seen once: when a page vanished without closing its connection, the decoder's process had ended but
+  stayed in the process list, using nothing, until the receiver started its next child process.
+- **Not shown: a decoded call, on any system, and a followed call.** See the next section.
+
+## What was found on the air
+
+With `devtools/band_survey.py` and the scripts in `devtools/lab/`, on the receiver this fork runs on:
+
+**700 MHz profile.** Three signals in twenty seconds, each as wide as a P25 channel. Nothing on the
+frequency the profile starts on.
+All three are P25 phase 2 (TDMA, 6000 symbols per second): DSD-FME finds their frames when told to
+expect phase 2 (`-f2`) and does not when left to look for a phase 1 control channel (`-ft`, which is
+what the P25 Trunk modes use).
+
+- One of them carried voice. Fed with what an FM discriminator gives, DSD-FME misread about half of the
+  bursts. Fed with the change of phase over one symbol instead (`devtools/lab/phase_demod.py`), it found
+  three times as many bursts and misread about a tenth. This is the difference between an FM receiver
+  and one made for this modulation, and it is large.
+- Even then there is no voice: phase 2 voice is scrambled with three numbers of the system (WACN,
+  system ID, NAC), which a decoder learns from the control channel, or is given (`-X`).
+- Another transmits all the time, which is what a control channel does, but every burst on it comes
+  out as a type DSD-FME does not know ("DUID ERR 10"). Whether that is a control channel in TDMA, which
+  DSD-FME only partly supports, or something else, is open.
+
+**Business band profile.** Eighty signals. One is the control channel of a DMR tier III system.
+Another sends a DMR burst every two seconds.
+
+- DSD-FME locks onto the control channel at once, and reads its system messages now and then, but
+  reports errors in most blocks. The signal as received is not clean: measured with
+  `devtools/lab/fsk_eye.py`, the spread around the four levels of the modulation is a third of the
+  distance between them, where errors begin at half. Filter width, level and DSD-FME's own filter
+  options changed little.
+- Following calls on DMR tier III needs a list of the system's channels (`-C`), which is not wired up.
+
+**So the limit right now is reception more than software**, and it has not been separated into its
+parts: the signal at the antenna, the gain settings of the HackRF (which has 8 bits, and receives 8 to
+20 MHz at once with the gain of the profile), and how the channel is prepared for the decoder.
+
+## Next
+
+1. **Find out what limits reception.** Compare gain settings by the measured cleanliness of a known
+   signal (the DMR control channel is always there). This needs gain to be changeable while listening,
+   which is its own piece of work (the "gain control" plan). The connector's control port is not a way
+   to do it: it serves the receiver and nobody else.
+2. **Feed DSD-FME the change of phase per symbol** for the QPSK mode, in place of the FM discriminator.
+   There is no block for it in the DSP library the receiver uses; it is a few lines of C as a filter
+   between the two, or a change in DSD-FME. The symbol rate differs between phase 1 (4800) and phase 2
+   (6000).
+3. **P25 phase 2 without a phase 1 control channel:** a mode that expects phase 2 (`-f2`), with the
+   system's numbers given in the profile, and a look at what the channel that transmits all the time is.
+4. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
+   need to follow calls, and which give names to talkgroups everywhere.
+5. Then what was planned before: one decoder that stays on the control channel for everybody, with a
+   panel of who is talking, and listeners that pick what to follow.
+
+## The other programs
+
+| Feature | Needs | How | State |
 |---|---|---|---|
-| mbelib | `github.com/lwvmobile/mbelib` | `34adf9f` | `/usr/local/lib/libmbe.so.1.3` |
-| codecserver-softmbe | `github.com/knatterfunker/codecserver-softmbe` | `66397fc` | `libsoftmbe.so` among the codecserver drivers, plus a `[device:softmbe]` section in `/etc/codecserver/codecserver.conf` |
+| TETRA | `tetrarx` | package `dxlaprs-tetra`, from the OpenWebRX+ repository | not done |
+| Weather satellites | `satdump` | package from Debian, 94 MB installed | not done: the receiver has 145 MB free |
+| DRM broadcasts | `dream` | package from the OpenWebRX+ repository | cannot be installed on Debian 13 as it is: it depends on `libfdk-aac2t64`, which is in Debian's non-free section |
+| M17 voice | `m17-demod` | build: `github.com/mobilinkd/m17-cxx-demod` | not done |
+| MSK144 | `msk144decoder` | build: `github.com/alexander-sholohov/msk144decoder` | not done |
+| FreeDV | `freedv_rx` | build, from the `codec2` sources | not done |
+| FreeDV RADE | `webrx_rade_decode` | build: `github.com/peterbmarks/radae_decoder` | not done |
+| Speech to text | a Whisper server | build and run as a service: `github.com/ggml-org/whisper.cpp` | not done |
 
-Packages do not ship these, because the voice codecs they implement are covered by patents in some
-places. That is the pattern for everything below: the receiver already knows how to use a program, checks
-whether it is there (`owrx/feature.py`), and somebody has to get it there.
-
-**Does not work, and what it would take.**
-
-| Feature | Needs | Where that comes from | How |
-|---|---|---|---|
-| DRM broadcasts | `dream` | OpenWebRX+ package repository (`dream` 2.2) | package, 1 MB |
-| TETRA | `tetrarx` | OpenWebRX+ package repository (`dxlaprs-tetra`) | package |
-| Weather satellites | `satdump` | Debian (`satdump` 1.2.2) | package, 22 MB plus dependencies |
-| M17 voice | `m17-demod` | `github.com/mobilinkd/m17-cxx-demod` | build (not packaged for Debian 13) |
-| MSK144 | `msk144decoder` | `github.com/alexander-sholohov/msk144decoder` | build (not packaged for Debian 13) |
-| FreeDV | `freedv_rx` | `codec2` sources; the packages leave it out | build |
-| FreeDV RADE | `webrx_rade_decode` | `github.com/peterbmarks/radae_decoder`, `tools/` | build |
-| Speech to text | a Whisper server and its address in the settings | `github.com/ggml-org/whisper.cpp` | build and run as a service |
-
-The rest of what is missing is support for SDR hardware that is not there.
-
-**What it cannot do at all, with any of the above:**
-
-- P25 phase 2 (TDMA), and P25 on simulcast systems that use LSM. The P25 decoder of digiham is a C4FM
-  phase 1 decoder. One of the profiles of this receiver is for a simulcast system.
-- Trunking: following a conversation from the control channel to the voice channel it is given.
-- DMR tier III, NXDN trunking, EDACS, ProVoice, dPMR.
+Each is an entry in `external/manifest.toml` away; the ones that are built also a submodule.
 
 ## What limits the choices
 
-Measured on the same machine:
+- The receiver's disk is 3 GB, all of it in use but 145 MB, and cannot be grown from inside. Nothing is
+  built there. GNU Radio, which OP25 and trunk-recorder need, would be 493 packages.
+- 2 cores, 3.9 GB of memory.
+- The HackRF covers 8 to 20 MHz at once. For trunking that is the advantage this receiver has: the
+  channels of a site are usually all inside what it already receives.
 
-- **Disk: 2.8 GB, 147 MB free.** Nothing gets built there as it is. GNU Radio alone would be 493 new
-  packages. Either the disk grows, or things are built elsewhere and copied over.
-- 2 cores, 3.9 GB of memory. Enough for decoders; a speech model would have to be a small one.
-- `pkg-config` is missing; `gcc`, `g++`, `cmake`, `make`, `git` are there.
-- The HackRF covers 10 to 20 MHz at once. For trunking that is the one big advantage this receiver has:
-  the control channel and the voice channels of a site are usually all inside what it already receives,
-  so following a call means moving a demodulator, not retuning a radio.
+## Open, for the owner
 
-## How to bring things in
-
-The receiver and its checks stay as they are. What gets added is a way to get the programs there that
-is written down, repeatable, and says what it did.
-
-**`external/`** holds one git submodule per program that has to be built, pinned to a commit that is
-known to work, starting with the two that are on the receiver already, at the commits they were built
-from. Submodules, not copies: the code stays where its authors keep it, this repository says which
-version, and whoever builds it decides to do so.
-
-**`external/manifest`** has one entry per program, built or packaged:
-
-- name, and the feature of the receiver that it is for
-- where it comes from: a submodule, or the name of a package
-- what it needs to build (packages), and how (cmake, make, a few commands)
-- what gets installed where
-- how to tell that it works: the same command the receiver uses in `owrx/feature.py`
-- what to be aware of (patents, size, configuration to add, as for the codecserver)
-
-**`scripts/external`** reads the manifest:
-
-    scripts/external list                # each program: there or not, feature available or not
-    scripts/external install m17-demod   # packages it needs, build, install, check
-    scripts/external install --all
-    scripts/external package m17-demod   # build into a tarball instead, to be unpacked on the receiver
-
-`package` is for the small disk: build in a container that matches the receiver (Debian 13), copy the
-result. The dev machine has Docker; it was not running when this was written. `install` is for a
-receiver that has room.
-
-It never has to be run for the receiver to work. A receiver without it is what it is today.
-
-**Checked by:** `scripts/external list` on the receiver before and after, and the receiver's own
-`/features` page. The first thing to do with it is to rebuild what is already there (mbelib and
-codecserver-softmbe) and compare with what is installed: no change in function, and proof that the
-mechanism works.
-
-## Trunking
-
-What it takes: decode the control channel of a site all the time, and when it gives a voice channel to
-a talkgroup that is wanted, have a demodulator on that channel within a fraction of a second.
-
-The programs that can do it:
-
-| Program | Does | Needs | Fits here? |
-|---|---|---|---|
-| DSD-FME (`github.com/lwvmobile/dsd-fme`) | P25 1 and 2, DMR including tier III, NXDN, EDACS, ProVoice, YSF, D-Star, dPMR, M17. Trunking by itself: it takes FM audio in, and tunes whatever feeds it over a rigctl connection (`-T -U <port>`). | mbelib (there already), a few small libraries | Yes. Small, and made to sit behind another receiver. |
-| OP25, boatbod fork | P25 1 and 2 trunking, the best with simulcast | GNU Radio | Not on this disk. |
-| trunk-recorder | P25 and SmartNet trunking, records every call at once | GNU Radio | Not on this disk. A recorder more than a receiver. |
-| SDRTrunk | nearly everything | Java, its own drivers for the radio | No. It wants the radio to itself. |
-
-**Proposal: DSD-FME, in three steps.**
-
-1. **As a demodulator.** A new chain next to the existing ones (`csdr/chain/`, `csdr/module/`: about
-   twenty external programs are run this way already). FM audio in, decoded voice out. That alone adds
-   P25 phase 2, the simulcast demodulator (`-mq`), DMR tier III, EDACS and the others as modes to
-   listen to on a single channel.
-2. **Following.** DSD-FME tunes by rigctl. The chain opens a small rigctl endpoint for it, and turns
-   "tune to this frequency" into moving that listener's demodulator within what the SDR receives. The
-   page shows where it went. This is trunking for one listener, the way a scanner does it: while it is
-   on a voice channel, it does not see the control channel.
-3. **A site monitor.** One decoder that stays on the control channel for everybody, a panel on the page
-   that shows which talkgroups are talking, and listeners that pick what to follow. This is the part
-   that needs real code of our own, and it is where the wide SDR pays off: nobody misses a call because
-   somebody else is listening to another one.
-
-**To find out before step 1, by building it:** whether DSD-FME reads audio from standard input and
-writes to standard output (I believe so, and could not confirm it from its documentation), or needs to
-be fed over TCP or UDP, which it does support; and what it reports about a call (talkgroup, radio id,
-encryption) in a form that can be read by a program. Its trunking over rigctl is documented, with SDR++
-as the other end.
-
-What it will not do: encrypted calls stay encrypted.
-
-Channel maps and talkgroup names come from files (`-C`, `-G`). P25 mostly announces its own channels;
-DMR, NXDN and EDACS need the map.
-
-## Other things worth having
-
-- **Speech to text** for what is received. The receiver has the feature; it needs a Whisper server.
-  With trunking, that would turn calls into text one can search. Needs a small model on this machine.
-- **Positions on the map** from what digital voice systems carry along (LRRP), which DSD-FME decodes.
-- **Page plugins.** The page can load plugins (`htdocs/plugins/`, `htdocs/lib/Plugins.js`), and there is
-  a collection of them at `github.com/0xAF/openwebrxplus-plugins`. One of them jumps to frequencies
-  outside of the current profile, which is close to another goal of this fork. They could be a
-  submodule, too, with a default set switched on.
-- **Recording** of what a followed talkgroup says, per call.
-
-## Order
-
-| Step | What | Proves |
-|---|---|---|
-| 0 | Room to work: grow the disk, or build in a container | |
-| 1 | `external/`, manifest and script; rebuild mbelib and codecserver-softmbe with them | the mechanism, without changing what works |
-| 2 | Packages: `dream`, `dxlaprs-tetra`, `satdump` if there is room | the script handles packages |
-| 3 | Small builds: `m17-demod`, `msk144decoder`, `freedv_rx` | builds from submodules |
-| 4 | DSD-FME as a demodulator | new modes, P25 phase 2 and simulcast |
-| 5 | Following, over rigctl | trunking for one listener |
-| 6 | Site monitor and panel; speech to text | trunking for everybody |
-
-## For the owner to decide
-
-1. Can the disk of the receiver grow? If not, things are built in a container on the dev machine, which
-   needs Docker running there.
-2. Which systems matter? If it is the county's P25, steps 4 to 6 come before 2 and 3.
-3. Should the page plugins be part of this, or their own piece of work?
-4. Are submodules for mbelib and codecserver-softmbe acceptable in a repository that is public? They
-   are public repositories already; this one would only point at them.
+1. What are the control channels and the system numbers (WACN, system ID, NAC) of the P25 system? A
+   scanner database has them. With those, phase 2 voice can be tried on a voice channel directly.
+2. Does DMR voice decode on this receiver today, in the existing DMR mode? If it does, on a channel
+   where DSD-FME reports errors, the way the signal is prepared for DSD-FME is at fault. If it does not,
+   reception is.
+3. Should the page plugins (`github.com/0xAF/openwebrxplus-plugins`) be part of this, or their own work?
