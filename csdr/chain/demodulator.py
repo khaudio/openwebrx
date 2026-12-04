@@ -31,6 +31,18 @@ class TunerUser(ABC):
         pass
 
 
+class WidebandUser(ABC):
+    """
+    A demodulator that does not listen to the one channel the listener is tuned to. It takes what it
+    needs from all that the SDR receives: several channels at once. It is given the buffer the SDR's
+    samples go through, and what those samples are: the frequency in their middle and how many there
+    are per second. It is given them again when either changes.
+    """
+    @abstractmethod
+    def setWideband(self, buffer, centerFrequency: int, sampleRate: int) -> None:
+        pass
+
+
 class ChannelScanUser(ABC):
     """
     A demodulator that listens to one channel of several that carry the calls of a system, and can

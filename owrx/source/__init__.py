@@ -802,6 +802,13 @@ class SdrDeviceDescription(object):
                 + " a system (P25 Phase 2), the receiver watches all of these and goes to the one that has a"
                 + " call. A listener who tunes to a frequency that is not listed stays there.",
             ),
+            CheckboxInput(
+                "scan_all_at_once",
+                "Decode all of these channels at once",
+                infotext="One decoder per channel, and their voice mixed, so that no call is missed while"
+                + " another is listened to. Each channel costs about as much as one more listener."
+                + " Without this, one decoder is taken to wherever a call is.",
+            ),
             NumberInput(
                 "initial_squelch_level",
                 "Initial squelch level",
@@ -862,6 +869,7 @@ class SdrDeviceDescription(object):
             "lfo_offset",
             "dsd_p25_system",
             "scan_channels",
+            "scan_all_at_once",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
             "scheduler",
@@ -882,6 +890,7 @@ class SdrDeviceDescription(object):
             "lfo_offset",
             "dsd_p25_system",
             "scan_channels",
+            "scan_all_at_once",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
             "eibi_bookmarks_range",

@@ -6,7 +6,7 @@ from owrx.rigcontrol import RigControl
 from csdr.chain import Chain
 from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, HdAudio, HdStereo, \
     SecondaryDemodulator, DialFrequencyReceiver, MetaProvider, SlotFilterChain, SecondarySelectorChain, TunerUser, \
-    ChannelScanUser, \
+    ChannelScanUser, WidebandUser, \
     DeemphasisTauChain, DemodulatorError, RdsChain, AudioServiceSelector
 from csdr.chain.selector import Selector, SecondarySelector
 from csdr.chain.clientaudio import ClientAudioChain
@@ -465,6 +465,12 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         self.scanWatchFed = False
         # the thread that is tuning for the listener right now, as opposed to the listener tuning
         self.tuningThread = None
+        # whether the listener's chain is being given what the SDR receives: not before it is
+        # started, and not while a demodulator is at work that takes what it needs itself
+        self.feeding = False
+        self.chainFed = None
+        self.widebandFed = None
+        self.idleBuffer = None
 
         # current audio mode. should be "audio" or "hd_audio" depending on what demodulator is in use.
         self.audioOutput = None
@@ -510,6 +516,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 "dab_output_rate",
                 "dsd_p25_system",
                 "scan_channels",
+                "scan_all_at_once",
                 "ssb_agc_profile",
                 "nfm_agc_profile",
                 "am_agc_profile"
@@ -673,8 +680,13 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             from csdr.chain.m17 import M17
             return M17()
         elif demod in DSDFME_MODES:
-            from csdr.chain.dsdfme import DsdFme
-            return DsdFme(demod, self.props["dsd_p25_system"] if "dsd_p25_system" in self.props else None)
+            from csdr.chain.dsdfme import DsdFme, DsdFmeBank
+            system = self.props["dsd_p25_system"] if "dsd_p25_system" in self.props else None
+            channels = self._channelsAtOnce(demod)
+            if channels:
+                bandpass = Modes.findByModulation(demod).bandpass
+                return DsdFmeBank(demod, system, channels, (bandpass.low_cut, bandpass.high_cut))
+            return DsdFme(demod, system)
         elif demod == "drm":
             from csdr.chain.drm import Drm
             return Drm()
@@ -704,6 +716,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             if demodulator is None:
                 raise ValueError("unsupported demodulator: {}".format(mod))
             self.chain.setDemodulator(demodulator)
+            self._feedChain()
             self._startScanner(demodulator)
 
             if isinstance(demodulator, HdStereo):
@@ -925,11 +938,35 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         self.chain.setHighCut(None if highCut is PropertyDeleted else highCut)
 
     def start(self):
-        if self.sdrSource.isAvailable():
-            self.chain.setReader(self.sdrSource.getBuffer().getReader())
-        else:
+        self.feeding = True
+        if not self.sdrSource.isAvailable():
             self.startOnAvailable = True
+        self._feedChain()
         self._feedScanner()
+
+    def _feedChain(self):
+        """
+        Gives the listener's chain what the SDR receives. A demodulator that takes several channels
+        from all of it is given that instead, and the chain, which would cut out a channel that
+        nobody listens to, is given nothing to do.
+        """
+        if not self.feeding or not self.sdrSource.isAvailable():
+            return
+        demodulator = self.chain.demodulator
+        if isinstance(demodulator, WidebandUser):
+            if self.chainFed is not False:
+                if self.idleBuffer is None:
+                    self.idleBuffer = Buffer(Format.COMPLEX_FLOAT)
+                self.chain.setReader(self.idleBuffer.getReader())
+                self.chainFed = False
+            if self.widebandFed is not demodulator:
+                demodulator.setWideband(self.sdrSource.getBuffer(), self.props["center_freq"], self.props["samp_rate"])
+                self.widebandFed = demodulator
+        else:
+            self.widebandFed = None
+            if self.chainFed is not True:
+                self.chain.setReader(self.sdrSource.getBuffer().getReader())
+                self.chainFed = True
 
     def unwireOutput(self, t: str):
         if t in self.readers:
@@ -979,6 +1016,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         return unpickler
 
     def stop(self):
+        self.feeding = False
         self._stopScanner()
         self.chain.stop()
         for reader in self.readers.values():
@@ -1019,6 +1057,28 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         except Exception:
             logger.exception("error while tuning to %s", frequency)
             return False
+
+    # how many channels to decode at once at most: each has a decoder of its own
+    MOST_AT_ONCE = 8
+
+    def _channelsAtOnce(self, mode) -> list:
+        """
+        The channels to decode all at once, for a mode that listens to one channel of a system, in
+        a profile that lists the channels and asks for it. Empty if there is nothing to it.
+        """
+        if DSDFME_MODES[mode].follow:
+            return []
+        if "scan_all_at_once" not in self.props or not self.props["scan_all_at_once"]:
+            return []
+        center = self.props["center_freq"]
+        rate = self.props["samp_rate"]
+        listed = parseChannels(self.props["scan_channels"] if "scan_channels" in self.props else None)
+        channels = [c for c in listed if abs(c - center) <= rate / 2 - self.TUNE_MARGIN]
+        if len(channels) > self.MOST_AT_ONCE:
+            logger.warning(
+                "%i channels are listed; decoding the first %i at once", len(channels), self.MOST_AT_ONCE
+            )
+        return channels[:self.MOST_AT_ONCE] if len(channels) > 1 else []
 
     # how often to look at which channels are in use, per second
     SCANS_PER_SECOND = 10
@@ -1079,6 +1139,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             demodulator = self.chain.demodulator
             self._stopScanner()
             self._startScanner(demodulator)
+        if self.widebandFed is not None:
+            self.widebandFed = None
+            self._feedChain()
 
     def _onOffsetFrequency(self, offset):
         scanner = self.scanner
@@ -1104,8 +1167,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         if state is SdrSourceState.RUNNING:
             logger.debug("received STATE_RUNNING, attempting DspSource restart")
             if self.startOnAvailable:
-                self.chain.setReader(self.sdrSource.getBuffer().getReader())
                 self.startOnAvailable = False
+            self._feedChain()
             self._feedScanner()
         elif state is SdrSourceState.STOPPING:
             logger.debug("received STATE_STOPPING, shutting down DspSource")

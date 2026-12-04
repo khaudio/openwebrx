@@ -1077,6 +1077,15 @@ DsdMetaPanel.prototype = new MetaPanel();
 
 DsdMetaPanel.prototype.update = function(data) {
     if (!this.isSupported(data)) return;
+    // several channels decoded at once: a line for each, in place of the cards for one
+    if ('channels' in data) {
+        this.showChannels(data.channels);
+        return;
+    }
+    if ('channel' in data) {
+        this.updateChannel(data);
+        return;
+    }
     if ('signal' in data) {
         this.signal = data.signal;
         this.showHeader();
@@ -1122,8 +1131,55 @@ DsdMetaPanel.prototype.showHeader = function() {
     this.slots[1].find('.openwebrx-dsd-system').text(this.calls[1] ? 'Slot 2' : '');
 };
 
+// Lays out one line per channel that is being decoded.
+DsdMetaPanel.prototype.showChannels = function(channels) {
+    var list = this.el.find('.openwebrx-dsd-channels');
+    var self = this;
+    this.channels = {};
+    list.empty();
+    channels.forEach(function(frequency) {
+        var line = $('<div class="openwebrx-dsd-channel">'
+            + '<span class="openwebrx-dsd-channel-frequency"></span>'
+            + '<span class="openwebrx-dsd-channel-calls"></span></div>');
+        line.find('.openwebrx-dsd-channel-frequency').text((frequency / 1e6).toFixed(5));
+        list.append(line);
+        self.channels[frequency] = { line: line, signal: false, calls: {} };
+    });
+    this.el.toggleClass('openwebrx-dsd-several', channels.length > 0);
+    list.toggle(channels.length > 0);
+};
+
+// What a decoder reports about its channel: a signal, a call on a time slot, their end.
+DsdMetaPanel.prototype.updateChannel = function(data) {
+    var channel = this.channels && this.channels[data.channel];
+    if (!channel) return;
+    if ('signal' in data) {
+        channel.signal = !!data.signal;
+        if (!channel.signal) channel.calls = {};
+    }
+    if ('slot' in data) {
+        if (data.sync === 'voice') channel.calls[data.slot] = data; else delete channel.calls[data.slot];
+    }
+    var self = this;
+    var calls = Object.keys(channel.calls).sort().map(function(slot) {
+        var call = channel.calls[slot];
+        if (call.encrypted) return 'encrypted';
+        // who is called, and by whom
+        return self.label(call.target, call.targetname) + ' \u2190 ' + self.label(call.source, call.sourcename);
+    });
+    var audible = Object.keys(channel.calls).some(function(slot) { return !channel.calls[slot].encrypted; });
+    channel.line.toggleClass('signal', channel.signal);
+    channel.line.toggleClass('active', audible);
+    channel.line.find('.openwebrx-dsd-channel-calls').text(calls.join(', '));
+};
+
 DsdMetaPanel.prototype.clear = function() {
     MetaPanel.prototype.clear.call(this);
+    if (this.el) {
+        this.channels = {};
+        this.el.removeClass('openwebrx-dsd-several');
+        this.el.find('.openwebrx-dsd-channels').hide().empty();
+    }
     if (!this.slots) return;
     this.signal = null;
     this.tuned = null;

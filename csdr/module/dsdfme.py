@@ -3,10 +3,11 @@ from pycsdr.types import Format
 from pycsdr.modules import Writer
 from owrx.config.core import CoreConfig
 from owrx.dsdfme import CallParser, Mixdown, PhaseStep, RigControlEndpoint, MODES, command
-from subprocess import Popen, PIPE
+from subprocess import Popen, PIPE, TimeoutExpired
 from threading import Thread
 import io
 import pickle
+import tempfile
 
 import logging
 
@@ -53,6 +54,7 @@ class DsdFmeModule(PopenModule):
         self.tuner = None
         self.rigControl = None
         self.callListener = None
+        self.feeder = None
         super().__init__()
 
     def getInputFormat(self) -> Format:
@@ -77,15 +79,24 @@ class DsdFmeModule(PopenModule):
             # cleans up, that it could not write what it still held for a decoder that is gone.
             bufsize=0,
             # it keeps its files where it is started
-            cwd=CoreConfig().get_temporary_directory(),
+            cwd=self._workingDirectory(),
         )
+
+    @staticmethod
+    def _workingDirectory():
+        try:
+            return CoreConfig().get_temporary_directory()
+        except Exception:
+            # no receiver around us that has been set up, as when this is tested
+            return tempfile.gettempdir()
 
     def start(self):
         self.process = self._getProcess()
         # resume in case the reader has been stop()ed before
         self.reader.resume()
         process = self.process
-        Thread(target=self.pump(self.reader.read, process.stdin.write)).start()
+        self.feeder = Thread(target=self.pump(self.reader.read, process.stdin.write))
+        self.feeder.start()
         Thread(target=self._readAudio, args=(process, self.writer)).start()
         Thread(target=self._readMessages, args=(process,)).start()
 
@@ -93,6 +104,29 @@ class DsdFmeModule(PopenModule):
         if self.rigControl is not None:
             self.rigControl.stop()
             self.rigControl = None
+        process, self.process = self.process, None
+        feeder, self.feeder = self.feeder, None
+        if self.reader is not None:
+            self.reader.stop()
+        if feeder is not None:
+            # nobody writes to the decoder any more when its input is closed
+            feeder.join(1)
+        if process is not None:
+            # dsd-fme takes a request to terminate for a wish to finish what it reads, and sits
+            # waiting for more. The end of its input is what makes it leave at once.
+            try:
+                process.stdin.close()
+            except (OSError, ValueError):
+                pass
+            try:
+                process.wait(2)
+            except TimeoutExpired:
+                process.terminate()
+                try:
+                    process.wait(2)
+                except TimeoutExpired:
+                    process.kill()
+                    process.wait()
         super().stop()
 
     def _readAudio(self, process, writer):
