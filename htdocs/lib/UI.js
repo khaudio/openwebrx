@@ -655,16 +655,26 @@ UI.setDefaultWfTheme = function(colors) {
 // that is all about a single one, and the waterfall is most of the page.
 // From nothing to a strong signal, they go from black through the color
 // of the theme to a lighter shade of it.
+//
+// The same colors are in owrx/waterfall.py, for the waterfall theme
+// that a receiver uses by default. test/test_themes.py checks that
+// the two agree.
 UI.themeWfColors = {
-    'phosphor-green' : [0x000000, 0x002B0B, 0x006B1B, 0x00B830, 0x00FF41, 0xC4FFCE],
-    'phosphor-red'   : [0x000000, 0x2E0300, 0x6E0A04, 0xC01A10, 0xFF3B30, 0xFFA595]
+    'phosphor-green'  : [0x000000, 0x002B0B, 0x006B1B, 0x00B830, 0x00FF41, 0xC4FFCE],
+    'phosphor-red'    : [0x000000, 0x2E0300, 0x6E0A04, 0xC01A10, 0xFF3B30, 0xFFA595],
+    'phosphor-yellow' : [0x000000, 0x2B2300, 0x6B5700, 0xB89608, 0xFFD21F, 0xFFF2B8],
+    'phosphor-blue'   : [0x000000, 0x06182B, 0x103C6B, 0x2A72B8, 0x4DA6FF, 0xCFE6FF],
+    'phosphor-white'  : [0x000000, 0x242424, 0x5C5C5C, 0xA3A3A3, 0xE6E6E6, 0xFFFFFF]
 };
 
 // Waterfall color themes
 UI.wfThemes = {
     'default' : [0x000000, 0xFFFFFF],
-    'phosphor-green' : UI.themeWfColors['phosphor-green'],
-    'phosphor-red'   : UI.themeWfColors['phosphor-red'],
+    'phosphor-green'  : UI.themeWfColors['phosphor-green'],
+    'phosphor-red'    : UI.themeWfColors['phosphor-red'],
+    'phosphor-yellow' : UI.themeWfColors['phosphor-yellow'],
+    'phosphor-blue'   : UI.themeWfColors['phosphor-blue'],
+    'phosphor-white'  : UI.themeWfColors['phosphor-white'],
     'teejeez' : [0x000000, 0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000, 0xFF00FF, 0xFFFFFF],
     'ha7ilm'  : [0x000000, 0x2E6893, 0x69A5D0, 0x214B69, 0x9DC4E0, 0xFFF775, 0xFF8A8A, 0xB20000],
     'ocean'   : [0x000000, 0x000965, 0x00E0FF, 0x2EFF00, 0xFFEC00, 0xFF0000],

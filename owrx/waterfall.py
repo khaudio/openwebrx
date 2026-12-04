@@ -305,6 +305,34 @@ class EveningWaveWaterfall(Waterfall):
         ])
 
 
+# The waterfalls of the phosphor themes, from nothing to a strong signal: black, three shades of the colour,
+# the colour itself, and a lighter shade of it. The receiver page has the same colours in UI.themeWfColors,
+# where they go with the user interface themes of the same names. test/test_themes.py checks that the two agree.
+class PhosphorGreenWaterfall(Waterfall):
+    def __init__(self):
+        super().__init__([0x000000, 0x002B0B, 0x006B1B, 0x00B830, 0x00FF41, 0xC4FFCE])
+
+
+class PhosphorRedWaterfall(Waterfall):
+    def __init__(self):
+        super().__init__([0x000000, 0x2E0300, 0x6E0A04, 0xC01A10, 0xFF3B30, 0xFFA595])
+
+
+class PhosphorYellowWaterfall(Waterfall):
+    def __init__(self):
+        super().__init__([0x000000, 0x2B2300, 0x6B5700, 0xB89608, 0xFFD21F, 0xFFF2B8])
+
+
+class PhosphorBlueWaterfall(Waterfall):
+    def __init__(self):
+        super().__init__([0x000000, 0x06182B, 0x103C6B, 0x2A72B8, 0x4DA6FF, 0xCFE6FF])
+
+
+class PhosphorWhiteWaterfall(Waterfall):
+    def __init__(self):
+        super().__init__([0x000000, 0x242424, 0x5C5C5C, 0xA3A3A3, 0xE6E6E6, 0xFFFFFF])
+
+
 class CustomWaterfall(Waterfall):
     def __init__(self):
         config = Config.get()
@@ -323,6 +351,11 @@ class WaterfallOptions(DropdownEnum):
     OCEAN   = ("Blue Ocean Theme by Zoran (9A6NDZ)", ZoranWaterfall)
     ECLIPSE = ("Eclipse Theme by Dimitar (LZ2DMV) and LZ4ZD", EclipseWaterfall)
     WAVE    = ("Evening Wave Theme by Nikolay Akishin", EveningWaveWaterfall)
+    PHOSPHOR_GREEN  = ("Phosphor Green", PhosphorGreenWaterfall)
+    PHOSPHOR_RED    = ("Phosphor Red", PhosphorRedWaterfall)
+    PHOSPHOR_YELLOW = ("Phosphor Yellow", PhosphorYellowWaterfall)
+    PHOSPHOR_BLUE   = ("Phosphor Blue", PhosphorBlueWaterfall)
+    PHOSPHOR_WHITE  = ("Phosphor White", PhosphorWhiteWaterfall)
     CUSTOM  = ("Custom", CustomWaterfall)
 
     def __new__(cls, *args, **kwargs):
