@@ -128,6 +128,17 @@ body.has-theme .openwebrx-meta-slot:not(.active) {
     filter: brightness(150%);
     color: white;
 }
+
+/* a line per channel, where several are decoded at once: as the cards */
+body.has-theme .openwebrx-dsd-channel:not(.active) {
+    background-color: var(--theme-color2);
+    filter: brightness(150%);
+    color: white;
+}
+
+body.has-theme .openwebrx-dsd-channel.signal:not(.active) {
+    filter: brightness(190%);
+}
  
 body.has-theme #openwebrx-digimode-canvas-container {
     background-color: var(--theme-color1);
@@ -637,6 +648,26 @@ body[class*="theme-phosphor-"] .openwebrx-meta-slot:not(.active) {
 }
 
 body[class*="theme-phosphor-"] .openwebrx-meta-slot.active {
+    background-color: var(--ink);
+    color: #000;
+}
+
+/* a line per channel: outlined when it is free, a brighter outline when there is a signal on it,
+   filled when there is a call that can be heard */
+body[class*="theme-phosphor-"] .openwebrx-dsd-channel,
+body[class*="theme-phosphor-"] .openwebrx-dsd-channel:not(.active) {
+    background-color: #000;
+    color: var(--ink-soft);
+    filter: none;
+    box-shadow: inset 0 0 0 1px var(--ink-deep);
+}
+
+body[class*="theme-phosphor-"] .openwebrx-dsd-channel.signal:not(.active) {
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+body[class*="theme-phosphor-"] .openwebrx-dsd-channel.active {
     background-color: var(--ink);
     color: #000;
 }
