@@ -4,6 +4,12 @@ This file is for whoever picks up work on this repository, a person or a model, 
 there for what came before. It says what the fork is for, how to work in it, what has been changed and
 why, and what has been learned the hard way. Keep it current: when something here stops being true, fix it.
 
+## On this branch
+
+`integrations` is for bringing in the decoders that are normally installed separately, and for trunking.
+The plan is in `docs/integrations-plan.md`. Nothing of it is built yet. This section goes away when the
+branch is merged.
+
 ## What this is
 
 A fork of OpenWebRX+ (`luarvique/openwebrx`), taken at v1.2.133, commit `9bfc9212`. Upstream has said that
