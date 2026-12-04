@@ -586,7 +586,11 @@ class SdrSource(ABC):
         self.state = state
         self.reportStateChange()
         for c in self.clients.copy():
-            c.onStateChange(state)
+            try:
+                c.onStateChange(state)
+            except Exception:
+                # whatever has gone wrong for this one, the others still need to know
+                self.logger.exception("exception while telling a client about state %s", state)
 
     def setBusyState(self, state: SdrBusyState):
         if state == self.busyState:
