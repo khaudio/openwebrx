@@ -744,3 +744,28 @@ class WritePathTest(WebSocketTestCase):
         self.assertFalse(self.connection.send("too late"))
         self.assertEqual([], self.errors())
         self.assertEqual([], self.warnings())
+
+    def testCongestion(self):
+        payload = os.urandom(1024 * 1024)
+        self.useSmallSendBuffer()
+        self.connect()
+        self.assertFalse(self.connection.isCongested())
+
+        # the client does not read, so this gets stuck
+        thread, result = self.sendInBackground(payload)
+        time.sleep(0.2)
+        self.assertTrue(self.connection.isCongested())
+
+        self.assertEqual((OPCODE_BINARY, payload), self.readFrame())
+        thread.join(TIMEOUT)
+        self.assertEqual([True], result)
+        self.assertFalse(self.connection.isCongested())
+
+    def testCongestionAfterClose(self):
+        self.connect()
+        self.connection.close()
+        self.assertClosed()
+        # this is what the http server does once we are done. the socket is only gone when the reader is closed, too
+        self.connection.handler.rfile.close()
+        self.serverSocket.close()
+        self.assertTrue(self.connection.isCongested())

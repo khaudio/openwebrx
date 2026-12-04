@@ -26,6 +26,7 @@ class ClientSendQueueTest(unittest.TestCase):
         self.conn = Mock()
         self.conn.client = "192.0.2.1:54321"
         self.conn.send.side_effect = lambda data: self.release.wait(10) or True
+        self.conn.isCongested.return_value = False
         self.client = TestClient(self.conn)
 
     def tearDown(self):
@@ -98,6 +99,22 @@ class ClientSendQueueTest(unittest.TestCase):
             self.client.mp_send(b"line 4", perishable=True)
             self.waitForSent(3)
         self.assertEqual([b"line 1", "status", b"line 4"], self.sent())
+        self.assertEqual(2, self.client.dropped)
+        self.conn.close.assert_not_called()
+
+    def testPerishableDataIsNotSentToCongestedClient(self):
+        # the client is behind: what its connection can carry is left to the messages that matter
+        self.conn.isCongested.return_value = True
+        self.release.set()
+        self.client.mp_send(b"line 1", perishable=True)
+        self.client.mp_send("status")
+        self.client.mp_send(b"line 2", perishable=True)
+        self.waitForSent(1)
+        # and once it has caught up, it gets its waterfall again
+        self.conn.isCongested.return_value = False
+        self.client.mp_send(b"line 3", perishable=True)
+        self.waitForSent(2)
+        self.assertEqual(["status", b"line 3"], self.sent())
         self.assertEqual(2, self.client.dropped)
         self.conn.close.assert_not_called()
 

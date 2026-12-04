@@ -235,6 +235,20 @@ class WebSocketConnection(object):
         # if socked closed, we failed to send
         return self.open
 
+    def isCongested(self):
+        """
+        Tells if the client is behind in taking its data, so that whatever we send now has to wait in line.
+
+        This is for data that can be skipped. Holding it back while the client is behind leaves what little the
+        connection can carry to the data that cannot be skipped, such as the audio.
+        """
+        try:
+            (_, writable, _) = select.select([], [self.handler.connection], [], 0)
+        except (OSError, ValueError):
+            # the socket is gone
+            return True
+        return not writable
+
     def _write(self, data):
         """
         Hands a frame to the socket.
