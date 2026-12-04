@@ -35,6 +35,8 @@ SEND_QUEUE_SIZE = 100
 PERISHABLE_QUEUE_LIMIT = 60
 # perishable data that has been waiting for longer than this is not worth sending any more, in seconds
 PERISHABLE_MAX_AGE = 1
+# number of perishable messages a client must have missed before that is worth a line in the log
+PERISHABLE_REPORT_THRESHOLD = 30
 
 
 class Perishable(object):
@@ -68,7 +70,8 @@ class Client(Handler, metaclass=ABCMeta):
                     if data is PoisonPill:
                         run = False
                     elif isinstance(data, Perishable):
-                        if data.isFresh():
+                        # if the client is behind, whatever its connection can carry belongs to the audio
+                        if data.isFresh() and not self.conn.isCongested():
                             self.send(data.data)
                         else:
                             self._drop()
@@ -109,13 +112,13 @@ class Client(Handler, metaclass=ABCMeta):
             except Full:
                 # this shouldn't happen, we just emptied the queue, but it's not worth risking the exception
                 logger.exception("impossible queue state: Full after Empty")
-        if self.dropped:
+        if self.dropped >= PERISHABLE_REPORT_THRESHOLD:
             logger.info(
                 "client %s has not been keeping up, %d messages of waterfall data were not sent to it",
                 getattr(self.conn, "client", "unknown"),
                 self.dropped,
             )
-            self.dropped = 0
+        self.dropped = 0
         self.conn.close(socketError=error)
 
     def mp_send(self, data, perishable: bool = False):
@@ -140,11 +143,12 @@ class Client(Handler, metaclass=ABCMeta):
             self.close(error=True)
 
     def _drop(self):
-        if not self.dropped:
+        self.dropped += 1
+        # a few of these happen to any client, for example while it is busy with all that we send it at the start
+        if self.dropped == PERISHABLE_REPORT_THRESHOLD:
             logger.info(
                 "client %s is not keeping up, skipping waterfall data for it", getattr(self.conn, "client", "unknown")
             )
-        self.dropped += 1
 
     @abstractmethod
     def handleTextMessage(self, conn, message):
