@@ -25,6 +25,7 @@ UI.opBumped = null;
 UI.sections = {
     'modes'   : true,
     'controls': true,
+    'gain'    : false,
     'settings': false,
     'display' : true
 };

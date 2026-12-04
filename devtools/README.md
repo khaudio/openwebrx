@@ -16,6 +16,7 @@ frequency, and need nothing but Python 3.
 | `ws_stall_probe.py HOST PORT SECONDS [BYTES_PER_SECOND]` | Reads normally for a few seconds, then not at all for `SECONDS` (a phone whose browser is suspended), or no faster than `BYTES_PER_SECOND` (a slow link). | Whether the server keeps a client that falls behind. The server log tells why it dropped one. |
 | `ws_hangup_probe.py HOST PORT` | Connects and resets the connection a quarter of a second later, while the server is still starting the SDR. Use it when nobody is listening: it only shows something if the SDR has to start. | Whether a client that leaves during start-up causes exceptions in the server log. |
 | `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
+| `ws_gain_probe.py HOST PORT [--key KEY] [STAGE=VALUE ...]` | Reports what the receiver tells pages about the gain of its SDR. With stages, asks for that gain, which changes it for every listener. | Whether gain can be set from the page, what the device's stages are, and what the receiver answers to a request. |
 
 ## Running the code of the page without a browser
 
@@ -28,6 +29,7 @@ against any version of the file, including the one a receiver serves (`compiled/
 | `node touch_harness.js htdocs/openwebrx.js` | Scripted touch sequences against the touch and drag code: drags, taps with a wobbling finger, pinches, touches that the system takes away, identifiers as iOS and as Android hand them out, including negative ones. Prints what the page made of each. |
 | `node audio_harness.js htdocs/lib/AudioEngine.js` | The audio engine against a stand-in for the audio context that gets interrupted and resumed the way a phone does it. |
 | `node clientlog_harness.js htdocs/lib/ClientLog.js` | Shows the lines that the page would report to the server for a number of gestures. |
+| `node gain_harness.js` | The gain controls against a scripted server and a scripted finger on a slider: what is shown, what is sent and how often. |
 
 ## Looking at the page
 

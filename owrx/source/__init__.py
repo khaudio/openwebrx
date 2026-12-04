@@ -20,6 +20,7 @@ from owrx.form.section import OptionalSection
 from owrx.reporting import ReportingEngine
 from owrx.feature import FeatureDetector
 from owrx.log import LogPipe, HistoryHandler
+from owrx.gain import GainStage, fit as fitGain
 from datetime import datetime
 from typing import List
 from enum import Enum
@@ -137,8 +138,9 @@ class SdrSource(ABC):
             logger.debug("No center frequency yet, leaving at %d" % cf)
 
         # layer 0 contains center_freq so that it can be changed
-        # independently of the profile
-        self.props.addLayer(0, PropertyLayer(center_freq=cf))
+        # independently of the profile. A gain set while listening goes here as well.
+        self.transientProps = PropertyLayer(center_freq=cf)
+        self.props.addLayer(0, self.transientProps)
 
         # layer 1 reserved for profile properties
         # prevent profile names from overriding the device name
@@ -276,12 +278,36 @@ class SdrSource(ABC):
             profile_name = self.getProfiles()[profile_id]["name"]
             self.logger.debug("activating profile \"%s\" for \"%s\"", profile_name, self.getName())
             self.profileCarousel.switch(profile_id)
+            # a gain that was set while listening was set for what the old profile receives
+            self.resetGain()
             self.reportProfileChange()
         except KeyError:
             self.logger.warning("invalid profile %s for sdr %s. ignoring", profile_id, self.getId())
 
     def setCenterFreq(self, frequency):
         self.props["center_freq"] = frequency
+
+    def getGainStages(self) -> list:
+        """The amplifiers of this device that can be set one by one, with the values they take."""
+        try:
+            ranges = SdrDeviceDescription.getByType(self.props["type"]).getGainStageRanges()
+        except (KeyError, SdrDeviceDescriptionMissing):
+            ranges = None
+        return [GainStage(name, *limits) for name, limits in (ranges or {}).items()]
+
+    def setGain(self, values: dict) -> str:
+        """
+        Sets the gain of stages while the device runs. This is not written to the profile: it lasts
+        until the profile changes or the receiver restarts. Raises ValueError for what cannot be set.
+        """
+        current = self.props["rf_gain"] if "rf_gain" in self.props else None
+        gain = fitGain(values, self.getGainStages(), current)
+        self.transientProps["rf_gain"] = gain
+        return gain
+
+    def resetGain(self):
+        if "rf_gain" in self.transientProps:
+            del self.transientProps["rf_gain"]
 
     def getId(self):
         return self.id
@@ -654,6 +680,13 @@ class SdrDeviceTypeDisplay(Input):
 
 
 class SdrDeviceDescription(object):
+    def getGainStageRanges(self):
+        """
+        For devices whose gain can be set by stage while listening: the stages by name, each with
+        the lowest and highest value it takes and the step between values. None for other devices.
+        """
+        return None
+
     @staticmethod
     def getByType(sdr_type: str) -> "SdrDeviceDescription":
         try:

@@ -125,6 +125,23 @@ installation. The page is plain JavaScript and CSS without a build step.
 - A theme can bring waterfall colours (`UI.themeWfColors`), which stand in for the default waterfall
   while it is in use, and the colour of the browser's own bars (`--theme-chrome`).
 
+### Gain while listening (`owrx/gain.py`, `htdocs/lib/Gain.js`)
+
+- The gain of an SDR could only be set in the settings pages, per profile. Finding a good one meant
+  going back and forth between two pages. The receiver panel now has a "Gain" section with one control
+  per amplifier of the device, if the device says what its amplifiers take (the HackRF does:
+  `getGainStageRanges` in its description) and the receiver allows it (`allow_gain_changes`, off unless
+  switched on in the general settings).
+- The gain belongs to the SDR, so a change is a change for every listener and for background decoders.
+  That is why it has to be allowed, why it takes the magic key if one is set, and why every page is told
+  the new gain and shows it.
+- It is not written to the profile. It sits in the same layer of the source's settings as a center
+  frequency that was changed from the page, and is dropped when the profile changes
+  (`SdrSource.setGain`, `resetGain`). The running device gets it the way it gets a changed setting,
+  without a restart.
+- A request is fitted to what the stages take before it goes anywhere near the device: only known
+  stages, only numbers, within range, on the step (`owrx.gain.fit`).
+
 ## Learned the hard way
 
 **About phones**

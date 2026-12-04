@@ -36,5 +36,10 @@ class HackrfDeviceDescription(SoapyConnectorDeviceDescription):
     def getGainStages(self):
         return ["LNA", "AMP", "VGA"]
 
+    def getGainStageRanges(self):
+        # in dB: the amplifier before the mixer in steps of 8, the one at the antenna on or off
+        # (any value above zero turns it on), the one before the converter in steps of 2
+        return {"LNA": (0, 40, 8), "AMP": (0, 1, 1), "VGA": (0, 62, 2)}
+
     def getSampleRateRanges(self) -> List[Range]:
         return [Range(500000, 28000000)]

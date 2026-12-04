@@ -150,6 +150,7 @@ class CompiledAssetsController(GzipMixin, ModificationAwareController):
             "lib/Chat.js",
             "lib/UI.js",
             "lib/ClientLog.js",
+            "lib/Gain.js",
         ],
         "map-google.js": [
             "lib/jquery-3.7.1.min.js",

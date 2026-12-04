@@ -141,10 +141,14 @@ class GeneralSettingsController(SettingsFormController):
                     "allow_center_freq_changes",
                     "Allow users to change center frequency",
                 ),
+                CheckboxInput(
+                    "allow_gain_changes",
+                    "Allow users to change the gain of the SDR while listening",
+                ),
                 TextInput(
                     "magic_key",
                     "Magic key",
-                    infotext="Enter the key users have to supply to change center frequency,"
+                    infotext="Enter the key users have to supply to change center frequency or gain,"
                     + " access locked devices and profiles, and use other restricted features."
                     + " Leave empty if you do not want to protect these features with a key."
                     + " When enabled, the key has to be added to receiver's URL after the hash"

@@ -219,6 +219,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         "sdr_id",
         "profile_id",
         "squelch_auto_margin",
+        "rf_gain",
     ]
 
     global_config_keys = [
@@ -232,6 +233,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         "max_clients",
         "tuning_precision",
         "allow_center_freq_changes",
+        "allow_gain_changes",
         "allow_audio_recording",
         "allow_chat",
         "callsign_url",
@@ -308,6 +310,8 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 config["start_offset_freq"] = configProps["start_freq"] - configProps["center_freq"]
             if (changes is None or "profile_id" in changes) and self.sdr is not None:
                 config["sdr_id"] = self.sdr.getId()
+                # what a page needs to offer the gain of this device for setting
+                config["gain_stages"] = [stage.__dict__() for stage in self.sdr.getGainStages()]
             self.write_config(config)
 
         def sendBookmarks(*args):
@@ -451,6 +455,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                         if self.stack["allow_center_freq_changes"] and self._allowed(params) and freq >= 0:
                             self.sdr.setCenterFreq(freq)
 
+                elif message["type"] == "setgain":
+                    self.handleSetGain(message["params"] if "params" in message else None)
+
                 elif message["type"] == "connectionproperties":
                     if "params" in message:
                         self.connectionProperties.update(message["params"])
@@ -479,6 +486,27 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
 
         except json.JSONDecodeError:
             logger.warning("message is not json: {0}".format(message))
+
+    def handleSetGain(self, params):
+        """
+        A page wants to change the gain of the SDR. That changes what every listener of that SDR
+        receives, so it has to be allowed in the settings, and takes the key if there is one.
+        """
+        sdr = self.sdr
+        if sdr is None:
+            return
+        try:
+            if not self.stack["allow_gain_changes"] or not self._allowed(params):
+                raise ValueError("changing the gain is not allowed")
+            if not isinstance(params, dict) or "gain" not in params:
+                raise ValueError("no gain given")
+            gain = sdr.setGain(params["gain"])
+            logger.info("client %s set the gain of %s to %s", getattr(self.conn, "client", "unknown"), sdr.getName(), gain)
+        except ValueError as e:
+            self.write_log_message("Gain not changed: {}.".format(e))
+            # put the page's controls back to what is set
+            props = sdr.getProps()
+            self.write_config({"rf_gain": props["rf_gain"] if "rf_gain" in props else None})
 
     def setProfile(self, sdr: str, profile: str, allowed: bool = False):
         # Set new SDR source

@@ -996,6 +996,9 @@ function on_ws_recv(evt) {
                         // Configure waterfall min/max levels, etc
                         Waterfall.configure(config);
 
+                        // What the gain of the SDR is, and whether it can be set from here
+                        Gain.configure(config);
+
                         if ('waterfall_colors' in config)
                             UI.setDefaultWfTheme(config['waterfall_colors']);
 

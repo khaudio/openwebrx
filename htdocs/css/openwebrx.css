@@ -732,6 +732,29 @@ img.openwebrx-mirror-img
     width: 95px;
 }
 
+.openwebrx-gain-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.openwebrx-gain-name {
+    flex: 0 0 36px;
+}
+
+.openwebrx-gain-line .openwebrx-gain-slider {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    top: 0;
+}
+
+.openwebrx-gain-value {
+    flex: 0 0 48px;
+    text-align: right;
+    white-space: nowrap;
+}
+
 .openwebrx-panel-slider
 {
     position: relative;
