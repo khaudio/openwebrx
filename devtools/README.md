@@ -67,6 +67,8 @@ somebody has switched profiles.
 - `lab/phase_demod.py IN.cf32 OUT.raw DELAY SCALE` does the same with the change of phase over `DELAY`
   samples in place of an FM discriminator (8 for P25 phase 2, 10 for phase 1).
 - `lab/fsk_eye.py IN.cf32 SAMPLES_PER_SYMBOL` says how clean a four-level FSK signal is.
+- `lab/scan_levels.py CENTER_HZ RATE SECONDS MHZ[,MHZ...]` runs the scanner's spectrum watch next to
+  the receiver and says how far each of the channels stands out of the noise, and how often.
 
 Keep recordings in `/tmp`, not in `/dev/shm`: what a user leaves there is deleted when their last
 session ends.

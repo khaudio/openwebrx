@@ -66,18 +66,37 @@ loses the signal altogether. That channel is received badly, whatever the cause;
 decode on this receiver in its DMR mode. Following calls on DMR tier III would need a list of the
 system's channels (`-C`), which is not wired up.
 
+## Scanning, where calls cannot be followed
+
+With the control channel out of reach, a listener had to pick a voice channel and wait for a call to
+come to it. Now the profile can list the channels of the system ("Channels to scan"), and in the mode
+P25 Phase 2 the receiver takes the listener to whichever of them has a call (`owrx/scanner.py`).
+
+It does not step through the channels the way a scanner with one narrow receiver has to. All of them
+are in what the SDR receives, so it looks at the spectrum ten times a second (`SpectrumWatch`), sees
+where somebody transmits, and goes there at once. The rules are in `ChannelScanner`: stay with a call
+that can be listened to; give a channel with a carrier four seconds for the decoder to find a call;
+leave a channel alone, for longer every time, that has a carrier and nothing to listen to; look again
+when a carrier appears anew; leave a listener alone who tunes to a frequency that is not listed.
+
+- Shown by: 28 tests of the rules; and on the local system through the running receiver. It went to
+  the channel that transmits all the time first, left it after four seconds without a call, was on
+  another channel 0.2 s before that channel's call was decoded, and moved on when the call ended. On
+  an active channel the spectrum shows 25 dB over the noise, on a free one 0, so there is no doubt
+  about which is which. In a browser the tuning marker and the panel go along. The receiver's
+  processor load stayed at 17 %.
+- Not there yet: a way to hold a channel or lock one out from the page, picking calls by talkgroup,
+  and the same for analog channels, where a carrier is all there is to go by.
+
 ## Next
 
-1. **Scan the voice channels of a system whose control channel is out of reach.** DSD-FME can step
-   through a list of frequencies and stop where there is a call (`-Y` with a list, `-C`), tuning over
-   the same connection it follows calls over. With a list of channels in the profile, P25 Phase 2
-   would go to whichever voice channel is in use, as far as they are in the band.
-2. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
+1. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
    discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow
    when a call is followed from one to the other.
-3. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
+2. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
    need to follow calls, and which give names to talkgroups everywhere.
-4. The mode buttons: five more of them is a lot on a phone. Show the ones a profile is for?
+3. The mode buttons: six more of them is a lot on a phone. Show the ones a profile is for?
+4. Scanning from the page: hold, lock out, talkgroups, analog channels.
 5. Then what was planned before: one decoder that stays on a control channel for everybody, with a
    panel of who is talking, and listeners that pick what to follow.
 

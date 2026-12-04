@@ -10,8 +10,9 @@ why, and what has been learned the hard way. Keep it current: when something her
 `docs/integrations-plan.md` says what is built, what was found when it was tried on the air, and what
 comes next. In short: the build mechanism works, DSD-FME runs as a demodulator, and the mode P25 Phase 2
 decodes the voice channels of the local P25 system, once the profile says which system it is and the gain
-is high enough. Following calls from a control channel has not been seen working: the control channels
-of the local systems are out of reach or badly received. This branch sits on top of `gain-control`.
+is high enough, and goes to whichever of the channels the profile lists has a call. Following calls from
+a control channel has not been seen working: the control channels of the local systems are out of reach
+or badly received. This branch sits on top of `gain-control`.
 This section goes away when the branch is merged.
 
 ## What this is
@@ -46,6 +47,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/feature.py` | What the receiver can do, and the checks for the programs each feature needs. |
 | `external/` | How programs the receiver uses but does not ship are built and installed. See its `README.md`. |
 | `owrx/dsdfme.py` | DSD-FME: its modes, reading what it prints, and the connection it tunes its receiver over. |
+| `owrx/scanner.py` | Taking a listener to whichever of a profile's channels has a call: the rules, and reading a spectrum. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings. |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -190,6 +192,10 @@ installation. The page is plain JavaScript and CSS without a build step.
 - "20 dB over the noise" in a spectrum that keeps the strongest value says little. Measure the signal
   itself (`devtools/lab/fsk_eye.py`) before blaming a decoder, or a decoder's input.
 - Files in `/dev/shm` on the receiver's machine disappear when the last session of their owner ends.
+- A script that lies outside of the checkout imports the receiver that is installed as a package, even
+  when run from inside the checkout. Set `PYTHONPATH` to the checkout.
+- What is local to the receiver stays out of this repository: frequencies, names and numbers of the
+  systems around it say where it is. They belong in the receiver's settings.
 
 **About the tools**
 
@@ -198,6 +204,8 @@ installation. The page is plain JavaScript and CSS without a build step.
   from being rewritten.
 - Backslashes do not survive several layers of quoting either. Use forward slashes in Windows paths.
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
+- `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
+  log that ends early may not have ended: `grep -a`.
 
 **Seen in upstream code and left alone**
 
