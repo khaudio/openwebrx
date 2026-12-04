@@ -155,7 +155,7 @@ body.has-theme #openwebrx-digimode-content-container .gradient {
       --phosphor-glow   the glow around the frequency display
 */
 
-/* Theme: matrix. Green as in the falling code. */
+/* Theme: phosphor green */
 body.theme-phosphor-green {
     --phosphor: #00FF41;
     --phosphor-soft: #00B32D;
@@ -164,7 +164,7 @@ body.theme-phosphor-green {
     --phosphor-glow: rgba(0, 255, 65, 0.6);
 }
 
-/* Theme: nighttime hacker. Red only, which is easy on eyes that are used to the dark. */
+/* Theme: phosphor red. Red only, which is easy on eyes that are used to the dark. */
 body.theme-phosphor-red {
     --phosphor: #FF3B30;
     --phosphor-soft: #D4281E;
