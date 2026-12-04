@@ -8,6 +8,7 @@ function AudioEngine(maxBufferLength, audioReporter) {
     this.resetStats();
 
     this.onStartCallbacks = [];
+    this.onStateCallbacks = [];
 
     this.started = false;
     this.audioContext = this.buildAudioContext();
@@ -15,10 +16,13 @@ function AudioEngine(maxBufferLength, audioReporter) {
         return;
     }
 
+    // whether the browser is letting us play audio, as far as we have told anybody
+    this.allowed = this.isAllowed();
+
     var me = this;
     this.audioContext.onstatechange = function() {
-        if (me.audioContext.state !== 'running') return;
-        me._start();
+        if (me.audioContext.state === 'running') me._start();
+        me.checkState();
     }
 
     this.audioCodec = new ImaAdpcmCodec();
@@ -70,8 +74,37 @@ AudioEngine.prototype.buildAudioContext = function() {
 }
 
 AudioEngine.prototype.resume = function(){
-    this.audioContext.resume();
+    var me = this;
+    var check = function() { me.checkState(); };
+    // the browser may refuse this, or not answer at all. whatever it does, the state tells us how it went.
+    var result = this.audioContext.resume();
+    if (result && result.then) result.then(check, check);
 }
+
+// The callback is told whenever the browser starts or stops letting us play audio.
+AudioEngine.prototype.onStateChange = function(callback) {
+    this.onStateCallbacks.push(callback);
+};
+
+// Finds out if the browser is letting us play audio, and passes it on if that has changed.
+//
+// The browser can stop the audio at any time after it has been started. Phones do that to a page that has been in
+// the background, and they do not always start it again when the page comes back. Nothing looks wrong then: data
+// keeps coming in and the waterfall keeps running, there just is no sound.
+AudioEngine.prototype.checkState = function() {
+    var allowed = this.isAllowed();
+    if (allowed === this.allowed) return;
+    this.allowed = allowed;
+    this.onStateCallbacks.forEach(function(c) { c(allowed); });
+};
+
+// Tries to get the audio going again if the browser has stopped it. This is worth trying whenever the page comes
+// back to the foreground, and whenever the user touches it, since some browsers only allow it then.
+AudioEngine.prototype.wake = function() {
+    if (!this.audioContext) return;
+    if (!this.isAllowed()) this.resume();
+    this.checkState();
+};
 
 AudioEngine.prototype._start = function() {
     var me = this;
@@ -293,6 +326,9 @@ AudioEngine.prototype.getSampleRate = function() {
 AudioEngine.prototype.processAudio = function(data, resampler, recorder, stereo = false) {
     // audio must be initialized
     if (!this.audioNode) return;
+
+    // there's audio to play. if the browser has stopped playing it without telling us, this is where we notice.
+    if (!this.isAllowed()) this.checkState();
 
     // allocate space
     this.audioBytes.add(data.byteLength);
