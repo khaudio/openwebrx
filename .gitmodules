@@ -1,0 +1,6 @@
+[submodule "external/mbelib"]
+	path = external/mbelib
+	url = https://github.com/lwvmobile/mbelib.git
+[submodule "external/codecserver-softmbe"]
+	path = external/codecserver-softmbe
+	url = https://github.com/knatterfunker/codecserver-softmbe.git

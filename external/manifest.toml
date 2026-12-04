@@ -1,0 +1,66 @@
+# The programs this receiver can use but does not ship, one entry each.
+# external/manage.py reads this. See README.md in this directory.
+#
+#   about           what it is, in a line
+#   features        the features of the receiver it is for, as owrx/feature.py names them
+#   source          the submodule in this directory it is built from; the submodule says which version
+#   submodules      true if that source has submodules of its own
+#   requires        other entries that have to be there first, to build and to run
+#   repository      a package repository (below) that its packages come from
+#   build_packages  packages needed to build it
+#   packages        packages needed to run it. An entry without a source is only this.
+#   build           how to build it, as shell commands run in the source. It has to install
+#                   into $DESTDIR. $JOBS is the number of processors, $MULTIARCH the name of
+#                   the machine's library directory (x86_64-linux-gnu).
+#   after_install   shell commands to run as root once the files are in place
+#   after_remove    the same, after they have been removed
+#   check           a shell command that succeeds if it is there and works. Where the receiver
+#                   has a check of its own for it, this is the same one.
+#   note            what somebody installing it should know
+
+[repository.openwebrx-plus]
+key = "https://luarvique.github.io/ppa/openwebrx-plus.gpg"
+line = "deb [signed-by={key}] https://luarvique.github.io/ppa/{codename} ./"
+
+
+[program.mbelib]
+about = "Decodes the voice codecs of P25 phase 1 (IMBE) and of DMR, NXDN, YSF and D-Star (AMBE)"
+source = "mbelib"
+build_packages = ["build-essential", "cmake"]
+build = '''
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build build -j "$JOBS"
+cmake --install build
+'''
+after_install = "ldconfig"
+after_remove = "ldconfig"
+check = '''python3 -c "import ctypes; ctypes.CDLL('libmbe.so.1')"'''
+note = '''
+These codecs are covered by patents in some places. That is why packages do not ship this,
+and why it is for whoever runs the receiver to decide whether to install it.
+'''
+
+[program.codecserver-softmbe]
+about = "Lets the codec server decode digital voice with mbelib, in place of an AMBE chip"
+features = ["digital_voice_digiham"]
+source = "codecserver-softmbe"
+requires = ["mbelib"]
+repository = "openwebrx-plus"
+build_packages = ["build-essential", "cmake", "libcodecserver-dev", "libprotobuf-dev", "protobuf-compiler"]
+packages = ["codecserver"]
+build = '''
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR="lib/$MULTIARCH"
+cmake --build build -j "$JOBS"
+cmake --install build
+'''
+after_install = '''
+conf=/etc/codecserver/codecserver.conf
+grep -q '^\[device:softmbe\]' "$conf" || printf '\n[device:softmbe]\ndriver=softmbe\n' >> "$conf"
+systemctl restart codecserver
+'''
+after_remove = '''
+sed -i '/^\[device:softmbe\]$/,/^driver=softmbe$/d' /etc/codecserver/codecserver.conf
+systemctl restart codecserver
+'''
+check = '''python3 -c "import sys; from digiham.modules import MbeSynthesizer; sys.exit(0 if MbeSynthesizer.hasAmbe('') else 1)"'''
+note = "Adds a device to /etc/codecserver/codecserver.conf and restarts the codec server."
