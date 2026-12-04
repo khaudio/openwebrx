@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import queue
@@ -150,13 +151,13 @@ class WebSocketTestCase(unittest.TestCase):
             self.clientSocket.sendall(part)
 
     def readExactly(self, size):
-        data = b""
+        data = bytearray()
         while len(data) < size:
             chunk = self.clientSocket.recv(size - len(data))
             if not chunk:
                 self.fail("server closed the connection while we were expecting {0} more bytes".format(size - len(data)))
             data += chunk
-        return data
+        return bytes(data)
 
     def readFrame(self):
         """
@@ -604,3 +605,142 @@ class DiagnosticsTest(WebSocketTestCase):
         del requestHandler.client_address
         self.connect(requestHandler)
         self.assertEqual("unknown address", self.connection.client)
+
+
+class WritePathTest(WebSocketTestCase):
+    """
+    A client takes its data at its own pace, which may be a lot slower than ours.
+    """
+
+    def useSmallSendBuffer(self):
+        # this way the socket takes a frame in many small parts, and a reader that stops is felt at once
+        self.serverSocket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+
+    def sendInBackground(self, data):
+        result = []
+        thread = threading.Thread(target=lambda: result.append(self.connection.send(data)), daemon=True)
+        thread.start()
+        return thread, result
+
+    def errors(self):
+        return [r.getMessage() for r in self.log.records if r.levelno >= logging.ERROR]
+
+    def testTextBinaryAndJson(self):
+        self.connect()
+        self.assertTrue(self.connection.send("hello"))
+        self.assertEqual((OPCODE_TEXT, b"hello"), self.readFrame())
+        self.assertTrue(self.connection.send(b"\x01\x02\x03"))
+        self.assertEqual((OPCODE_BINARY, b"\x01\x02\x03"), self.readFrame())
+        self.assertTrue(self.connection.send({"type": "test", "value": [1, 2]}))
+        opcode, payload = self.readFrame()
+        self.assertEqual(OPCODE_TEXT, opcode)
+        self.assertEqual({"type": "test", "value": [1, 2]}, json.loads(payload.decode("utf-8")))
+
+    def testFrameSizes(self):
+        self.connect()
+        for size in (0, 1, 125, 126, 65535, 65536):
+            payload = os.urandom(size)
+            self.assertTrue(self.connection.send(payload))
+            self.assertEqual((OPCODE_BINARY, payload), self.readFrame(), "frame of {0} bytes".format(size))
+
+    def testTextSizeCountsBytesNotCharacters(self):
+        text = "gr\u00f6\u00dfer als gedacht \u2013 " * 10
+        self.assertNotEqual(len(text), len(text.encode("utf-8")))
+        self.connect()
+        self.connection.send(text)
+        self.assertEqual((OPCODE_TEXT, text.encode("utf-8")), self.readFrame())
+        # a wrong size would have thrown the stream out of step
+        self.connection.send("next")
+        self.assertEqual((OPCODE_TEXT, b"next"), self.readFrame())
+
+    def testLargeFrameToReaderThatPauses(self):
+        payload = os.urandom(1024 * 1024)
+        self.useSmallSendBuffer()
+        self.connect()
+        thread, result = self.sendInBackground(payload)
+        time.sleep(1)
+        self.assertEqual([], result, "send() returned although the client has not read anything")
+        self.assertEqual((OPCODE_BINARY, payload), self.readFrame())
+        thread.join(TIMEOUT)
+        self.assertEqual([True], result)
+        self.assertAlive()
+
+    def testReaderThatNeverReadsIsClosedAfterTimeout(self):
+        self.useSmallSendBuffer()
+        with patch("owrx.websocket.SEND_TIMEOUT", 0.5):
+            self.connect()
+            start = time.monotonic()
+            self.assertFalse(self.connection.send(os.urandom(1024 * 1024)))
+            elapsed = time.monotonic() - start
+            self.assertClosed()
+        self.assertGreaterEqual(elapsed, 0.5, "connection closed before the timeout")
+        self.assertLess(elapsed, 2.5)
+        self.assertEqual("client has not accepted any data for 0.5 seconds", self.connection.closeReason)
+        self.assertEqual([], self.errors())
+
+    def testSlowButSteadyReaderIsNotClosed(self):
+        # the timeout is about a client that takes nothing at all, not about how long a frame takes to get out
+        payload = os.urandom(256 * 1024)
+        self.useSmallSendBuffer()
+        with patch("owrx.websocket.SEND_TIMEOUT", 0.3):
+            self.connect()
+            start = time.monotonic()
+            thread, result = self.sendInBackground(payload)
+            received = bytearray()
+            # 10 bytes of header for a frame of this size
+            while len(received) < 10 + len(payload):
+                received += self.clientSocket.recv(8192)
+                time.sleep(0.02)
+            elapsed = time.monotonic() - start
+            thread.join(TIMEOUT)
+        self.assertGreater(elapsed, 0.3, "this was too fast to prove anything")
+        self.assertEqual(payload, bytes(received[10:]))
+        self.assertEqual([True], result)
+        self.assertAlive()
+
+    def testConcurrentSendsDoNotGetMixedUp(self):
+        senders = 6
+        messages = 40
+
+        def size(index):
+            return 1 + (index * 997) % 5000
+
+        def work(sender):
+            for index in range(messages):
+                self.connection.send(bytes([sender]) * size(index))
+
+        self.useSmallSendBuffer()
+        self.connect()
+        threads = [threading.Thread(target=work, args=(s,), daemon=True) for s in range(senders)]
+        for thread in threads:
+            thread.start()
+        seen = {s: 0 for s in range(senders)}
+        for _ in range(senders * messages):
+            opcode, payload = self.readFrame()
+            self.assertEqual(OPCODE_BINARY, opcode)
+            sender = payload[0]
+            # every frame is one sender's message from start to end, and each sender's messages keep their order
+            self.assertEqual(bytes([sender]) * size(seen[sender]), payload)
+            seen[sender] += 1
+        for thread in threads:
+            thread.join(TIMEOUT)
+        self.assertEqual({s: messages for s in range(senders)}, seen)
+        self.assertAlive()
+
+    def testSendToClientThatIsGone(self):
+        self.connect()
+        self.clientSocket.close()
+        results = [self.connection.send(os.urandom(100000)) for _ in range(3)]
+        self.assertFalse(results[-1])
+        self.assertClosed()
+        # a client that goes away is nothing to get upset about
+        self.assertEqual([], self.errors())
+
+    def testSendAfterCloseDoesNotComplain(self):
+        self.connect()
+        self.send(client_frame(OPCODE_CLOSE))
+        self.assertClosed()
+        self.clientSocket.close()
+        self.assertFalse(self.connection.send("too late"))
+        self.assertEqual([], self.errors())
+        self.assertEqual([], self.warnings())

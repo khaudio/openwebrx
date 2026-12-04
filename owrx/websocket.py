@@ -33,9 +33,20 @@ MAX_MESSAGE_SIZE = 1024 * 1024
 FRAME_TIMEOUT = 30
 # control frames cannot carry more payload than this, see RFC 6455 section 5.5
 MAX_CONTROL_PAYLOAD = 125
+# the time for which a client may take no data at all before we consider the connection dead, in seconds.
+# a phone that goes through a bad spot, or whose browser is in the background for a moment, should survive this.
+SEND_TIMEOUT = 30
 
 
 class WebSocketException(IOError):
+    pass
+
+
+class SendTimeout(WebSocketException):
+    """
+    The client has not taken any data for too long.
+    """
+
     pass
 
 
@@ -183,48 +194,84 @@ class WebSocketConnection(object):
 
         # string-type messages are sent as text frames
         if type(data) == str:
+            # encode first: the size in the header counts bytes, not characters
+            data = data.encode("utf-8")
             header = self.get_header(len(data), OPCODE_TEXT_MESSAGE)
-            data_to_send = header + data.encode("utf-8")
         # anything else as binary
         else:
             header = self.get_header(len(data), OPCODE_BINARY_MESSAGE)
-            data_to_send = header + data
 
-        return self._sendBytes(data_to_send)
+        return self._sendBytes(header + data)
 
     def _sendBytes(self, data_to_send):
-        def chunks(input, n):
-            """Yield successive n-sized chunks from input."""
-            for i in range(0, len(input), n):
-                yield input[i: i + n]
-
+        # the lock is held until the frame is out completely, so that frames never get mixed up with each other
         with self.sendLock:
             if self.socketError:
-                logger.warning("_sendBytes() after socket error, ignoring")
+                # whoever gets here is merely late. the reason for the error has been logged where it happened.
+                logger.debug("_sendBytes() after socket error, ignoring")
             else:
                 try:
-                    for chunk in chunks(data_to_send, 1024):
-                        (_, write, _) = select.select([], [self.handler.wfile], [], 10)
-                        if self.handler.wfile in write:
-                            written = self.handler.wfile.write(chunk)
-                            if written != len(chunk):
-                                logger.error("incomplete write! closing socket!")
-                                self.close(socketError=True, reason="incomplete write")
-                                break
-                        else:
-                            logger.debug("socket not returned from select; closing")
-                            self.close(socketError=True, reason="client has not accepted any data for 10 seconds")
-                            break
+                    self._write(data_to_send)
+                except SendTimeout:
+                    logger.debug("socket not returned from select; closing")
+                    self.close(
+                        socketError=True,
+                        reason="client has not accepted any data for {0} seconds".format(SEND_TIMEOUT),
+                    )
                 # these exception happen when the socket is closed
-                except OSError as e:
-                    logger.exception("OSError while writing data")
-                    self.close(socketError=True, reason="error while writing data: {0}".format(e))
-                except ValueError as e:
-                    logger.exception("ValueError while writing data")
+                except (OSError, ValueError) as e:
+                    if not self.open:
+                        # we are closing already, so the socket may well be gone
+                        logger.debug("%s while writing data: %s", type(e).__name__, e)
+                    elif isinstance(e, (ConnectionError, TimeoutError)):
+                        # the client is gone. that happens all the time and does not take a stack trace to explain.
+                        logger.warning("OSError while writing data: %s", e)
+                    elif isinstance(e, OSError):
+                        logger.exception("OSError while writing data")
+                    else:
+                        logger.exception("ValueError while writing data")
                     self.close(socketError=True, reason="error while writing data: {0}".format(e))
 
         # if socked closed, we failed to send
         return self.open
+
+    def _write(self, data):
+        """
+        Hands a frame to the socket.
+
+        The socket only takes what fits into its buffer. If the client is slow in taking its data, that can be less
+        than the frame, or nothing at all. We wait for the socket to make room and carry on then: a frame that has
+        gone out in part must go out in full, or the client cannot make sense of anything that comes after it.
+
+        A client that takes nothing at all for SEND_TIMEOUT seconds is given up on. How long the frame takes as a
+        whole does not matter as long as it keeps moving.
+        """
+        connection = self.handler.connection
+        remaining = memoryview(data)
+        lastProgress = time.monotonic()
+        while len(remaining):
+            readable, writable = [], [connection]
+            try:
+                sent = connection.send(remaining)
+            except (BlockingIOError, SSLWantWriteError):
+                sent = 0
+            except SSLWantReadError:
+                sent = 0
+                readable, writable = [connection], []
+
+            if sent:
+                remaining = remaining[sent:]
+                lastProgress = time.monotonic()
+                continue
+
+            if self.socketError:
+                # the connection has failed somewhere else in the meantime, so there's no point in going on
+                return
+            patience = lastProgress + SEND_TIMEOUT - time.monotonic()
+            if patience <= 0:
+                raise SendTimeout()
+            # don't wait for longer than a second at a time so that we notice if the connection fails elsewhere
+            select.select(readable, writable, [], min(patience, 1))
 
     def interrupt(self):
         pipe = self.interruptPipeSend
