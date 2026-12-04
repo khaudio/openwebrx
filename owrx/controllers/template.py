@@ -3,6 +3,65 @@ from owrx.details import ReceiverDetails
 from owrx.config import Config
 from string import Template
 import importlib.resources
+import os
+import re
+import threading
+import time
+
+
+class AssetVersion(object):
+    """
+    A number that changes whenever one of the files we serve to the browser changes.
+
+    Browsers are told to keep scripts and stylesheets for an hour, and they do, reload or not. With this number as
+    part of the URLs, changed files have new URLs, so that a page that is loaded now also runs the code of now.
+    """
+
+    # looking through the files takes a moment, so don't do it for every single page
+    checkInterval = 10
+
+    lock = threading.Lock()
+    version = None
+    checked = 0
+
+    @staticmethod
+    def get() -> int:
+        with AssetVersion.lock:
+            now = time.monotonic()
+            if AssetVersion.version is None or now - AssetVersion.checked >= AssetVersion.checkInterval:
+                AssetVersion.version = AssetVersion.latestChange(str(importlib.resources.files("htdocs")))
+                AssetVersion.checked = now
+            return AssetVersion.version
+
+    @staticmethod
+    def latestChange(directory: str) -> int:
+        latest = 0
+        for path, _, files in os.walk(directory):
+            for file in files:
+                try:
+                    latest = max(latest, int(os.path.getmtime(os.path.join(path, file))))
+                except OSError:
+                    # gone in the meantime
+                    pass
+        return latest
+
+
+# references to our own scripts, stylesheets and images, as they appear in the pages: an attribute that starts with
+# the way back to the document root, if there is one, followed by one of the two directories they are served from.
+assetReference = re.compile(r'((?:src|href)=")((?:\.\./)*(?:static|compiled)/[^"?#]*)(\?[^"#]*)?(#[^"]*)?(")')
+
+
+def versionAssets(html: str, version) -> str:
+    """
+    Adds the version to the URLs of all the assets a page refers to.
+    """
+
+    def addVersion(match):
+        start, path, query, fragment, end = match.groups()
+        query = "{0}&v={1}".format(query, version) if query else "?v={0}".format(version)
+        return start + path + query + (fragment or "") + end
+
+    return assetReference.sub(addVersion, html)
 
 
 class TemplateController(Controller):
@@ -13,7 +72,8 @@ class TemplateController(Controller):
         return template.safe_substitute(**vars)
 
     def serve_template(self, file, **vars):
-        self.send_response(self.render_template(file, **vars), content_type="text/html")
+        page = versionAssets(self.render_template(file, **vars), AssetVersion.get())
+        self.send_response(page, content_type="text/html")
 
     def default_variables(self):
         return {}
