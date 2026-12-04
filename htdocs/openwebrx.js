@@ -710,11 +710,12 @@ function canvas_mousemove(evt) {
             var deltaX = canvas_drag_last_x - evt.pageX;
             var dpx = range.hps * deltaX;
 
-            if (
-                !(zoom_center_rel + dpx > (bandwidth / 2 - waterfallWidth() * (1 - zoom_center_where) * range.hps)) &&
-                !(zoom_center_rel + dpx < -bandwidth / 2 + waterfallWidth() * zoom_center_where * range.hps)
-            ) {
-                zoom_center_rel += dpx;
+            // The view must stay within the band. A move that would take it
+            // past an edge ends at that edge, rather than not happening at all.
+            var lowest = -bandwidth / 2 + waterfallWidth() * zoom_center_where * range.hps;
+            var highest = bandwidth / 2 - waterfallWidth() * (1 - zoom_center_where) * range.hps;
+            if (lowest <= highest) {
+                zoom_center_rel = Math.min(highest, Math.max(lowest, zoom_center_rel + dpx));
             }
             resize_canvases(false);
             mkscale();
