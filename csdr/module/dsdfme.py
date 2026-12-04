@@ -5,6 +5,7 @@ from owrx.config.core import CoreConfig
 from owrx.dsdfme import CallParser, Mixdown, RigControlEndpoint, MODES, command
 from subprocess import Popen, PIPE
 from threading import Thread
+import io
 import pickle
 
 import logging
@@ -46,6 +47,9 @@ class DsdFmeModule(PopenModule):
             stdin=PIPE,
             stdout=PIPE,
             stderr=PIPE,
+            # nothing held back on the way in or out. It also keeps Python from complaining, when it
+            # cleans up, that it could not write what it still held for a decoder that is gone.
+            bufsize=0,
             # it keeps its files where it is started
             cwd=CoreConfig().get_temporary_directory(),
         )
@@ -67,7 +71,10 @@ class DsdFmeModule(PopenModule):
 
     def _readAudio(self, process, writer):
         while True:
-            data = process.stdout.read1(1024)
+            try:
+                data = process.stdout.read(4096)
+            except (OSError, ValueError):
+                break
             if not data:
                 break
             data = self.mixdown.process(data)
@@ -79,7 +86,8 @@ class DsdFmeModule(PopenModule):
                     break
 
     def _readMessages(self, process):
-        for line in process.stderr:
+        # it prints a lot; read that in pieces, not byte by byte
+        for line in io.BufferedReader(process.stderr):
             try:
                 meta = self.parser.parse(line.decode("utf-8", errors="replace"))
             except Exception:

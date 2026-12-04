@@ -149,7 +149,8 @@ names = {p["id"]: p["name"] for p in probe.profiles}
 probe.say("connected. Profile: %s" % names.get(previous, previous))
 
 if PROFILE:
-    wanted = [p["id"] for p in probe.profiles if p["name"].split(" | ")[-1].strip() == PROFILE or p["name"] == PROFILE]
+    # profiles are listed as "<name of the SDR> <name of the profile>"
+    wanted = [p["id"] for p in probe.profiles if p["name"] == PROFILE or p["name"].endswith(" " + PROFILE)]
     if not wanted:
         probe.say("there is no profile named \"%s\". There are: %s" % (PROFILE, ", ".join(names.values())))
         sys.exit(1)
