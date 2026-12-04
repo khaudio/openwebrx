@@ -1542,10 +1542,28 @@ function openwebrx_init() {
         audioEngine.resume();
     });
     audioEngine.onStart(onAudioStart);
+    audioEngine.onStateChange(onAudioStateChange);
     if (!audioEngine.isAllowed()) {
         $('body').append($overlay);
         $overlay.show();
     }
+
+    // The browser may have stopped our audio while the page was in the
+    // background. Coming back is a good moment to ask for it again, and
+    // so is any touch, click or key, since some browsers want one of those.
+    var wakeAudio = function() { audioEngine.wake(); };
+    var wakeAudioOnReturn = function() {
+        if (document.hidden) return;
+        wakeAudio();
+        // If it had been running before and asking has not been enough,
+        // it takes a touch. Before the first start, the button is there anyway.
+        if (audioEngine.isStarted() && !audioEngine.isAllowed()) offerAudioRestart();
+    };
+    document.addEventListener('visibilitychange', wakeAudioOnReturn);
+    window.addEventListener('pageshow', wakeAudioOnReturn);
+    ['touchend', 'mousedown', 'keydown'].forEach(function(type) {
+        document.addEventListener(type, wakeAudio, true);
+    });
     fft_codec = new ImaAdpcmCodec();
     initProgressBars();
     open_websocket();
@@ -1623,9 +1641,54 @@ function update_dmr_timeslot_filtering() {
 function hideOverlay() {
     var $overlay = $('#openwebrx-autoplay-overlay');
     $overlay.css('opacity', 0);
-    $overlay.on('transitionend', function() {
+    // one handler at a time: the overlay may be shown and hidden again
+    $overlay.off('transitionend').on('transitionend', function() {
         $overlay.hide();
     });
+}
+
+function showOverlay() {
+    var $overlay = $('#openwebrx-autoplay-overlay');
+    // or else what is left over from hiding it would hide it again
+    // as soon as it has faded in
+    $overlay.off('transitionend');
+    $('body').append($overlay);
+    $overlay.css('opacity', 1);
+    $overlay.show();
+}
+
+var audioStoppedTimeout = false;
+
+// The browser has started or stopped playing our audio. It can stop at
+// any time, which is what phones do to a page that has been in the
+// background. If we cannot get it back by asking, we offer the button
+// that got it going in the first place, since a touch is what it takes.
+function onAudioStateChange(allowed) {
+    if (allowed) {
+        if (audioStoppedTimeout) {
+            clearTimeout(audioStoppedTimeout);
+            audioStoppedTimeout = false;
+        }
+        hideOverlay();
+    } else {
+        audioEngine.resume();
+        offerAudioRestart();
+    }
+}
+
+// Brings back the start button if the audio stays stopped.
+function offerAudioRestart() {
+    // While nobody is looking at the page there is no point. This gets
+    // called again when the page comes back to the foreground.
+    if (audioStoppedTimeout || document.hidden) return;
+    // Give the browser a moment to come round before bothering the user
+    audioStoppedTimeout = setTimeout(function() {
+        audioStoppedTimeout = false;
+        if (!audioEngine.isAllowed()) {
+            divlog('The browser has stopped the audio. Touch the page to start it again.');
+            showOverlay();
+        }
+    }, 500);
 }
 
 var rt = function (s, n) {
