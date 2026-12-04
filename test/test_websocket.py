@@ -472,3 +472,135 @@ class CloseTest(WebSocketTestCase):
         self.assertEqual((OPCODE_CLOSE, b""), self.readFrame())
         self.assertClosed()
         self.assertEqual([], self.warnings())
+
+
+class DiagnosticsTest(WebSocketTestCase):
+    """
+    When a client gets dropped, the log must tell why. It must also tell if a client delivers its frames in pieces.
+    """
+
+    def summary(self):
+        records = [r for r in self.log.records if " closed after " in r.getMessage()]
+        self.assertEqual(1, len(records), "expected exactly one line about the end of the connection")
+        self.assertIn("websocket connection from 192.0.2.1:54321 closed after", records[0].getMessage())
+        return records[0]
+
+    def splitReports(self, level):
+        return [
+            r for r in self.log.records if "arrived in more than one piece" in r.getMessage() and r.levelno == level
+        ]
+
+    def testFrameInOnePieceIsNotCountedAsSplit(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, BODY))
+        self.assertEqual(("text", BODY.decode()), self.nextMessage())
+        self.assertEqual(1, self.connection.framesReceived)
+        self.assertEqual(0, self.connection.splitFrames)
+        self.assertEqual([], self.splitReports(logging.INFO))
+
+    def testFrameThatTakesSeveralReadsButIsAllThereIsNotCountedAsSplit(self):
+        # this is more than we take off the socket in a single read, but all of it is there before we start
+        payload = os.urandom(10000)
+        self.clientSocket.sendall(client_frame(OPCODE_BINARY, payload))
+        self.connect()
+        self.assertEqual(("binary", payload), self.nextMessage())
+        self.assertEqual(0, self.connection.splitFrames)
+
+    def testSplitFramesAreCountedAndTheFirstOneIsReported(self):
+        frame = client_frame(OPCODE_TEXT, BODY)
+        self.connect()
+        for position in (2, 6, 20):
+            self.send(frame[:position])
+            # make sure the server has seen the first part on its own
+            time.sleep(GAP * 3)
+            self.send(frame[position:])
+            self.assertEqual(("text", BODY.decode()), self.nextMessage())
+        self.assertEqual(3, self.connection.framesReceived)
+        self.assertEqual(3, self.connection.splitFrames)
+        self.assertEqual(1, len(self.splitReports(logging.INFO)))
+        self.assertEqual(2, len(self.splitReports(logging.DEBUG)))
+        self.assertIn("192.0.2.1:54321", self.splitReports(logging.INFO)[0].getMessage())
+
+    def testSummaryForCloseFrame(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, BODY) + client_frame(OPCODE_CLOSE, struct.pack("!H", 1001)))
+        self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.DEBUG, summary.levelno)
+        self.assertIn("close frame from the client, status 1001", summary.getMessage())
+        self.assertIn("(2 frames received, 0 of them in more than one piece)", summary.getMessage())
+
+    def testSummaryForPeerClosingConnection(self):
+        self.connect()
+        self.clientSocket.close()
+        self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.DEBUG, summary.levelno)
+        self.assertIn("connection closed by the client without a close frame", summary.getMessage())
+
+    def testSummaryForPeerClosingConnectionInsideFrame(self):
+        self.connect()
+        self.send(client_frame(OPCODE_TEXT, BODY)[:10])
+        time.sleep(GAP)
+        self.clientSocket.close()
+        self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.INFO, summary.levelno)
+        self.assertIn("connection closed by the client in the middle of a frame", summary.getMessage())
+
+    def testSummaryForStalledFrame(self):
+        with patch("owrx.websocket.FRAME_TIMEOUT", 0.2):
+            self.connect()
+            self.send(client_frame(OPCODE_TEXT, BODY)[:10])
+            self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.INFO, summary.levelno)
+        self.assertIn("client has not completed a frame within 0.2 seconds", summary.getMessage())
+
+    def testSummaryForProtocolError(self):
+        self.connect()
+        self.send(client_frame(OPCODE_CONTINUATION, b"lost"))
+        self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.INFO, summary.levelno)
+        self.assertIn("protocol error: continuation frame without a message to continue", summary.getMessage())
+
+    def testSummaryForCloseFromServerSide(self):
+        self.connect()
+        self.connection.close()
+        self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.DEBUG, summary.levelno)
+        self.assertIn("closed by the server", summary.getMessage())
+
+    def testSummaryForCloseWithReason(self):
+        # this is how the client's send queue reports that it has overflown
+        self.connect()
+        self.connection.close(socketError=True, reason="send queue is full, client is not keeping up")
+        # what follows is a consequence and must not replace the reason
+        self.connection.close(socketError=True, reason="something else")
+        self.connection.close()
+        self.assertClosed()
+        summary = self.summary()
+        self.assertEqual(logging.INFO, summary.levelno)
+        self.assertIn("send queue is full, client is not keeping up", summary.getMessage())
+        self.assertNotIn("something else", summary.getMessage())
+
+    def testClientDescription(self):
+        requestHandler = FakeRequestHandler(self.serverSocket)
+        requestHandler.client_address = ("::ffff:192.0.2.7", 1234, 0, 0)
+        requestHandler.headers["X-Forwarded-For"] = "203.0.113.9"
+        self.connect(requestHandler)
+        self.assertEqual("192.0.2.7:1234 (forwarded for 203.0.113.9)", self.connection.client)
+
+    def testClientDescriptionForIpv6(self):
+        requestHandler = FakeRequestHandler(self.serverSocket)
+        requestHandler.client_address = ("2001:db8::1", 1234, 0, 0)
+        self.connect(requestHandler)
+        self.assertEqual("[2001:db8::1]:1234", self.connection.client)
+
+    def testClientDescriptionWithoutAddress(self):
+        requestHandler = FakeRequestHandler(self.serverSocket)
+        del requestHandler.client_address
+        self.connect(requestHandler)
+        self.assertEqual("unknown address", self.connection.client)

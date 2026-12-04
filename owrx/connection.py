@@ -85,6 +85,8 @@ class Client(Handler, metaclass=ABCMeta):
         try:
             self.multithreadingQueue.put(data, block=False)
         except Full:
+            # tell the connection why. it would not know otherwise, and neither would the log.
+            self.conn.close(socketError=True, reason="send queue is full, client is not keeping up")
             self.close(error=True)
 
     @abstractmethod
