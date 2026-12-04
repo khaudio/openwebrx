@@ -545,8 +545,12 @@ var canvas_drag_last_y;
 var canvas_drag_start_x;
 var canvas_drag_start_y;
 
-var touch_id1 = -1;
-var touch_id2 = -1;
+// The identifiers of the fingers we are keeping track of, or null if there
+// is no such finger. An identifier can be any number. It must not be taken
+// for "no finger" just for being negative: iPhones have been seen to count
+// their touches from somewhere around minus 941 million.
+var touch_id1 = null;
+var touch_id2 = null;
 var touch_zoom0;
 var touch_dst0;
 
@@ -594,8 +598,8 @@ function touch_release_mouse() {
 
 // Ends whatever the fingers were doing.
 function touch_abort() {
-    touch_id1 = -1;
-    touch_id2 = -1;
+    touch_id1 = null;
+    touch_id2 = null;
     touch_release_mouse();
 }
 
@@ -608,17 +612,17 @@ function process_touch(evt) {
     // own, such as a swipe from the edge of the screen. iOS also gives
     // every new touch an identifier that has not been used before, so we
     // would be waiting for that finger forever and ignore all the others.
-    if ((touch_id1 >= 0) && touch_is_gone(evt, touch_id1)) {
+    if ((touch_id1 !== null) && touch_is_gone(evt, touch_id1)) {
         touch_abort();
-    } else if ((touch_id2 >= 0) && touch_is_gone(evt, touch_id2)) {
-        touch_id2 = -1;
+    } else if ((touch_id2 !== null) && touch_is_gone(evt, touch_id2)) {
+        touch_id2 = null;
     }
 
     switch(evt.type)
     {
         case "touchstart":
             // Detect first finger
-            if (touch_id1 < 0) {
+            if (touch_id1 === null) {
                 t0 = evt.changedTouches[0];
                 touch_id1 = t0.identifier;
                 touch_start_x = t0.clientX;
@@ -628,7 +632,7 @@ function process_touch(evt) {
             }
 
             // Detect second finger
-            if ((touch_id1 >= 0) && (touch_id2 < 0)) {
+            if ((touch_id1 !== null) && (touch_id2 === null)) {
                 for (var j=0 ; j<evt.changedTouches.length ; ++j) {
                     if (evt.changedTouches[j].identifier != touch_id1) {
                         var t2 = evt.changedTouches[j];
@@ -655,7 +659,7 @@ function process_touch(evt) {
 
         case "touchmove":
             // Check if first finger moved
-            if (touch_id1 >= 0) {
+            if (touch_id1 !== null) {
                 for (var j=0 ; j<evt.changedTouches.length ; ++j) {
                     if (evt.changedTouches[j].identifier == touch_id1) {
                         t0 = evt.changedTouches[j];
@@ -666,7 +670,7 @@ function process_touch(evt) {
             }
 
             // If using two fingers...
-            if ((touch_id1 >= 0) && (touch_id2 >= 0) && (touch_dst0 > 0)) {
+            if ((touch_id1 !== null) && (touch_id2 !== null) && (touch_dst0 > 0)) {
                 var t1 = null;
                 var t2 = null;
                 // If first finger changed...
@@ -724,12 +728,12 @@ function process_touch(evt) {
 
         case "touchend":
             // Check if first finger went up
-            if (touch_id1 >= 0) {
+            if (touch_id1 !== null) {
                 for (var j=0 ; j<evt.changedTouches.length ; ++j) {
                     if (evt.changedTouches[j].identifier == touch_id1) {
-                        t0 = (touch_id2<0)? evt.changedTouches[j] : null;
-                        touch_id1 = -1;
-                        touch_id2 = -1;
+                        t0 = (touch_id2 === null)? evt.changedTouches[j] : null;
+                        touch_id1 = null;
+                        touch_id2 = null;
                         type = "mouseup";
                         break;
                     }
@@ -737,12 +741,12 @@ function process_touch(evt) {
             }
 
             // Check if second finger went up
-            if (touch_id2 >= 0) {
+            if (touch_id2 !== null) {
                 for (var j=0 ; j<evt.changedTouches.length ; ++j) {
                     if (evt.changedTouches[j].identifier == touch_id2) {
                         t0 = null;
-                        touch_id1 = -1;
-                        touch_id2 = -1;
+                        touch_id1 = null;
+                        touch_id2 = null;
                         break;
                     }
                 }
