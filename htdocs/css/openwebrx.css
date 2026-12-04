@@ -294,6 +294,16 @@ input[type=range]:disabled {
 	flex-grow: 1;
 }
 
+/* Touches on these are dealt with by the receiver itself. The browser must
+   not scroll or zoom the page for them, and must not take them away from
+   us in order to do that. */
+#webrx-canvas-container,
+#openwebrx-scale-canvas,
+#openwebrx-spectrum-canvas
+{
+	touch-action: none;
+}
+
 #webrx-canvas-container canvas
 {
 	position: absolute;
