@@ -31,6 +31,25 @@ class TunerUser(ABC):
         pass
 
 
+class ChannelScanUser(ABC):
+    """
+    A demodulator that listens to one channel of several that carry the calls of a system, and can
+    be taken to the one that is in use. For that, whoever takes it there has to hear from it what
+    the decoder makes of the channel it is on.
+    """
+    @abstractmethod
+    def scans(self) -> bool:
+        pass
+
+    @abstractmethod
+    def setCallListener(self, listener) -> None:
+        pass
+
+    @abstractmethod
+    def reportTuned(self, frequency: int) -> None:
+        pass
+
+
 # marker interface
 class HdAudio:
     pass

@@ -25,7 +25,7 @@ OUTPUT_RATE = 8000
 
 
 class DsdFmeMode:
-    def __init__(self, options, channels, phaseStep=None, system=False):
+    def __init__(self, options, channels, phaseStep=None, system=False, follow=True):
         # what selects the decoder on the command line of dsd-fme
         self.options = options
         # how many channels of audio dsd-fme puts out for it: two for what has two time slots
@@ -35,6 +35,9 @@ class DsdFmeMode:
         self.phaseStep = phaseStep
         # whether the decoder needs to be told which system it is listening to
         self.system = system
+        # whether dsd-fme goes from channel to channel by itself, told by a control channel. Where it
+        # does not, the receiver can take it to whichever channel of a list has a call (owrx.scanner).
+        self.follow = follow
 
 
 MODES = {
@@ -45,7 +48,7 @@ MODES = {
     "dsdp25q": DsdFmeMode(["-ft", "-mq"], 2),
     # P25 phase 2 on its own: a voice channel of a system whose control channel is out of reach.
     # 6000 symbols per second.
-    "dsdp25p2": DsdFmeMode(["-f2"], 2, phaseStep=INPUT_RATE // 6000, system=True),
+    "dsdp25p2": DsdFmeMode(["-f2"], 2, phaseStep=INPUT_RATE // 6000, system=True, follow=False),
     "dsddmr": DsdFmeMode(["-fs"], 2),
     "dsdnxdn48": DsdFmeMode(["-fi"], 1),
     "dsdnxdn96": DsdFmeMode(["-fn"], 1),

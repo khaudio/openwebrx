@@ -6,12 +6,15 @@ from owrx.rigcontrol import RigControl
 from csdr.chain import Chain
 from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, HdAudio, HdStereo, \
     SecondaryDemodulator, DialFrequencyReceiver, MetaProvider, SlotFilterChain, SecondarySelectorChain, TunerUser, \
+    ChannelScanUser, \
     DeemphasisTauChain, DemodulatorError, RdsChain, AudioServiceSelector
 from csdr.chain.selector import Selector, SecondarySelector
 from csdr.chain.clientaudio import ClientAudioChain
 from csdr.chain.fft import FftChain
 from csdr.chain.dummy import DummyDemodulator
 from owrx.dsdfme import MODES as DSDFME_MODES
+from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels
+from csdr.module.spectrum import SpectrumWatch
 from pycsdr.modules import Buffer, Writer
 from pycsdr.types import Format, AgcProfile
 from typing import Union, Optional
@@ -456,6 +459,13 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
 
         self.props = PropertyStack()
 
+        # taking the listener to whichever channel of the profile's list has a call
+        self.scanner = None
+        self.scanWatch = None
+        self.scanWatchFed = False
+        # the thread that is tuning for the listener right now, as opposed to the listener tuning
+        self.tuningThread = None
+
         # current audio mode. should be "audio" or "hd_audio" depending on what demodulator is in use.
         self.audioOutput = None
 
@@ -499,6 +509,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 "rig_tx_enabled",
                 "dab_output_rate",
                 "dsd_p25_system",
+                "scan_channels",
                 "ssb_agc_profile",
                 "nfm_agc_profile",
                 "am_agc_profile"
@@ -576,6 +587,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             self.props.wireProperty("secondary_offset_freq", self.chain.setSecondaryFrequencyOffset),
             self.props.wireProperty("nr_enabled", self.chain.setNrEnabled),
             self.props.wireProperty("nr_threshold", self.chain.setNrThreshold),
+            self.props.wireProperty("offset_freq", self._onOffsetFrequency),
+            self.props.wireProperty("center_freq", self._restartScanner),
+            self.props.wireProperty("samp_rate", self._restartScanner),
         ]
 
         # wire power level output
@@ -682,6 +696,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
 
     def setDemodulator(self, mod):
         # this kills both primary and secondary demodulators
+        self._stopScanner()
         self.chain.stopDemodulator()
 
         try:
@@ -689,6 +704,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             if demodulator is None:
                 raise ValueError("unsupported demodulator: {}".format(mod))
             self.chain.setDemodulator(demodulator)
+            self._startScanner(demodulator)
 
             if isinstance(demodulator, HdStereo):
                 output = "hd_stereo"
@@ -913,6 +929,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             self.chain.setReader(self.sdrSource.getBuffer().getReader())
         else:
             self.startOnAvailable = True
+        self._feedScanner()
 
     def unwireOutput(self, t: str):
         if t in self.readers:
@@ -962,6 +979,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         return unpickler
 
     def stop(self):
+        self._stopScanner()
         self.chain.stop()
         for reader in self.readers.values():
             reader.stop()
@@ -990,13 +1008,83 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 return False
             if "offset_freq" in self.localProps and self.localProps["offset_freq"] == offset:
                 return True
-            self.setProperty("offset_freq", offset)
+            self.tuningThread = threading.get_ident()
+            try:
+                self.setProperty("offset_freq", offset)
+            finally:
+                self.tuningThread = None
             # the page has not asked for this; tell it where its listener is now
             self.handler.write_tuned(offset)
             return True
         except Exception:
             logger.exception("error while tuning to %s", frequency)
             return False
+
+    # how often to look at which channels are in use, per second
+    SCANS_PER_SECOND = 10
+
+    def _startScanner(self, demodulator):
+        """
+        For a demodulator that can be taken from channel to channel, in a profile that lists the
+        channels: watch all of them at once, which a wide SDR can, and take the listener to the one
+        that has a call. See owrx.scanner.
+        """
+        if not isinstance(demodulator, ChannelScanUser) or not demodulator.scans():
+            return
+        try:
+            center = self.props["center_freq"]
+            rate = self.props["samp_rate"]
+            listed = parseChannels(self.props["scan_channels"] if "scan_channels" in self.props else None)
+            size = fftSizeFor(rate)
+            powers = ChannelPowers(
+                [c for c in listed if abs(c - center) <= rate / 2 - self.TUNE_MARGIN], center, rate, size
+            )
+            if not powers.bins:
+                return
+
+            def scanTo(frequency):
+                if not self.tune(frequency):
+                    return False
+                demodulator.reportTuned(frequency)
+                return True
+
+            scanner = ChannelScanner(list(powers.bins), scanTo)
+            if "offset_freq" in self.props:
+                scanner.startAt(center + self.props["offset_freq"])
+            demodulator.setCallListener(scanner.onDecoder)
+            self.scanner = scanner
+            self.scanWatch = SpectrumWatch(
+                rate, size, self.SCANS_PER_SECOND, lambda spectrum: scanner.onSpectrum(powers.measure(spectrum))
+            )
+            self.scanWatchFed = False
+            self._feedScanner()
+            logger.debug("scanning %i channels", len(powers.bins))
+        except Exception:
+            logger.exception("error while setting up scanning")
+            self._stopScanner()
+
+    def _feedScanner(self):
+        if self.scanWatch is not None and not self.scanWatchFed and self.sdrSource.isAvailable():
+            self.scanWatch.setReader(self.sdrSource.getBuffer().getReader())
+            self.scanWatchFed = True
+
+    def _stopScanner(self):
+        watch, self.scanWatch, self.scanner = self.scanWatch, None, None
+        if watch is not None:
+            watch.stop()
+
+    def _restartScanner(self, *args):
+        # what the SDR receives has changed, and with it where the channels are in it
+        if self.scanner is not None:
+            demodulator = self.chain.demodulator
+            self._stopScanner()
+            self._startScanner(demodulator)
+
+    def _onOffsetFrequency(self, offset):
+        scanner = self.scanner
+        # not what we have done ourselves, to follow a call
+        if scanner is not None and self.tuningThread != threading.get_ident():
+            scanner.onListenerTuned(self.props["center_freq"] + offset)
 
     def setProperties(self, props):
         for k, v in props.items():
@@ -1018,6 +1106,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             if self.startOnAvailable:
                 self.chain.setReader(self.sdrSource.getBuffer().getReader())
                 self.startOnAvailable = False
+            self._feedScanner()
         elif state is SdrSourceState.STOPPING:
             logger.debug("received STATE_STOPPING, shutting down DspSource")
             self.stop()

@@ -52,6 +52,7 @@ class DsdFmeModule(PopenModule):
         self.dialFrequency = None
         self.tuner = None
         self.rigControl = None
+        self.callListener = None
         super().__init__()
 
     def getInputFormat(self) -> Format:
@@ -64,8 +65,9 @@ class DsdFmeModule(PopenModule):
         return command(self.mode, self.rigControl.port if self.rigControl is not None else None, self.system)
 
     def _getProcess(self):
-        # the connection has to be there before dsd-fme looks for it, which it does once, as it starts
-        self.rigControl = RigControlEndpoint(self._getFrequency, self._setFrequency)
+        if MODES[self.mode].follow:
+            # the connection has to be there before dsd-fme looks for it, which it does once, as it starts
+            self.rigControl = RigControlEndpoint(self._getFrequency, self._setFrequency)
         return Popen(
             self.getCommand(),
             stdin=PIPE,
@@ -120,7 +122,21 @@ class DsdFmeModule(PopenModule):
             if meta is not None:
                 self._writeMeta(meta)
 
+    def setCallListener(self, listener) -> None:
+        """listener(meta) is told what is told to the page about calls, as it happens."""
+        self.callListener = listener
+
+    def reportTuned(self, frequency: int) -> None:
+        """For the page to show: this decoder has been taken to another channel."""
+        self._writeMeta({"protocol": "DSD", "tuned": frequency})
+
     def _writeMeta(self, meta):
+        listener = self.callListener
+        if listener is not None:
+            try:
+                listener(meta)
+            except Exception:
+                logger.exception("error while passing on what dsd-fme reports")
         writer = self.metawriter
         if writer is not None:
             meta["mode"] = self.mode

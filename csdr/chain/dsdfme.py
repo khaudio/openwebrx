@@ -1,5 +1,5 @@
 from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, \
-    DialFrequencyReceiver, MetaProvider, TunerUser
+    DialFrequencyReceiver, MetaProvider, TunerUser, ChannelScanUser
 from csdr.module.dsdfme import DsdFmeModule, PhaseStepModule
 from owrx.dsdfme import INPUT_RATE, OUTPUT_RATE, MODES
 from pycsdr.modules import FmDemod, DcBlock, Gain, Limit, Convert, Writer
@@ -7,7 +7,7 @@ from pycsdr.types import Format
 
 
 class DsdFme(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, DialFrequencyReceiver, MetaProvider,
-             TunerUser):
+             TunerUser, ChannelScanUser):
     """
     Digital voice by way of DSD-FME. It wants what an FM receiver has at its discriminator, the way
     other receivers put it out as audio. For signals that are modulated in phase it is given the
@@ -15,6 +15,7 @@ class DsdFme(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, 
     """
 
     def __init__(self, mode: str, system: str = None):
+        self.mode = mode
         self.module = DsdFmeModule(mode, system)
         if MODES[mode].phaseStep:
             workers = [PhaseStepModule(MODES[mode].phaseStep), self.module]
@@ -48,3 +49,13 @@ class DsdFme(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, 
 
     def setTuner(self, tuner) -> None:
         self.module.setTuner(tuner)
+
+    def scans(self) -> bool:
+        # what follows calls by itself is not taken anywhere
+        return not MODES[self.mode].follow
+
+    def setCallListener(self, listener) -> None:
+        self.module.setCallListener(listener)
+
+    def reportTuned(self, frequency: int) -> None:
+        self.module.reportTuned(frequency)

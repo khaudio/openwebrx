@@ -795,6 +795,13 @@ class SdrDeviceDescription(object):
                 + " receives, in hexadecimal, as scanner databases list them. Example: BEE00 123 456."
                 + " Phase 2 voice cannot be decoded without them, unless its control channel is received.",
             ),
+            TextInput(
+                "scan_channels",
+                "Channels to scan",
+                infotext="Frequencies in MHz, separated by commas. In a mode that listens to one channel of"
+                + " a system (P25 Phase 2), the receiver watches all of these and goes to the one that has a"
+                + " call. A listener who tunes to a frequency that is not listed stays there.",
+            ),
             NumberInput(
                 "initial_squelch_level",
                 "Initial squelch level",
@@ -854,6 +861,7 @@ class SdrDeviceDescription(object):
             "rf_gain",
             "lfo_offset",
             "dsd_p25_system",
+            "scan_channels",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
             "scheduler",
@@ -873,6 +881,7 @@ class SdrDeviceDescription(object):
             "rf_gain",
             "lfo_offset",
             "dsd_p25_system",
+            "scan_channels",
             "waterfall_levels",
             "waterfall_auto_level_default_mode",
             "eibi_bookmarks_range",

@@ -42,6 +42,11 @@ class CommandTest(TestCase):
         offered = set(re.findall(r'AnalogMode\(\s*"(dsd[a-z0-9]+)"', source))
         self.assertEqual(offered, set(MODES))
 
+    def testAModeEitherFollowsCallsItselfOrCanBeTakenToThem(self):
+        self.assertFalse(MODES["dsdp25p2"].follow)
+        for name in ("dsdp25", "dsdp25q", "dsddmr", "dsdnxdn48", "dsdnxdn96"):
+            self.assertTrue(MODES[name].follow, name)
+
     def testModeNamesFitThePanelLookup(self):
         # the page finds the panel for a mode by this form of name
         for name in MODES:
