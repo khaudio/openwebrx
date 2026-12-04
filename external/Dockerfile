@@ -4,7 +4,7 @@ ARG BASE=debian:trixie
 FROM ${BASE} AS build
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends python3 git ca-certificates
-COPY manage.py manifest.toml sources.lock.json /external/
+COPY . /external/
 ARG NAMES
 RUN python3 /external/manage.py package --lock /external/sources.lock.json -o /out ${NAMES}
 

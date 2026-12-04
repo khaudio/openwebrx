@@ -3,7 +3,8 @@
 #
 #   about           what it is, in a line
 #   features        the features of the receiver it is for, as owrx/feature.py names them
-#   source          the submodule in this directory it is built from; the submodule says which version
+#   source          the submodule in this directory it is built from; the submodule says which version.
+#                   Patches in patches/<entry>/ are applied to it, in order of name.
 #   submodules      true if that source has submodules of its own
 #   requires        other entries that have to be there first, to build and to run
 #   repository      a package repository (below) that its packages come from
@@ -64,3 +65,22 @@ systemctl restart codecserver
 '''
 check = '''python3 -c "import sys; from digiham.modules import MbeSynthesizer; sys.exit(0 if MbeSynthesizer.hasAmbe('') else 1)"'''
 note = "Adds a device to /etc/codecserver/codecserver.conf and restarts the codec server."
+
+[program.dsd-fme]
+about = "Decodes P25 phase 1 and 2, DMR, NXDN, EDACS, ProVoice, dPMR, YSF, D-Star and M17, and follows trunked systems"
+features = ["digital_voice_dsdfme"]
+source = "dsd-fme"
+requires = ["mbelib"]
+build_packages = ["build-essential", "cmake", "libsndfile1-dev", "libpulse-dev", "libncurses-dev", "libcodec2-dev"]
+packages = ["libsndfile1", "libpulse0", "libncursesw6", "libcodec2-1.2"]
+build = '''
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DCOLORS=OFF -DCOLORSLOGS=OFF
+cmake --build build -j "$JOBS"
+cmake --install build
+'''
+check = "dsd-fme -h"
+note = '''
+Uses mbelib for the voice. It is built without support for RTL-SDR sticks of its own: the receiver
+feeds it. It is built without colours in what it prints, and with a patch (patches/dsd-fme) that
+makes it print who is talking in a line the receiver can read. It will not decode what is encrypted.
+'''

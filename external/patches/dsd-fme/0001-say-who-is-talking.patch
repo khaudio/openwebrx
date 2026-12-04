@@ -1,0 +1,32 @@
+diff --git a/src/dsd_events.c b/src/dsd_events.c
+index 1bfd16f..2f123b1 100644
+--- a/src/dsd_events.c
++++ b/src/dsd_events.c
+@@ -813,6 +813,27 @@ void watchdog_event_current (dsd_opts * opts, dsd_state * state, uint8_t slot)
+ 
+   sprintf (event_struct->Event_History_Items[0].event_string, "%s", event_string);
+ 
++  //openwebrx: say who is talking, once per change, in a form that a program can read
++  if (slot < 2)
++  {
++    static char owrx_said[2][2000];
++    //without date and time, which change while the call does not
++    const char * owrx_call = strstr (event_string, sys_string);
++    if (source_id != 0 && owrx_call != NULL)
++    {
++      if (strncmp (owrx_said[slot], owrx_call, sizeof (owrx_said[slot]) - 1) != 0)
++      {
++        snprintf (owrx_said[slot], sizeof (owrx_said[slot]), "%s", owrx_call);
++        fprintf (stderr, "\nOWRX CALL %d %s\n", slot + 1, owrx_call);
++      }
++    }
++    else if (owrx_said[slot][0] != 0)
++    {
++      owrx_said[slot][0] = 0;
++      fprintf (stderr, "\nOWRX END %d\n", slot + 1);
++    }
++  }
++
+   if (timestr != NULL)
+   {
+     free (timestr);

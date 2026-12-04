@@ -66,3 +66,10 @@ it after installing.
 4. `python3 -m unittest test.test_external` holds the manifest to its rules.
 
 A program that comes as a package only needs an entry with `packages` and `check`.
+
+## Changing a source
+
+A change this repository makes to a program goes into `patches/<name>/` as a patch file, made with
+`git diff` in a checkout of the pinned commit. Patches are applied in order of their names, before
+the build, and a build with patches is named for them as well as for the commit. Keep them few and
+small: each one has to be looked at again when the submodule moves to a newer commit.

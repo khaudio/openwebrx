@@ -1,0 +1,2 @@
+# patches are applied to sources that have unix line ends
+*.patch -text

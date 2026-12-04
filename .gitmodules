@@ -4,3 +4,6 @@
 [submodule "external/codecserver-softmbe"]
 	path = external/codecserver-softmbe
 	url = https://github.com/knatterfunker/codecserver-softmbe.git
+[submodule "external/dsd-fme"]
+	path = external/dsd-fme
+	url = https://github.com/lwvmobile/dsd-fme.git

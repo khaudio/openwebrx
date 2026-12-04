@@ -17,6 +17,7 @@ See README.md in this directory.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -322,10 +323,27 @@ def pins(programs, lock=None):
     return result
 
 
+def patches(program):
+    """Changes this repository makes to a source: external/patches/<program>/*.patch, in order of name."""
+    # line ends as a patch needs them, whatever the checkout has
+    return [(path.name, path.read_bytes().replace(b"\r\n", b"\n"))
+            for path in sorted((HERE / "patches" / program.name).glob("*.patch"))]
+
+
+def version(program, commit):
+    """Names what gets built: the commit, and the patches on top of it if there are any."""
+    changes = patches(program)
+    if not changes:
+        return commit[:12]
+    digest = hashlib.sha1(b"".join(content for _, content in changes)).hexdigest()
+    return "{}+{}".format(commit[:12], digest[:7])
+
+
 def fetch_source(program, url, commit, destination):
     """
-    A clean copy of the pinned commit. From the submodule if that is checked out at it,
-    from where it comes from otherwise; never the working files, which may have been changed.
+    A clean copy of the pinned commit, with this repository's patches applied. From the submodule if
+    that is checked out at it, from where it comes from otherwise; never the working files, which may
+    have been changed.
     """
     run(["git", "init", "-q", str(destination)])
     local = HERE / program.source
@@ -341,13 +359,16 @@ def fetch_source(program, url, commit, destination):
     if program.submodules:
         run(["git", "-C", str(destination), "-c", "core.autocrlf=false", "submodule", "update", "-q",
              "--init", "--recursive", "--depth", "1"])
+    for name, content in patches(program):
+        say("--- {}: applying {}".format(program.name, name))
+        run(["git", "-C", str(destination), "apply", "-"], input=content)
 
 
 # --- building
 
 
 def archive_name(program, commit):
-    return "{}_{}_{}.tar.gz".format(program.name, commit[:12], platform_tag())
+    return "{}_{}_{}.tar.gz".format(program.name, version(program, commit), platform_tag())
 
 
 def write_archive(stage, path):
@@ -444,11 +465,14 @@ def install_archive(program, path, commit, packages_added=(), root="/", force=Fa
         ensure_room(sum(m.size for m in members) / 1e6, "installing " + program.name, force)
         run(as_root(["tar", "-xzf", str(path), "-C", "/", "--no-same-owner", "--no-overwrite-dir"]))
     else:
+        # newer versions of Python want to be told that this is an archive as tar makes them
+        how = {"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}
         with tarfile.open(str(path)) as archive:
             for member in members:
-                archive.extract(member, str(root))
+                archive.extract(member, str(root), **how)
     record = {
         "commit": commit,
+        "version": version(program, commit),
         "archive": Path(path).name,
         "installed": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "files": [m.name for m in members],
@@ -491,13 +515,14 @@ def install(program, programs, repositories, versions, args, work):
     record = read_record(program)
     there = passes(program)
     commit = versions[program.name][1] if program.built else None
+    wanted_version = version(program, commit) if program.built else None
     wanted = program.name in args.names or args.all
     if there and record is None and not (wanted and args.replace):
         say("{}: is there already, and was not put there by this script. Nothing done."
             "{}".format(program.name, " (--replace installs over it)" if wanted else ""))
         return
-    if there and record is not None and record.get("commit") == commit and not (wanted and args.replace):
-        say("{}: is there already{}".format(program.name, ", at " + commit[:12] if commit else ""))
+    if there and record is not None and record.get("version") == wanted_version and not (wanted and args.replace):
+        say("{}: is there already{}".format(program.name, ", at " + wanted_version if wanted_version else ""))
         return
 
     if program.repository:
@@ -524,7 +549,7 @@ def install(program, programs, repositories, versions, args, work):
                 run(as_root(["rm", "-f", "--"] + stale))
         install_archive(program, path, commit, added, force=args.force)
     else:
-        write_as_root(record_path(program), json.dumps({"files": [], "packages": added}, indent=1) + "\n")
+        write_as_root(record_path(program), json.dumps({"version": None, "files": [], "packages": added}, indent=1) + "\n")
         if program.after_install:
             shell(program.after_install, root=True)
 
@@ -628,6 +653,10 @@ def package_in_docker(programs, selection, out, image):
         for path in (Path(__file__), MANIFEST, DOCKERFILE):
             # line ends as a container expects them, whatever the checkout has
             (context / path.name).write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+        for program in selection:
+            for name, content in patches(program):
+                (context / "patches" / program.name).mkdir(parents=True, exist_ok=True)
+                (context / "patches" / program.name / name).write_bytes(content)
         (context / "sources.lock.json").write_text(json.dumps(versions, indent=1), encoding="utf-8")
         out.mkdir(parents=True, exist_ok=True)
         run([
@@ -640,7 +669,7 @@ def package_in_docker(programs, selection, out, image):
     finally:
         shutil.rmtree(str(context), ignore_errors=True)
     for program in selection:
-        say("built: {}_{}_*.tar.gz in {}".format(program.name, versions[program.name][1][:12], out))
+        say("built: {}_{}_*.tar.gz in {}".format(program.name, version(program, versions[program.name][1]), out))
     return 0
 
 
