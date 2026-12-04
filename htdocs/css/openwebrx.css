@@ -997,12 +997,20 @@ img.openwebrx-mirror-img
     font-size: 10pt;
 }
 
+/* wide enough for the longest name in the list, or one could not tell "Phosphor Green" from "Phosphor Red" */
 #openwebrx-themes-listbox {
     font-size: 10pt;
+    width: 138px;
 }
 
 #openwebrx-wf-themes-listbox {
     font-size: 10pt;
+    width: 138px;
+}
+
+/* shares its line with the list of themes, and gets what that leaves */
+#openwebrx-opacity-slider {
+    width: 58px;
 }
 
 #openwebrx-cursor-blink
