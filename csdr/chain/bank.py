@@ -166,6 +166,9 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         self.byFrequency = {channel["frequency"]: channel for channel in self.channels}
         self.budget = budget
         self.settings = self._settings(mix)
+        # the zones the channels are of, switched on: said back to the page, which shows a zone as
+        # on its way in or out until what is listened to has caught up with what was asked for
+        self.zonesOn = list(mix["zones"]) if mix is not None and "zones" in mix else None
         # how fast the gain of the analog channels follows, by mode
         self.agc = dict(agc) if agc else {}
         # nothing to convert where all the channels put out the same
@@ -227,6 +230,8 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
                 if mine is not None:
                     mine.update(channel)
             self.settings = self._settings(mix)
+            if mix is not None and "zones" in mix:
+                self.zonesOn = list(mix["zones"])
             self._applyMix()
         self._announce()
 
@@ -531,6 +536,8 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
                 line["ago"] = max(0, round(time.time() - self.lastHeard[frequency]))
             channels.append(line)
         table = {"protocol": "CHANNELS", "mode": "zones", "channels": channels}
+        if self.zonesOn is not None:
+            table["on"] = self.zonesOn
         if self.leftOut:
             table["more"] = self.leftOut
         if auto is not None:

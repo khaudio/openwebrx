@@ -14,7 +14,8 @@ from csdr.chain.fft import FftChain
 from csdr.chain.dummy import DummyDemodulator
 from owrx.dsdfme import MODES as DSDFME_MODES
 from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels
-from owrx.zones import Zones, MODES as ZONE_MODES, candidates as zoneCandidates, parseMix, structure as zoneStructure
+from owrx.zones import Zones, MODES as ZONE_MODES, candidates as zoneCandidates, parseMix, switchedOn
+from owrx.zones import structure as zoneStructure
 from owrx.feature import FeatureDetector
 from csdr.module.spectrum import SpectrumWatch
 from pycsdr.modules import Buffer, Writer
@@ -1110,7 +1111,10 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         mix = parseMix(self.props["zone_mix"] if "zone_mix" in self.props else None)
         decodes = FeatureDetector().is_available("digital_voice_dsdfme")
         supported = {key for key, mode in ZONE_MODES.items() if mode.decoder is None or decodes}
-        return zoneCandidates(Zones.getSharedInstance().getZones(), selected, supported, mix), mix
+        zones = Zones.getSharedInstance().getZones()
+        # which zones that is, for the page to see that what it asked for is what it has
+        mix["zones"] = [zone["id"] for zone in switchedOn(zones, selected)]
+        return zoneCandidates(zones, selected, supported, mix), mix
 
     def _onZones(self, *args):
         """
@@ -1125,6 +1129,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             bank = self.chain.demodulator
             before = getattr(self, "zonesHeard", None)
             if before is not None and hasattr(bank, "update") and zoneStructure(channels) == zoneStructure(before):
+                # the same channels, done the same with: it can be told (also that other zones are on now)
                 self.zonesHeard = channels
                 bank.update(channels, mix)
             else:

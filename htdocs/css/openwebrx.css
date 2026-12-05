@@ -1301,7 +1301,26 @@ img.openwebrx-mirror-img
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 5px;
-    max-width: 340px;
+    max-width: 100%;
+    /* three rows of them, and the rest by scrolling: a band can have many */
+    max-height: 86px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* A zone that is on its way in or out: the receiver takes a moment to build what it listens to anew. */
+.openwebrx-zone.pending {
+    animation: openwebrx-zone-pending 0.9s ease-in-out infinite;
+}
+
+@keyframes openwebrx-zone-pending {
+    0%, 100% { opacity: 0.75; }
+    50% { opacity: 0.3; }
+}
+
+.openwebrx-zone-divider.leaving, .openwebrx-section.leaving {
+    opacity: 0.3;
+    pointer-events: none;
 }
 
 .openwebrx-zones:empty {
@@ -1413,20 +1432,13 @@ img.openwebrx-mirror-img
     opacity: 0.45;
 }
 
-/* muted: there is no mistaking it for a channel that is merely quiet */
+/* muted: struck through, which nothing else is, and stepped back */
 .openwebrx-channel.muted {
-    opacity: 0.6;
-    background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0, 0, 0, 0.35) 6px 9px);
+    opacity: 0.45;
 }
 
-.openwebrx-channel.muted .openwebrx-channel-name {
+.openwebrx-channel.muted .openwebrx-channel-name, .openwebrx-channel.muted .openwebrx-channel-what {
     text-decoration: line-through;
-}
-
-.openwebrx-channel.muted .openwebrx-channel-what {
-    font-weight: bold;
-    text-transform: uppercase;
-    font-size: 85%;
 }
 
 .openwebrx-channel.held-open .openwebrx-channel-name::after {
@@ -1473,9 +1485,14 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    min-height: 24px;
-    font-size: 12px;
+    gap: 8px;
+    min-height: 34px;
+    font-size: 13px;
+}
+
+/* something to get hold of: the panel scrolls, so its lines can be as tall as a finger needs */
+#openwebrx-panel-mixer input[type=range] {
+    height: 26px;
 }
 
 .openwebrx-mixer-line .label, .openwebrx-mixer-extra .label {
@@ -1485,8 +1502,10 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 }
 
 .openwebrx-mixer-line input[type=checkbox] {
+    width: 17px;
+    height: 17px;
     vertical-align: middle;
-    margin: 0 4px 0 0;
+    margin: 0 6px 0 0;
 }
 
 .openwebrx-mixer-line input[type=range], .openwebrx-mixer-channel input[type=range] {
@@ -1525,7 +1544,7 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 .openwebrx-mixer-meter {
     position: relative;
     flex: 0 0 64px;
-    height: 12px;
+    height: 16px;
     background-color: #373737;
     border-radius: 2px;
     overflow: hidden;
@@ -1544,7 +1563,7 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 
 .openwebrx-mixer-meter .key {
     top: 0;
-    height: 5px;
+    height: 7px;
     background-color: #888;
 }
 
@@ -1554,7 +1573,7 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 
 .openwebrx-mixer-meter .audio {
     bottom: 0;
-    height: 5px;
+    height: 7px;
     background-color: #95bbdf;
 }
 
@@ -1566,7 +1585,7 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
     position: absolute;
     top: 0;
     width: 2px;
-    height: 6px;
+    height: 8px;
     background-color: #ff6262;
 }
 
@@ -1576,8 +1595,13 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 
 .openwebrx-mixer-more {
     flex: 0 0 auto;
-    padding: 0 6px;
-    line-height: 16px;
+    min-width: 30px;
+    padding: 5px 8px;
+    box-sizing: border-box;
+    line-height: 18px;
+    font-size: 15px;
+    font-weight: bold;
+    text-align: center;
 }
 
 .openwebrx-mixer-extra {
@@ -1608,8 +1632,8 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 
 .openwebrx-mixer-extra .openwebrx-button {
     flex: 0 0 auto;
-    padding: 0 6px;
-    line-height: 18px;
+    padding: 4px 10px;
+    line-height: 20px;
 }
 
 /* on a phone the receiver panel covers what would be the second column: one */

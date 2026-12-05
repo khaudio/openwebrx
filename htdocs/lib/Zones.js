@@ -21,6 +21,13 @@ var Zones = {
     open: {},
     // whether somebody is looking at meters, and the server is to say what they show
     meters: false,
+    // The zones that what is heard right now is made of, as the server last said. Switching a zone
+    // on or off takes the receiver a moment, in which it builds what it listens to anew; until it
+    // says that it has, the zone shows as on its way in or out.
+    confirmed: null,
+    asked: 0,
+    // how long a zone is shown as on its way at the most, in case the answer never comes
+    PATIENCE: 8000,
 
     // what is kept under a name, if it is the kind of thing that is expected there
     stored: function(key, fallback) {
@@ -96,6 +103,7 @@ var Zones = {
     },
 
     toggle: function(id) {
+        var self = this;
         var selected = this.selection();
         var at = selected.indexOf(id);
         if (at >= 0) selected.splice(at, 1); else selected.push(id);
@@ -103,8 +111,24 @@ var Zones = {
         var order = (this.zones || []).map(function(z) { return z.id; });
         selected.sort(function(a, b) { return order.indexOf(a) - order.indexOf(b); });
         LS.save(this.KEY, JSON.stringify(selected));
+        this.asked = Date.now();
+        clearTimeout(this.waiting);
+        this.waiting = setTimeout(function() { self.render(); }, this.PATIENCE + 100);
         this.render();
         this.send();
+    },
+
+    // the server says which zones what it listens to is made of
+    heard: function(ids) {
+        var before = JSON.stringify(this.confirmed);
+        this.confirmed = Array.isArray(ids) ? ids : null;
+        if (JSON.stringify(this.confirmed) !== before) this.render();
+    },
+
+    // whether a zone is on its way in or out: asked for and not there yet, or the other way round
+    pending: function(id, selected) {
+        if (this.confirmed === null || !this.listening() || Date.now() - this.asked > this.PATIENCE) return false;
+        return (selected.indexOf(id) >= 0) !== (this.confirmed.indexOf(id) >= 0);
     },
 
     // A touch on a channel: it is picked, and its zone is heard on what is picked only. Another
@@ -180,8 +204,15 @@ var Zones = {
                 ? z.channels + (z.channels === 1 ? ' channel' : ' channels')
                 : z.here + ' of its ' + z.channels + ' channels are in this band');
             chip.toggleClass('highlighted', selected.indexOf(z.id) >= 0);
+            chip.toggleClass('pending', self.pending(z.id, selected));
             chip.on('click', function() { self.toggle(z.id); });
             $zones.append(chip);
+        });
+        // what is still shown of a zone that is on its way out steps back, here and in the mixer
+        $('.openwebrx-zone-divider[data-zone]').each(function() {
+            var id = $(this).attr('data-zone');
+            var leaving = !!id && selected.indexOf(id) < 0 && self.pending(id, selected);
+            $(this).toggleClass('leaving', leaving).next('.openwebrx-section').toggleClass('leaving', leaving);
         });
 
         var hint = '';

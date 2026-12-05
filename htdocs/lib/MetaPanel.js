@@ -1144,9 +1144,7 @@ MetaPanel.showChannels = function(list, channels, describe) {
         var frequency = (channel.frequency / 1e6).toFixed(5);
         line.attr('data-zone', channel.id || '');
         line.find('.openwebrx-channel-name').text(channel.name || frequency);
-        // what the listener has made of it goes before what is on it
-        var what = channel.muted ? 'muted' : channel.off ? 'not picked' : is.what || '';
-        line.find('.openwebrx-channel-what').text(what);
+        line.find('.openwebrx-channel-what').text(channel.off ? 'not picked' : is.what || '');
         // all there is to say about it, for whoever asks
         line.attr('title', [channel.name, frequency + ' MHz', channel.mode, channel.zone,
             channel.muted ? 'muted: touch to hear it again' : channel.picked ? 'picked: only what is picked of its zone is heard' : null
@@ -1267,10 +1265,12 @@ ChannelsMetaPanel.prototype.update = function(data) {
         $divider.find('.openwebrx-zone-all').toggle(picked + muted > 0);
     });
     Mixer.channels(data);
+    Zones.heard(data.on);
 
     var more = data.more || 0;
     this.el.find('.openwebrx-channels-more')
-        .text(more ? more + ' more ' + (more === 1 ? 'is' : 'are') + ' not listened to: that would be too many at once.' : '')
+        .text(more ? more + ' more not listened to' : '')
+        .attr('title', 'More channels than can be listened to at once. Switch a zone off, or pick the channels that matter.')
         .toggle(more > 0);
 };
 

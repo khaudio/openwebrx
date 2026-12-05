@@ -85,6 +85,21 @@ class ZoneChannelsTest(TestCase):
         # and what nobody would send does no harm
         self.assertEqual(len(self.channels(zones="handhelds", zone_mix="not a mix")), 2)
 
+    def testThePageIsToldWhichZonesWhatItHearsIsMadeOf(self):
+        with patch("owrx.dsp.FeatureDetector"):
+            mix = DspManager._zoneChannels(SimpleNamespace(props={"zones": "tower,nothing,handhelds"}))[1]
+            self.assertEqual(mix["zones"], ["handhelds", "tower"])
+            # the zones that are on by themselves, for whoever has not chosen
+            self.assertEqual(DspManager._zoneChannels(SimpleNamespace(props={}))[1]["zones"], ["handhelds"])
+        bank = ZoneBank([fm(F1)], mix=mix)
+        try:
+            bank.setWideband(Buffer(Format.COMPLEX_FLOAT), FM_CENTER, FM_RATE)
+            self.assertEqual(bank._table()["on"], ["handhelds", "tower"])
+            bank.update([fm(F1)], dict(mix, zones=["tower"]))
+            self.assertEqual(bank._table()["on"], ["tower"])
+        finally:
+            bank.stop()
+
     def testNoDigitalChannelsWithoutADecoder(self):
         self.assertEqual(self.channels(decodes=False, zones="site,handhelds"), self.channels())
 

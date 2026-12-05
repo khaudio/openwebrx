@@ -120,7 +120,7 @@ var Mixer = {
         table.channels.forEach(function(channel) {
             if (channel.off) return;
             var name = channel.zone || '';
-            if (!groups.length || groups[groups.length - 1].name !== name) groups.push({name: name, channels: []});
+            if (!groups.length || groups[groups.length - 1].name !== name) groups.push({name: name, id: channel.id || '', channels: []});
             groups[groups.length - 1].channels.push(channel);
         });
         var $zones = $panel.find('.openwebrx-mixer-zones');
@@ -132,7 +132,8 @@ var Mixer = {
             groups.forEach(function(group) {
                 var $divider = $('<div class="openwebrx-section-divider openwebrx-zone-divider">'
                     + '<span class="arrow"></span><span class="name"></span><span class="what"></span></div>');
-                $divider.attr('data-section', 'mixer:' + group.name).find('.name').text(group.name || 'Channels');
+                $divider.attr('data-section', 'mixer:' + group.name).attr('data-zone', group.id);
+                $divider.find('.name').text(group.name || 'Channels');
                 var $section = $('<div class="openwebrx-section"></div>');
                 group.channels.forEach(function(channel) {
                     var analog = !('calls' in channel);
