@@ -138,9 +138,11 @@ DemodulatorPanel.prototype.setMode = function(requestedModulation, underlyingMod
     this.demodulator.on("frequencychange", updateFrequency);
     updateFrequency(this.demodulator.get_offset_frequency());
     var updateSquelch = function(squelch) {
+        // many channels at once: with no level set, the receiver finds the one that fits
+        var found = modulation === 'fmchannels' && squelch <= -150;
         self.el.find('.openwebrx-squelch-slider')
             .val(squelch)
-            .attr('title', 'Squelch (' + squelch + ' dB)');
+            .attr('title', found ? 'Squelch (automatic; move to set a level)' : 'Squelch (' + squelch + ' dB)');
         self.updateHash();
     };
     this.demodulator.on('squelchchange', updateSquelch);

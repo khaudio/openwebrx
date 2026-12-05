@@ -161,6 +161,8 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
                         source, sourceCenter, sourceRate = buffer, centerFrequency, sampleRate
                     for channel in made.channels:
                         self._startBranch(channel, source, sourceCenter, sourceRate, mixer)
+                # in the order of the list, which is the order whoever wrote it wants to see
+                self.listening = received
                 self._begin()
             except Exception:
                 # not half a bank
@@ -192,7 +194,6 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
         self._prepare(channel, selector)
         branch.setReader(source.getReader())
         Thread(target=self._pump, args=(channel, reader, mixer), name="bank-voice", daemon=True).start()
-        self.listening.append(channel)
 
     def _pump(self, channel, reader, mixer):
         while True:
@@ -389,7 +390,7 @@ class FmBank(ChannelBank):
         auto = self.auto
         now = time.monotonic()
         channels = []
-        for channel in sorted(self.listening):
+        for channel in self.listening:
             line = {
                 "frequency": channel,
                 "active": now - self.heard.get(channel, float("-inf")) < self.HEARD,

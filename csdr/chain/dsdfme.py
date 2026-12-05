@@ -106,7 +106,9 @@ class DsdFmeBank(ChannelBank):
     def _table(self) -> dict:
         state = self.state
         channels = []
-        for channel in sorted(state):
+        for channel in self.listening:
+            if channel not in state:
+                continue
             line = {
                 "frequency": channel,
                 "signal": state[channel]["signal"],

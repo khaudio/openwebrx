@@ -317,3 +317,13 @@ class FmBankTest(TestCase):
         self.assertEqual(self.bank.branches, [])
         self.assertEqual(self.bank.slices, [])
         self.assertEqual(self.bank.powerReaders, [])
+
+    def testTheChannelsComeInTheOrderOfTheList(self):
+        from csdr.chain.bank import FmBank
+        bank = FmBank([F3, F1, F2], (-5000, 5000))
+        try:
+            bank.setWideband(Buffer(Format.COMPLEX_FLOAT), FM_CENTER, FM_RATE)
+            self.assertEqual(bank.listening, [F3, F1, F2])
+            self.assertEqual([line["frequency"] for line in bank._table()["channels"]], [F3, F1, F2])
+        finally:
+            bank.stop()
