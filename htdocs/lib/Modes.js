@@ -39,6 +39,8 @@ var Mode = function(json){
     this.name = json.name;
     this.type = json.type;
     this.squelch = json.squelch;
+    // whether it has a button of its own, or is kept in the list of the receiver panel
+    this.button = json.button !== false;
     if (json.bandpass) {
         this.bandpass = json.bandpass;
     }

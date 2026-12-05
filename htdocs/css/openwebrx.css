@@ -997,7 +997,9 @@ img.openwebrx-mirror-img
 }
 
 .openwebrx-panel select option,
-.openwebrx-dialog select option {
+.openwebrx-dialog select option,
+.openwebrx-panel select optgroup,
+.openwebrx-dialog select optgroup {
 	border-width: 0px;
 	background-color: #373737;
 	color: White;

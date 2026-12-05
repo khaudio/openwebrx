@@ -11,7 +11,17 @@ class Bandpass(object):
 
 
 class Mode:
-    def __init__(self, modulation: str, name: str, bandpass: Bandpass = None, ifRate=None, requirements=None, service=False, squelch=True):
+    def __init__(
+        self,
+        modulation: str,
+        name: str,
+        bandpass: Bandpass = None,
+        ifRate=None,
+        requirements=None,
+        service=False,
+        squelch=True,
+        button=True,
+    ):
         self.modulation = modulation
         self.name = name
         self.requirements = requirements if requirements is not None else []
@@ -19,6 +29,8 @@ class Mode:
         self.bandpass = bandpass
         self.ifRate = ifRate
         self.squelch = squelch
+        # whether the page shows a button for it, or keeps it in the list next to "DIG"
+        self.button = button
 
     def is_available(self):
         fd = FeatureDetector()
@@ -155,27 +167,35 @@ class Modes(object):
         AnalogMode("p25", "P25", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_digiham"], squelch=False),
         AnalogMode("m17", "M17", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_m17"], squelch=False),
         # by way of DSD-FME. These follow the calls of a trunked system when tuned to its control channel.
+        #
+        # A mode has a button if it does its work wherever one tunes to a signal of its kind: one hears DMR,
+        # one presses DMR. These do theirs in one place only, the control channel of a system, or a channel
+        # of a system that the profile describes, and which of them it takes is known from the system, not
+        # heard. That is something one goes to on purpose, by a profile or a bookmark, so they are kept in
+        # the list, where six of them do not take more room than all of the buttons together.
         AnalogMode(
-            "dsdp25", "P25 Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False
+            "dsdp25", "P25 Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False,
+            button=False
         ),
         AnalogMode(
             "dsdp25q", "P25 Trunk QPSK", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"],
-            squelch=False
+            squelch=False, button=False
         ),
         AnalogMode(
             "dsdp25p2", "P25 Phase 2", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"],
-            squelch=False
+            squelch=False, button=False
         ),
         AnalogMode(
-            "dsddmr", "DMR Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False
+            "dsddmr", "DMR Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"], squelch=False,
+            button=False
         ),
         AnalogMode(
             "dsdnxdn48", "NXDN48 Trunk", bandpass=Bandpass(-3250, 3250), requirements=["digital_voice_dsdfme"],
-            squelch=False
+            squelch=False, button=False
         ),
         AnalogMode(
             "dsdnxdn96", "NXDN96 Trunk", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_dsdfme"],
-            squelch=False
+            squelch=False, button=False
         ),
         AnalogMode("freedv", "FreeDV", bandpass=Bandpass(300, 3000), requirements=["digital_voice_freedv"], squelch=False),
         AnalogMode("tetra", "TETRA", bandpass=Bandpass(-12500, 12500), requirements=["tetra"], squelch=False),

@@ -95,7 +95,9 @@ body.has-theme .openwebrx-panel,
 body.has-theme .openwebrx-dialog,
 body.has-theme .openwebrx-plugin-window,
 body.has-theme .openwebrx-panel select option,
-body.has-theme .openwebrx-dialog select option {
+body.has-theme .openwebrx-dialog select option,
+body.has-theme .openwebrx-panel select optgroup,
+body.has-theme .openwebrx-dialog select optgroup {
     background-color: var(--theme-color2);
 }
 
@@ -520,7 +522,9 @@ body[class*="theme-phosphor-"] .openwebrx-dialog input:not([type=range]):not([ty
 
 /* the lists that open are drawn by the system, outside of the page and of the glass */
 body[class*="theme-phosphor-"] .openwebrx-panel select option,
-body[class*="theme-phosphor-"] .openwebrx-dialog select option {
+body[class*="theme-phosphor-"] .openwebrx-dialog select option,
+body[class*="theme-phosphor-"] .openwebrx-panel select optgroup,
+body[class*="theme-phosphor-"] .openwebrx-dialog select optgroup {
     background-color: #000;
     color: var(--phosphor);
 }

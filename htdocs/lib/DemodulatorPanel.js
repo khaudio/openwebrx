@@ -52,12 +52,24 @@ function DemodulatorPanel(el) {
 };
 
 DemodulatorPanel.prototype.render = function() {
-    var normalModes = Modes.getModes()
+    var analogModes = Modes.getModes()
         .filter(function(m){ return m.type === 'analog'; });
+
+    // a button for what works wherever one tunes to a signal of its kind. What only works where the
+    // receiver has been set up for it is kept in the list, where long names have room, too.
+    var normalModes = analogModes.filter(function(m){ return m.button; });
+    var listedModes = analogModes.filter(function(m){ return !m.button; });
 
     var digiModes = Modes.getModes()
         .filter(function(m){ return m.type === 'digimode'; })
         .sort(function(a, b){ return a.name.localeCompare(b.name) });
+
+    var option = function(m) {
+        return '<option value="' + m.modulation + '">' + m.name + '</option>';
+    };
+    var group = function(label, modes) {
+        return '<optgroup label="' + label + '">' + modes.map(option).join('') + '</optgroup>';
+    };
 
     var html = []
 
@@ -80,9 +92,10 @@ DemodulatorPanel.prototype.render = function() {
             '<div class="openwebrx-button openwebrx-demodulator-button openwebrx-button-dig">DIG</div>' +
             '<select class="openwebrx-secondary-demod-listbox">' +
                 '<option value="none"></option>' +
-                digiModes.map(function(m){
-                    return '<option value="' + m.modulation + '">' + m.name + '</option>';
-                }).join('') +
+                // the first are listened to in place of what the buttons offer, the others decode next to it
+                (listedModes.length
+                    ? group('Digital voice', listedModes) + group('Decoders', digiModes)
+                    : digiModes.map(option).join('')) +
             '</select>' +
         '</div>'
     ));
@@ -167,13 +180,26 @@ DemodulatorPanel.prototype.setMode = function(requestedModulation, underlyingMod
     this.mode = mode;
     this.underlyingModulation = underlyingModulation;
 
+    // where to go back to from what is picked from the list
+    var listenedTo = Modes.findByModulation(modulation);
+    if (listenedTo && listenedTo.type === 'analog' && listenedTo.button) {
+        this.lastButton = modulation;
+    }
+
     this.updateButtons();
     this.updatePanels();
     this.updateHash();
 };
 
 DemodulatorPanel.prototype.disableDigiMode = function() {
-    this.setMode(this.getDemodulator().get_modulation());
+    var modulation = this.getDemodulator().get_modulation();
+    var mode = Modes.findByModulation(modulation);
+    // a decoder works on what a button has set, and that stays. A mode from the list is what is listened
+    // to itself, and some decoders work on nothing one could listen to: back to the last button then.
+    if (!mode || !mode.button) {
+        modulation = this.lastButton || 'nfm';
+    }
+    this.setMode(modulation);
 };
 
 DemodulatorPanel.prototype.updatePanels = function() {
@@ -292,7 +318,12 @@ DemodulatorPanel.prototype.updateButtons = function() {
     if (!demod) return;
     this.el.find('[data-modulation=' + demod.get_modulation() + ']').addClass("highlighted");
     var secondary_demod = demod.get_secondary_demod()
-    if (secondary_demod) {
+    var listenedTo = Modes.findByModulation(demod.get_modulation());
+    if (!secondary_demod && listenedTo && listenedTo.type === 'analog' && !listenedTo.button) {
+        // a mode that has no button: the list is where it was picked, and where it shows
+        this.el.find(".openwebrx-button-dig").addClass("highlighted");
+        this.el.find('.openwebrx-secondary-demod-listbox').val(listenedTo.modulation);
+    } else if (secondary_demod) {
         this.el.find(".openwebrx-button-dig").addClass("highlighted");
         this.el.find('.openwebrx-secondary-demod-listbox').val(secondary_demod);
         var mode = Modes.findByModulation(secondary_demod);

@@ -730,6 +730,8 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             if isinstance(m, DigitalMode):
                 res["underlying"] = m.underlying
                 res["secondaryFft"] = m.secondaryFft
+            else:
+                res["button"] = m.button
             return res
 
         self.send({"type": "modes", "value": [to_json(m) for m in modes]})
