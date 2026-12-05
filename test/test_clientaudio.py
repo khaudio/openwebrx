@@ -46,7 +46,7 @@ class ClientAudioChainTest(TestCase):
         return sum(got)
 
     def testNoiseReductionOnAudioThatNeedsNothingElseDone(self):
-        # FM Channels puts out what the page takes as it is. Switching noise reduction on used to leave the
+        # A zone of analog channels puts out what the page takes as it is. Switching noise reduction on used to leave the
         # audio in the format of the filter, which the encoder after it does not take: no audio from there on.
         chain = self.chain(Format.SHORT, 12000)
         chain.setNrEnabled(True)

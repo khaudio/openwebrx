@@ -1,58 +1,92 @@
 from types import SimpleNamespace
 from unittest import TestCase, skipIf
+from unittest.mock import patch
+import os
 import pickle
 import shutil
+import tempfile
 import time
+
+from owrx.zones import Zones, clean
 
 try:
     from owrx.dsp import DspManager
-    from csdr.chain.dsdfme import DsdFmeBank
-    from pycsdr.modules import Buffer
+    from csdr.chain.bank import ZoneBank, KINDS
+    from pycsdr.modules import Buffer, AudioResampler
     from pycsdr.types import Format
 except ImportError:
     # these pull in the dsp modules, and those need the csdr bindings
     DspManager = None
 
 A, B, C = 851012500, 851512500, 852012500
+SYSTEM = "BEE00 123 456"
+
+
+def digital(frequency, name=None):
+    channel = {"frequency": frequency, "mode": "p25p2", "system": SYSTEM}
+    if name:
+        channel["name"] = name
+    return channel
+
+
+def fm(frequency, name=None, mode="fm"):
+    channel = {"frequency": frequency, "mode": mode}
+    if name:
+        channel["name"] = name
+    return channel
 
 
 @skipIf(DspManager is None, "needs the csdr bindings, which are not installed here")
-class ChannelsAtOnceTest(TestCase):
-    """Which channels a listener gets a decoder each for."""
+class ZoneChannelsTest(TestCase):
+    """Which channels a listener's bank is given: those of the zones they have switched on."""
 
-    def channels(self, mode="dsdp25p2", **props):
-        settings = {"center_freq": 852000000, "samp_rate": 8000000}
-        settings.update(props)
-        manager = SimpleNamespace(props=settings, TUNE_MARGIN=DspManager.TUNE_MARGIN, MOST_AT_ONCE=DspManager.MOST_AT_ONCE)
-        return DspManager._channelsAtOnce(manager, mode)
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.before = Zones.sharedInstance
+        Zones.sharedInstance = Zones(os.path.join(self.directory.name, "zones.json"))
+        zones, errors = clean([
+            {"name": "Handhelds", "on": True, "channels": [
+                {"name": "Ch 1", "frequency": "462.5625", "mode": "fm"}, {"frequency": "462.5875", "mode": "fm"}]},
+            {"name": "Site", "system": SYSTEM, "channels": [{"frequency": "851.0125", "mode": "p25p2"}]},
+            {"name": "Tower", "channels": [{"frequency": "462.5625", "mode": "am"}, {"frequency": "118.3", "mode": "am"}]},
+        ])
+        self.assertEqual(errors, [])
+        Zones.sharedInstance.setZones(zones)
 
-    def testTheChannelsOfTheProfile(self):
-        self.assertEqual(self.channels(scan_channels="851.0125, 851.5125, 852.0125", scan_all_at_once=True), [A, B, C])
+    def tearDown(self):
+        Zones.sharedInstance = self.before
+        self.directory.cleanup()
 
-    def testOnlyIfTheProfileAsksForIt(self):
-        self.assertEqual(self.channels(scan_channels="851.0125, 851.5125"), [])
-        self.assertEqual(self.channels(scan_channels="851.0125, 851.5125", scan_all_at_once=False), [])
+    def channels(self, decodes=True, **props):
+        with patch("owrx.dsp.FeatureDetector") as detector:
+            detector.return_value.is_available.return_value = decodes
+            return DspManager._zoneChannels(SimpleNamespace(props=props))
 
-    def testOneChannelNeedsNoBank(self):
-        self.assertEqual(self.channels(scan_channels="851.0125", scan_all_at_once=True), [])
-        self.assertEqual(self.channels(scan_all_at_once=True), [])
+    def testWhatIsOnByItselfForAListenerWhoHasNotChosen(self):
+        self.assertEqual([c["frequency"] for c in self.channels()], [462562500, 462587500])
 
-    def testOnlyWhatTheSdrReceives(self):
-        self.assertEqual(self.channels(scan_channels="851.0125, 860.0, 851.5125, 840.0", scan_all_at_once=True), [A, B])
+    def testWhatTheListenerHasSwitchedOn(self):
+        channels = self.channels(zones="site,tower")
+        self.assertEqual([(c["frequency"], c["mode"]) for c in channels],
+                         [(851012500, "p25p2"), (462562500, "am"), (118300000, "am")])
+        self.assertEqual(channels[0]["system"], SYSTEM)
+        self.assertEqual(self.channels(zones=""), [])
+        self.assertEqual(self.channels(zones="nothing"), [])
 
-    def testNoMoreThanAMachineCanBeExpectedToCarry(self):
-        listed = ", ".join("%.4f" % (850.0 + i * 0.0125) for i in range(20))
-        self.assertEqual(len(self.channels(scan_channels=listed, scan_all_at_once=True)), DspManager.MOST_AT_ONCE)
+    def testAFrequencyBelongsToTheFirstZoneThatHasIt(self):
+        channels = self.channels(zones="handhelds,tower")
+        self.assertEqual([(c["frequency"], c["mode"]) for c in channels],
+                         [(462562500, "fm"), (462587500, "fm"), (118300000, "am")])
 
-    def testNotForAModeThatFollowsCallsItself(self):
-        self.assertEqual(self.channels("dsdp25", scan_channels="851.0125, 851.5125", scan_all_at_once=True), [])
+    def testNoDigitalChannelsWithoutADecoder(self):
+        self.assertEqual(self.channels(decodes=False, zones="site,handhelds"), self.channels())
 
 
 @skipIf(DspManager is None, "needs the csdr bindings, which are not installed here")
 @skipIf(shutil.which("dsd-fme") is None, "needs dsd-fme, which is not installed here")
-class DsdFmeBankTest(TestCase):
+class DigitalChannelsTest(TestCase):
     def setUp(self):
-        self.bank = DsdFmeBank("dsdp25p2", "BEE00 123 456", [A, B, 860000000], (-6250, 6250))
+        self.bank = ZoneBank([digital(A), digital(B), digital(860000000)])
         self.meta = Buffer(Format.CHAR)
         self.reader = self.meta.getReader()
         self.bank.setMetaWriter(self.meta)
@@ -63,18 +97,20 @@ class DsdFmeBankTest(TestCase):
     def nextMeta(self):
         return pickle.loads(self.reader.read().tobytes())
 
-    def testPutsOutAudio(self):
+    def idle(self, frequency):
+        return {"frequency": frequency, "mode": "P25 Phase 2", "signal": False, "calls": [], "active": False}
+
+    def testPutsOutTheVoiceAsTheDecodersDo(self):
+        # nothing but decoders: nothing to convert
         self.assertEqual(self.bank.getOutputFormat(), Format.SHORT)
         self.assertEqual(self.bank.getFixedAudioRate(), 8000)
+        self.assertFalse(self.bank.supportsSquelch())
 
     def testADecoderForEveryChannelThatIsReceived(self):
         self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
         self.assertEqual(self.bank.listening, [A, B])
         self.assertEqual(len(self.bank.branches), 2)
-        self.assertEqual(self.nextMeta(), {"protocol": "DSD", "mode": "dsdp25p2", "channels": [
-            {"frequency": A, "signal": False, "calls": []},
-            {"frequency": B, "signal": False, "calls": []},
-        ]})
+        self.assertEqual(self.nextMeta(), {"protocol": "CHANNELS", "mode": "zones", "channels": [self.idle(A), self.idle(B)]})
 
     def testSaysWhichChannelACallIsOn(self):
         self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
@@ -82,16 +118,20 @@ class DsdFmeBankTest(TestCase):
         self.bank._onMeta(B, {"protocol": "DSD", "slot": 1, "sync": "voice", "target": "1234", "source": "56",
                               "encrypted": False, "type": None, "nac": "123"})
         self.assertEqual(self.nextMeta()["channels"], [
-            {"frequency": A, "signal": False, "calls": []},
-            {"frequency": B, "signal": True, "calls": [{"slot": 1, "target": "1234", "source": "56", "encrypted": False}]},
+            self.idle(A),
+            dict(self.idle(B), signal=True, active=True,
+                 calls=[{"slot": 1, "target": "1234", "source": "56", "encrypted": False}]),
         ])
         self.bank._onMeta(B, {"protocol": "DSD", "slot": 0, "sync": "voice", "target": "7", "source": "8", "encrypted": True})
         self.assertEqual([call["slot"] for call in self.nextMeta()["channels"][1]["calls"]], [0, 1])
         self.bank._onMeta(B, {"protocol": "DSD", "slot": 1, "sync": None})
-        self.assertEqual([call["slot"] for call in self.nextMeta()["channels"][1]["calls"]], [0])
+        line = self.nextMeta()["channels"][1]
+        self.assertEqual([call["slot"] for call in line["calls"]], [0])
+        # what is left is encrypted: a signal, and nothing to listen to
+        self.assertEqual((line["signal"], line["active"]), (True, False))
         # losing the signal ends what was on it
         self.bank._onMeta(B, {"protocol": "DSD", "signal": None})
-        self.assertEqual(self.nextMeta()["channels"][1], {"frequency": B, "signal": False, "calls": []})
+        self.assertEqual(self.nextMeta()["channels"][1], self.idle(B))
 
     def testSaysItAgainEveryFewSeconds(self):
         self.bank.REPEAT = 0.2
@@ -109,7 +149,7 @@ class DsdFmeBankTest(TestCase):
 
     def testStopsItsDecoders(self):
         self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
-        modules = [branch.workers[-1] for branch, _ in self.bank.branches]
+        modules = [next(w for w in branch.workers if hasattr(w, "process")) for branch, _ in self.bank.branches]
         time.sleep(0.3)
         processes = [module.process for module in modules]
         self.assertTrue(all(process is not None and process.poll() is None for process in processes))
@@ -117,12 +157,17 @@ class DsdFmeBankTest(TestCase):
         self.assertTrue(all(process.poll() is not None for process in processes))
         self.assertEqual(self.bank.branches, [])
 
+    def testSaysSoWhereNothingIsReceived(self):
+        # a page that showed channels has to be told that there are none now
+        self.bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 100000000, 8000000)
+        self.assertEqual(self.nextMeta()["channels"], [])
+
 
 @skipIf(DspManager is None, "needs the csdr bindings, which are not installed here")
 @skipIf(shutil.which("dsd-fme") is None, "needs dsd-fme, which is not installed here")
-class DsdFmeBankSliceTest(TestCase):
+class DigitalSlicesTest(TestCase):
     def testChannelsThatAreCloseShareASlice(self):
-        bank = DsdFmeBank("dsdp25p2", "BEE00 123 456", [A, B, 855000000], (-6250, 6250), {B: "Dispatch"})
+        bank = ZoneBank([digital(A), dict(digital(B, "Dispatch"), zone="Site"), digital(855000000)])
         try:
             meta = Buffer(Format.CHAR)
             reader = meta.getReader()
@@ -132,16 +177,38 @@ class DsdFmeBankSliceTest(TestCase):
             self.assertEqual(len(bank.slices), 1)
             self.assertEqual(bank.listening, [A, B, 855000000])
             table = pickle.loads(reader.read().tobytes())
-            self.assertEqual([line.get("name") for line in table["channels"]], [None, "Dispatch", None])
+            self.assertEqual([(line.get("name"), line.get("zone")) for line in table["channels"]],
+                             [(None, None), ("Dispatch", "Site"), (None, None)])
         finally:
             bank.stop()
         self.assertEqual(bank.slices, [])
 
-    def testNoMoreChannelsThanItIsToldToTake(self):
-        bank = DsdFmeBank("dsdp25p2", "BEE00 123 456", [A, B, C], (-6250, 6250), most=2)
+    def testNoMoreChannelsThanCanBeCarried(self):
+        # room for two decoders
+        bank = ZoneBank([digital(A), digital(B), digital(C)], budget=12)
         try:
+            meta = Buffer(Format.CHAR)
+            reader = meta.getReader()
+            bank.setMetaWriter(meta)
             bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
             self.assertEqual(bank.listening, [A, B])
+            self.assertEqual(pickle.loads(reader.read().tobytes())["more"], 1)
+        finally:
+            bank.stop()
+
+    def testAnalogAndDigitalChannelsInOneBank(self):
+        bank = ZoneBank([fm(851100000, "Analog"), digital(A)])
+        try:
+            # mixed at the rate of the analog ones, which the voice of a decoder is brought to
+            self.assertEqual(bank.getFixedAudioRate(), 12000)
+            self.assertTrue(bank.supportsSquelch())
+            bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
+            self.assertEqual(bank.listening, [851100000, A])
+            converted = [any(isinstance(w, AudioResampler) for w in branch.workers) for branch, _ in bank.branches]
+            self.assertEqual(sorted(converted), [False, True])
+            self.assertEqual([line["mode"] for line in bank._table()["channels"]], ["FM", "P25 Phase 2"])
+            # each cut down to what its kind takes, so they do not share a slice
+            self.assertEqual(bank.slices, [])
         finally:
             bank.stop()
 
@@ -151,35 +218,37 @@ F1, F2, F3 = 462550000, 462562500, 462650000
 FM_CENTER, FM_RATE = 462600000, 960000
 
 
-def fmBand():
+def band(frequency, am=False):
     """
-    A tenth of a second of a band with noise all over it and somebody on F1: a carrier that a tone of
-    1 kHz moves by 2.5 kHz. It can be played over and over: everything in it fits into it whole.
+    A tenth of a second of a band with noise all over it and somebody on one frequency, with a tone of
+    1 kHz: FM that moves the carrier by 2.5 kHz, or AM. It can be played over and over: everything in
+    it fits into it whole.
     """
     import math
     import random
     from array import array
     random.seed(7)
     samples = array("f")
-    carrier = 2 * math.pi * (F1 - FM_CENTER) / FM_RATE
+    carrier = 2 * math.pi * (frequency - FM_CENTER) / FM_RATE
     tone = 2 * math.pi * 1000 / FM_RATE
     for n in range(FM_RATE // 10):
-        phase = carrier * n + 2.5 * math.sin(tone * n)
-        samples.append(0.2 * math.cos(phase) + random.gauss(0, 0.01))
-        samples.append(0.2 * math.sin(phase) + random.gauss(0, 0.01))
+        if am:
+            phase, level = carrier * n, 0.2 * (1 + 0.5 * math.sin(tone * n))
+        else:
+            phase, level = carrier * n + 2.5 * math.sin(tone * n), 0.2
+        samples.append(level * math.cos(phase) + random.gauss(0, 0.01))
+        samples.append(level * math.sin(phase) + random.gauss(0, 0.01))
     return samples.tobytes()
 
 
-@skipIf(DspManager is None, "needs the csdr bindings, which are not installed here")
-class FmBankTest(TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.band = fmBand()
+class Receiving(TestCase):
+    """A bank that is given a band the way an SDR gives it, and what it puts out collected."""
+
+    CHANNELS = []
 
     def setUp(self):
-        from csdr.chain.bank import FmBank
         from threading import Event, Thread
-        self.bank = FmBank([F1, F2, F3, 470000000], (-5000, 5000), {F1: "One"})
+        self.bank = ZoneBank(self.CHANNELS)
         self.meta = Buffer(Format.CHAR)
         self.metaReader = self.meta.getReader()
         self.bank.setMetaWriter(self.meta)
@@ -235,6 +304,23 @@ class FmBankTest(TestCase):
     def line(self, frequency):
         return next(line for line in self.tables[-1]["channels"] if line["frequency"] == frequency)
 
+    def tone(self):
+        """How many waves a second of what is heard has, and how loud it gets."""
+        from array import array
+        self.assertTrue(self.waitFor(lambda: len(self.heard) >= 2 * 18000))
+        samples = array("h", bytes(self.heard[2 * 6000:2 * 18000]))
+        crossings = sum(1 for a, b in zip(samples, samples[1:]) if a < 0 <= b)
+        return crossings, max(abs(sample) for sample in samples)
+
+
+@skipIf(DspManager is None, "needs the csdr bindings, which are not installed here")
+class FmChannelsTest(Receiving):
+    CHANNELS = [fm(F1, "One"), fm(F2), fm(F3), fm(470000000)]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.band = band(F1)
+
     def testPutsOutAudio(self):
         self.assertEqual(self.bank.getOutputFormat(), Format.SHORT)
         self.assertEqual(self.bank.getFixedAudioRate(), 12000)
@@ -245,15 +331,14 @@ class FmBankTest(TestCase):
         self.assertEqual(self.bank.listening, [F1, F2, F3])
         self.assertEqual(len(self.bank.slices), 1)
         self.assertTrue(self.waitFor(lambda: self.tables))
-        self.assertEqual(self.tables[0]["protocol"], "CHANNELS")
-        self.assertEqual(
-            self.tables[0]["channels"],
-            [{"frequency": F1, "active": False, "name": "One"}, {"frequency": F2, "active": False},
-             {"frequency": F3, "active": False}],
-        )
+        self.assertEqual(self.tables[0], {"protocol": "CHANNELS", "mode": "zones", "channels": [
+            {"frequency": F1, "mode": "FM", "name": "One", "active": False},
+            {"frequency": F2, "mode": "FM", "active": False},
+            {"frequency": F3, "mode": "FM", "active": False},
+        ]})
+        self.assertEqual(self.bank.selectors[F1].bandpassCutoffs, [-5000, 5000])
 
     def testTheChannelSomebodyIsOnIsHeardAndTheOthersAreNot(self):
-        from array import array
         self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
         self.receive()
         self.assertTrue(self.waitFor(lambda: self.tables and self.line(F1)["active"]), self.tables[-1:])
@@ -267,13 +352,10 @@ class FmBankTest(TestCase):
         self.assertEqual(self.line(F1)["ago"], 0)
         self.assertNotIn("ago", self.line(F3))
         # what is heard is the tone: a second of it has a thousand waves
-        self.assertTrue(self.waitFor(lambda: len(self.heard) >= 2 * 18000))
-        samples = array("h", bytes(self.heard[2 * 6000:2 * 18000]))
-        crossings = sum(1 for a, b in zip(samples, samples[1:]) if a < 0 <= b)
+        crossings, loudest = self.tone()
         self.assertGreater(crossings, 950)
         self.assertLess(crossings, 1050)
         # and it is loud enough to be listened to, and not so loud that it is cut off
-        loudest = max(abs(sample) for sample in samples)
         self.assertGreater(loudest, 3000)
         self.assertLess(loudest, 32000)
 
@@ -322,9 +404,8 @@ class FmBankTest(TestCase):
         self.assertEqual(self.bank.slices, [])
         self.assertEqual(self.bank.powerReaders, [])
 
-    def testTheChannelsComeInTheOrderOfTheList(self):
-        from csdr.chain.bank import FmBank
-        bank = FmBank([F3, F1, F2], (-5000, 5000))
+    def testTheChannelsComeInTheOrderTheyAreGiven(self):
+        bank = ZoneBank([fm(F3), fm(F1), fm(F2)])
         try:
             bank.setWideband(Buffer(Format.COMPLEX_FLOAT), FM_CENTER, FM_RATE)
             self.assertEqual(bank.listening, [F3, F1, F2])
@@ -332,13 +413,37 @@ class FmBankTest(TestCase):
         finally:
             bank.stop()
 
-    def testChannelsAreNoWiderThanTheyAreCutDownTo(self):
+    def testAModeThatIsNotKnownIsNotListenedTo(self):
+        bank = ZoneBank([fm(F1), fm(F2, mode="morse")])
+        try:
+            bank.setWideband(Buffer(Format.COMPLEX_FLOAT), FM_CENTER, FM_RATE)
+            self.assertEqual(bank.listening, [F1])
+        finally:
+            bank.stop()
+
+
+@skipIf(DspManager is None, "needs the csdr bindings, which are not installed here")
+class AmChannelsTest(Receiving):
+    # an AM channel among FM ones: an airfield's tower in a zone with the radios of its ground crew
+    CHANNELS = [fm(F1), fm(F2), fm(F3, "Tower", mode="am")]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.band = band(F3, am=True)
+
+    def testAnAmChannelIsHeardAsAm(self):
         self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
-        self.bank.setBandpass(-20000, 20000)
-        self.assertEqual(self.bank.bandpass, (-6000, 6000))
-        self.bank.setBandpass(-4000, 4000)
-        self.assertEqual(self.bank.bandpass, (-4000, 4000))
-        self.assertEqual(self.bank.selectors[F1].bandpassCutoffs, [-4000, 4000])
-        # half of what a listener sets, as it comes while they change their mode, changes nothing
-        self.bank.setBandpass(None, 3000)
-        self.assertEqual(self.bank.bandpass, (-4000, 4000))
+        # analog channels are all cut down to the same, whatever their mode, and share their slice
+        self.assertEqual(len(self.bank.slices), 1)
+        self.assertEqual(self.bank.selectors[F3].bandpassCutoffs, [-4000, 4000])
+        self.receive()
+        self.assertTrue(self.waitFor(lambda: self.tables and self.line(F3)["active"]), self.tables[-1:])
+        self.assertEqual(self.line(F3)["mode"], "AM")
+        self.assertFalse(self.line(F1)["active"])
+        self.assertFalse(self.line(F2)["active"])
+        # the tone that was put on the carrier, which an FM demodulator would not find there
+        crossings, loudest = self.tone()
+        self.assertGreater(crossings, 950)
+        self.assertLess(crossings, 1050)
+        self.assertGreater(loudest, 3000)
+        self.assertLess(loudest, 32768)

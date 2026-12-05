@@ -13,7 +13,9 @@ from csdr.chain.clientaudio import ClientAudioChain
 from csdr.chain.fft import FftChain
 from csdr.chain.dummy import DummyDemodulator
 from owrx.dsdfme import MODES as DSDFME_MODES
-from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels, parseChannelNames
+from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels
+from owrx.zones import Zones, MODES as ZONE_MODES, candidates as zoneCandidates
+from owrx.feature import FeatureDetector
 from csdr.module.spectrum import SpectrumWatch
 from pycsdr.modules import Buffer, Writer
 from pycsdr.types import Format, AgcProfile
@@ -511,6 +513,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             "nr_enabled": "bool",
             "nr_threshold": "int",
             "rig_transmit": "bool",
+            # the zones a listener has switched on, by what they are remembered by, with commas
+            "zones": RegexValidator(re.compile(r"^[a-z0-9,-]{0,4000}$")),
         }
         self.localProps = PropertyValidator(PropertyLayer().filter(*validators.keys()), validators)
 
@@ -534,7 +538,6 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 "dab_output_rate",
                 "dsd_p25_system",
                 "scan_channels",
-                "scan_all_at_once",
                 "ssb_agc_profile",
                 "nfm_agc_profile",
                 "am_agc_profile"
@@ -615,6 +618,8 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             self.props.wireProperty("offset_freq", self._onOffsetFrequency),
             self.props.wireProperty("center_freq", self._restartScanner),
             self.props.wireProperty("samp_rate", self._restartScanner),
+            self.props.wireProperty("zones", self._onZones),
+            Zones.getSharedInstance().subscribe(self._onZones),
         ]
 
         # wire power level output
@@ -698,27 +703,18 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             from csdr.chain.m17 import M17
             return M17()
         elif demod in DSDFME_MODES:
-            from csdr.chain.dsdfme import DsdFme, DsdFmeBank
+            from csdr.chain.dsdfme import DsdFme
             system = self.props["dsd_p25_system"] if "dsd_p25_system" in self.props else None
-            if self._channelsAtOnce(demod):
-                bandpass = Modes.findByModulation(demod).bandpass
-                return DsdFmeBank(
-                    demod, system, self._listed(), (bandpass.low_cut, bandpass.high_cut), self._listedNames(),
-                    self.MOST_AT_ONCE
-                )
             return DsdFme(demod, system)
-        elif demod == "fmchannels":
-            from csdr.chain.bank import FmBank
-            if not self._received():
-                raise DemodulatorError(
-                    "FM Channels listens to the channels a profile lists, and this profile lists none"
-                    " that it receives. List them in its settings, under \"Channels to scan\"."
-                )
-            bandpass = Modes.findByModulation(demod).bandpass
-            return FmBank(
-                self._listed(), (bandpass.low_cut, bandpass.high_cut), self._listedNames(), self.MOST_FM_AT_ONCE,
-                AgcProfile(self.props["nfm_agc_profile"])
-            )
+        elif demod == "zones":
+            from csdr.chain.bank import ZoneBank
+            # Nothing to listen to is not an error: the page shows which zones there are, and says
+            # so if none of them is switched on or has a channel here.
+            self.zonesHeard = self._zoneChannels()
+            return ZoneBank(self.zonesHeard, agc={
+                "fm": AgcProfile(self.props["nfm_agc_profile"]),
+                "am": AgcProfile(self.props["am_agc_profile"]),
+            })
         elif demod == "drm":
             from csdr.chain.drm import Drm
             return Drm()
@@ -740,6 +736,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
 
     def setDemodulator(self, mod):
         # this kills both primary and secondary demodulators
+        self.demodulatorName = mod if isinstance(mod, str) else None
         self._stopScanner()
         self.chain.stopDemodulator()
 
@@ -1090,35 +1087,29 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             logger.exception("error while tuning to %s", frequency)
             return False
 
-    # how many channels to decode at once at most: each has a decoder of its own
-    MOST_AT_ONCE = 8
-    # and how many to listen to at once that need none
-    MOST_FM_AT_ONCE = 48
-
-    def _listed(self) -> list:
-        """The channels the profile lists, in Hz."""
-        return parseChannels(self.props["scan_channels"] if "scan_channels" in self.props else None)
-
-    def _listedNames(self) -> dict:
-        return parseChannelNames(self.props["scan_channels"] if "scan_channels" in self.props else None)
-
-    def _received(self) -> list:
-        """Those of the channels the profile lists that are in what the SDR receives."""
-        center = self.props["center_freq"]
-        rate = self.props["samp_rate"]
-        return [c for c in DspManager._listed(self) if abs(c - center) <= rate / 2 - self.TUNE_MARGIN]
-
-    def _channelsAtOnce(self, mode) -> list:
+    def _zoneChannels(self) -> list:
         """
-        The channels to decode all at once, for a mode that listens to one channel of a system, in
-        a profile that lists the channels and asks for it. Empty if there is nothing to it.
+        The channels of the zones this listener has switched on, as far as this receiver can decode
+        them: every one that might be listened to, wherever the SDR is. Which of them it is, the
+        bank decides when it knows what the SDR receives.
         """
-        if DSDFME_MODES[mode].follow:
-            return []
-        if "scan_all_at_once" not in self.props or not self.props["scan_all_at_once"]:
-            return []
-        channels = DspManager._received(self)
-        return channels[:self.MOST_AT_ONCE] if len(channels) > 1 else []
+        selected = None
+        if "zones" in self.props and self.props["zones"] is not None:
+            selected = [ident for ident in self.props["zones"].split(",") if ident]
+        decodes = FeatureDetector().is_available("digital_voice_dsdfme")
+        supported = {key for key, mode in ZONE_MODES.items() if mode.decoder is None or decodes}
+        return zoneCandidates(Zones.getSharedInstance().getZones(), selected, supported)
+
+    def _onZones(self, *args):
+        """The listener has switched a zone on or off, or somebody has changed what is in the zones."""
+        try:
+            if getattr(self, "demodulatorName", None) != "zones":
+                return
+            if self._zoneChannels() == getattr(self, "zonesHeard", None):
+                return
+            self.setDemodulator("zones")
+        except Exception:
+            logger.exception("error while taking up a change of zones")
 
     # how often to look at which channels are in use, per second
     SCANS_PER_SECOND = 10

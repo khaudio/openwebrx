@@ -202,9 +202,9 @@ class Modes(object):
         AnalogMode("drm", "DRM", bandpass=Bandpass(-5000, 5000), requirements=["drm"], squelch=False),
         AnalogMode("dab", "DAB", bandpass=None, ifRate=2048000, requirements=["dab"], squelch=False),
         AnalogMode("hdr", "HDR", bandpass=Bandpass(-200000, 200000), requirements=["hdradio"], squelch=False),
-        # narrow FM on every channel a profile lists, all at once. The last of the buttons: the others
-        # are about where one is tuned to, and this one is not, and its name fills half a row of them.
-        AnalogMode("fmchannels", "FM Channels", bandpass=Bandpass(-5000, 5000)),
+        # Every channel of the zones a listener has switched on, all at once (owrx.zones). The last of
+        # the buttons: the others are about where one is tuned to, and this one is not.
+        AnalogMode("zones", "Zones", bandpass=Bandpass(-5000, 5000)),
         DigitalMode("bpsk31", "BPSK31", underlying=["usb"]),
         DigitalMode("bpsk63", "BPSK63", underlying=["usb"]),
         DigitalMode("rtty170", "RTTY-170 (45)", underlying=["usb", "lsb"]),

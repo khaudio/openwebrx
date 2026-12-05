@@ -8,6 +8,7 @@ from owrx.feature import FeatureDetector
 from owrx.version import openwebrx_version
 from owrx.bands import Bandplan
 from owrx.bookmarks import Bookmarks
+from owrx.zones import Zones, summary as zoneSummary, MARGIN as ZONE_MARGIN
 from owrx.web.repeaters import Repeaters
 from owrx.web.eibi import EIBI
 from owrx.map import Map
@@ -357,8 +358,17 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 self.bookmarkSub = Bookmarks.getSharedInstance().subscribe(frequencyRange, sendBookmarks)
                 sendBookmarks()
 
+        def sendZones(*args):
+            # which zones there are, and how much of each is in what the SDR receives
+            center = configProps["center_freq"] if "center_freq" in configProps else None
+            rate = configProps["samp_rate"] if "samp_rate" in configProps else None
+            self.write_zones(zoneSummary(Zones.getSharedInstance().getZones(), center, rate, ZONE_MARGIN))
+
         self.configSubs.append(configProps.wire(sendConfig))
         self.configSubs.append(stack.filter("center_freq", "samp_rate").wire(updateBookmarkSubscription))
+        self.configSubs.append(stack.filter("center_freq", "samp_rate").wire(sendZones))
+        self.configSubs.append(Zones.getSharedInstance().subscribe(sendZones))
+        sendZones()
         self.configSubs.append(stack.filter("center_freq", "samp_rate").wire(sendBands))
 
         # send initial config
@@ -690,6 +700,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
 
     def write_bookmarks(self, bookmarks):
         self.send({"type": "bookmarks", "value": bookmarks})
+
+    def write_zones(self, zones):
+        self.send({"type": "zones", "value": zones})
 
     def write_bands(self, bands):
         self.send({"type": "bands", "value": bands})

@@ -3,10 +3,12 @@ from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain,
     MetaProvider, WidebandUser
 from csdr.chain.selector import Selector
 from csdr.module import Module
+from owrx.dsdfme import INPUT_RATE, OUTPUT_RATE
 from owrx.mixer import AudioMixer
 from owrx.slices import plan, saving
 from owrx.squelch import AutoSquelch
-from pycsdr.modules import Buffer, Shift, FirDecimate, Convert, Writer
+from owrx.zones import MODES, BUDGET, MARGIN, inBand, afford
+from pycsdr.modules import Buffer, Shift, FirDecimate, Convert, Limit, AudioResampler, Writer
 from pycsdr.types import Format, AgcProfile
 from threading import Event, Lock, Thread
 import pickle
@@ -37,118 +39,198 @@ class BankOutlet(Module):
             writer.write(data)
 
 
-class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, MetaProvider, WidebandUser):
+class Kind:
+    """
+    What a channel of one mode is made of: what it is cut down to, how wide it is, whether it is
+    only passed on while there is something on it, and what turns it into audio.
+    """
+
+    # samples per second a channel is cut down to
+    rate = 12000
+    # what of that comes through, in Hz either side
+    bandpass = (-5000, 5000)
+    # whether the channel is closed while nobody is on it. What has a decoder needs no such thing:
+    # a decoder puts out nothing unless it finds a call.
+    squelched = True
+    # samples per second of the audio it puts out: 16 bit, one channel
+    audioRate = 12000
+
+    def workers(self, bank, channel: dict) -> list:
+        raise NotImplementedError()
+
+
+class FmKind(Kind):
+    # Demodulated the way the receiver's FM mode does it, at the samples per second a listener usually
+    # gets, so that it sounds the same and nothing has to be converted on the way. (The library's
+    # filter for the treble of FM at 8000 samples per second is broken.)
+    def workers(self, bank, channel: dict) -> list:
+        # here, not at the top: what it brings in with it brings in this
+        from csdr.chain.analog import NFm
+        return [NFm(self.audioRate, bank.agc.get("fm", AgcProfile.SLOW)), Convert(Format.FLOAT, Format.SHORT)]
+
+
+class AmKind(Kind):
+    bandpass = (-4000, 4000)
+
+    def workers(self, bank, channel: dict) -> list:
+        from csdr.chain.analog import Am
+        return [Am(bank.agc.get("am", AgcProfile.SLOW)), Limit(Format.FLOAT), Convert(Format.FLOAT, Format.SHORT)]
+
+
+class DecodedKind(Kind):
+    """Digital voice, by a decoder of its own for the channel (DSD-FME)."""
+
+    rate = INPUT_RATE
+    squelched = False
+    audioRate = OUTPUT_RATE
+
+    def __init__(self, decoder: str, bandpass: tuple = (-6250, 6250)):
+        self.decoder = decoder
+        self.bandpass = bandpass
+
+    def workers(self, bank, channel: dict) -> list:
+        from csdr.chain.dsdfme import decoderWorkers
+        from csdr.module.dsdfme import DsdFmeModule
+        module = DsdFmeModule(self.decoder, channel.get("system"))
+        frequency = channel["frequency"]
+        module.setCallListener(lambda meta: bank._onMeta(frequency, meta))
+        return decoderWorkers(self.decoder, module)
+
+
+# what a channel is made of, by the mode a zone gives it (owrx.zones.MODES)
+KINDS = {"fm": FmKind(), "am": AmKind()}
+for _key, _mode in MODES.items():
+    if _mode.decoder is not None:
+        KINDS[_key] = DecodedKind(_mode.decoder, (-3250, 3250) if _key == "nxdn48" else (-6250, 6250))
+
+
+class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, MetaProvider, WidebandUser):
     """
     Several channels listened to at once, and what is heard on them mixed into what the listener
-    hears. Each channel is cut out of what the SDR receives and has a demodulator or decoder of its
-    own. Channels that are close to each other are cut out of a slice of the band that they share,
-    which is what makes many of them affordable (owrx.slices).
+    hears: the channels of the zones a listener has switched on (owrx.zones). Each channel is cut
+    out of what the SDR receives and has a demodulator or a decoder of its own, by its mode (Kind).
+    Channels that are close to each other are cut out of a slice of the band that they share, which
+    is what makes many of them affordable (owrx.slices).
 
-    What kind of channels they are is up to the classes that are made of this one: what a channel
-    is cut down to (channelRate), what turns it into audio (_workers), and what the page is told
-    about it (_table).
+    An analog channel is heard while somebody is on it. How much there has to be on a channel for
+    that is found without the listener having to set it (owrx.squelch); they can ask for more. A
+    digital channel is heard while its decoder finds a call. A decoder that is taken from channel
+    to channel misses the call that begins where it is not; here no call is missed, at the price of
+    a decoder per channel.
     """
 
     # how close to the edge of what the SDR receives a channel may be, in Hz
-    MARGIN = 10000
+    MARGIN = MARGIN
     # how often the page is told what is on every channel even if nothing has changed, in seconds.
     # A page that has just come, or has cleared what it showed, is up to date again after that long.
     REPEAT = 5
-    # samples per second of what a channel puts out, and of what is mixed
-    AUDIO_RATE = 8000
+    # samples per second of what is mixed, where the channels do not all put out the same
+    AUDIO_RATE = 12000
+    # what the listener's own chain cuts out for the bank, which the bank never reads
+    IF_RATE = 12000
+    # the level, in dB, that nothing reaches: a channel that is to stay closed
+    CLOSED = 100.0
+    # the squelch level that a listener has who has not set one
+    UNSET = -150
+    # by how many dB the level a channel has to reach has to move for the channel to be told
+    STEP = 0.5
+    # how often the levels are looked at, in seconds
+    TICK = 0.25
+    # a channel counts as heard for this many seconds after it last put out audio
+    HEARD = 0.4
+    # What decides whether a channel is passed on lets a moment of it through as it starts, as it
+    # does when a signal has just gone, whatever level is set: a burst of noise from every
+    # channel at once. Nothing of those is heard for this many seconds after the channels are started.
+    SETTLE = 0.75
+    # what of a call the page is told
+    CALL_KEYS = ("target", "source", "type", "encrypted", "emergency", "targetname", "sourcename")
 
-    def __init__(self, channels: list, bandpass: tuple, names: dict = None, most: int = None):
-        self.channels = list(channels)
-        self.bandpass = tuple(bandpass)
-        self.names = dict(names) if names else {}
-        # how many channels to listen to at most: the first of the list that are received
-        self.most = most
+    def __init__(self, channels: list, budget: int = BUDGET, agc: dict = None):
+        # every channel that might be listened to, each frequency once: {"frequency", "mode", "name",
+        # "zone", "system"}. Which of them are, is decided when it is known what the SDR receives.
+        self.channels = [dict(channel) for channel in channels if channel["mode"] in KINDS]
+        self.byFrequency = {channel["frequency"]: channel for channel in self.channels}
+        self.budget = budget
+        # how fast the gain of the analog channels follows, by mode
+        self.agc = dict(agc) if agc else {}
+        # nothing to convert where all the channels put out the same
+        rates = {KINDS[channel["mode"]].audioRate for channel in self.channels}
+        self.audioRate = rates.pop() if len(rates) == 1 else self.AUDIO_RATE
         self.metaWriter = None
         self.lock = Lock()
+        self.started = False
         self.slices = []
         self.branches = []
         self.selectors = {}
+        # the frequencies that are listened to, in the order of the zones, and how many are left out
         self.listening = []
-        # when each channel last put out audio
+        self.leftOut = 0
+        # when each channel last put out audio: for what is heard now, and by the clock on the wall
         self.heard = {}
+        self.lastHeard = {}
         self.mixer = None
         self.stopped = None
+        # the analog channels: the least a channel has to reach as the listener has set it, in dB
+        # (None: none set), and what is found by itself
+        self.squelchLevel = None
+        self.auto = None
+        self.applied = {}
+        self.powerWriter = None
+        self.powerReaders = []
+        self.tickLock = Lock()
+        self.lastTick = 0.0
+        self.settled = 0.0
+        # the channels that were being heard when the page was last told
+        self.shown = None
+        # the digital channels: whether there is a signal, and the calls by time slot
+        self.state = {}
         self.outlet = BankOutlet()
         super().__init__([self.outlet])
 
-    # what the classes made of this one say about their channels
-
-    def channelRate(self) -> int:
-        """Samples per second a channel is cut down to."""
-        raise NotImplementedError()
-
-    def _squelched(self) -> bool:
-        """Whether a channel is only passed on while there is something on it."""
-        return False
-
-    def _workers(self, channel: int) -> list:
-        """What turns a channel into audio: 16 bit, one channel, AUDIO_RATE samples per second."""
-        raise NotImplementedError()
-
-    def _prepare(self, channel: int, selector: Selector) -> None:
-        """A channel is about to be started."""
-        pass
-
-    def _begin(self) -> None:
-        """All channels have been started."""
-        pass
-
-    def _muted(self, channel: int) -> bool:
-        """Whether what a channel puts out right now is to be left out of what is heard."""
-        return False
-
-    def _end(self) -> None:
-        """All channels are about to be stopped."""
-        pass
-
-    def _table(self) -> dict:
-        """What the page is told: what is on every channel, all of it every time."""
-        raise NotImplementedError()
+    def _kind(self, frequency: int) -> Kind:
+        return KINDS[self.byFrequency[frequency]["mode"]]
 
     # what a listener's chain asks of its demodulator
 
     def getFixedIfSampleRate(self) -> int:
-        return self.channelRate()
+        return self.IF_RATE
 
     def getFixedAudioRate(self) -> int:
-        return self.AUDIO_RATE
+        return self.audioRate
 
     def supportsSquelch(self) -> bool:
-        return False
+        return any(KINDS[channel["mode"]].squelched for channel in self.channels)
 
     def setMetaWriter(self, writer: Writer) -> None:
         self.metaWriter = writer
         self._announce()
 
-    def setBandpass(self, lowCut, highCut) -> None:
-        if lowCut is None or highCut is None:
-            return
-        # no wider than a channel is cut down to
-        most = self.channelRate() / 2
-        lowCut, highCut = max(lowCut, -most), min(highCut, most)
-        if lowCut >= highCut:
-            return
-        with self.lock:
-            self.bandpass = (lowCut, highCut)
-            for selector in self.selectors.values():
-                selector.setBandpass(lowCut, highCut)
+    def setSquelchLevel(self, level) -> None:
+        """
+        The level the listener has set, in dB. It does not replace the one that is found here: a
+        level that suits one channel, as a profile may bring one along, is rarely right for all
+        of them, and too low a level means noise from every channel. It can ask for more than
+        what is found here: only what is strong, then.
+        """
+        # takes effect with the next look at the levels
+        self.squelchLevel = None if level is None or level <= self.UNSET else level
+
+    def setPowerWriter(self, writer: Writer) -> None:
+        self.powerWriter = writer
 
     def setWideband(self, buffer, centerFrequency: int, sampleRate: int) -> None:
         with self.lock:
             self._stopBranches()
-            received = [c for c in self.channels if abs(c - centerFrequency) <= sampleRate / 2 - self.MARGIN]
-            if self.most is not None and len(received) > self.most:
-                logger.warning("%i channels are listed; listening to the first %i", len(received), self.most)
-                received = received[:self.most]
-            self.mixer = mixer = AudioMixer(self.AUDIO_RATE)
-            # all that a channel is cut down to has to come through a slice undisturbed, so that it
-            # does not matter how wide the listener makes the channels afterwards
-            slices = plan(received, sampleRate, self.channelRate(), self.channelRate())
+            taken, self.leftOut = afford(inBand(self.channels, centerFrequency, sampleRate, self.MARGIN), self.budget)
+            if self.leftOut:
+                logger.warning("%i channels are more than can be listened to at once; left out", self.leftOut)
+            self.mixer = mixer = AudioMixer(self.audioRate)
+            # Channels that are cut down to the same can share a slice. All that a channel is cut down
+            # to has to come through a slice undisturbed.
+            slices = []
+            for rate in sorted({KINDS[channel["mode"]].rate for channel in taken}):
+                alike = [channel["frequency"] for channel in taken if KINDS[channel["mode"]].rate == rate]
+                slices += plan(alike, sampleRate, rate, rate)
             try:
                 for made in slices:
                     if made.shared():
@@ -164,15 +246,20 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
                         sourceCenter, sourceRate = made.center, made.rate(sampleRate)
                     else:
                         source, sourceCenter, sourceRate = buffer, centerFrequency, sampleRate
-                    for channel in made.channels:
-                        self._startBranch(channel, source, sourceCenter, sourceRate, mixer)
-                # in the order of the list, which is the order whoever wrote it wants to see
-                self.listening = received
-                self._begin()
+                    for frequency in made.channels:
+                        self._startBranch(self.byFrequency[frequency], source, sourceCenter, sourceRate, mixer)
+                # in the order of the zones, which is the order whoever wrote them wants to see
+                self.listening = [channel["frequency"] for channel in taken]
+                squelched = [f for f in self.listening if self._kind(f).squelched]
+                self.auto = AutoSquelch(squelched) if squelched else None
+                self.state = {f: {"signal": False, "calls": {}} for f in self.listening if not self._kind(f).squelched}
+                self.shown = None
+                self.settled = time.monotonic() + self.SETTLE
             except Exception:
                 # not half a bank
                 self._stopBranches()
                 raise
+            self.started = True
             Thread(target=mixer.run, args=(self.outlet.write,), name="bank-mixer", daemon=True).start()
             self.stopped = stopped = Event()
             Thread(target=self._repeat, args=(stopped,), name="bank-repeat", daemon=True).start()
@@ -181,34 +268,52 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
             len(self.listening),
             sum(len(made.channels) for made in slices if made.shared()),
             sum(1 for made in slices if made.shared()),
-            round(100 * saving(slices, sampleRate)),
+            round(100 * saving(slices, sampleRate)) if slices else 100,
         )
         self._announce()
 
     def _startBranch(self, channel, source, sourceCenter, sourceRate, mixer):
-        selector = Selector(sourceRate, self.channelRate(), withSquelch=self._squelched())
-        selector.setFrequencyOffset(channel - sourceCenter)
-        selector.setBandpass(*self.bandpass)
-        branch = Chain([selector] + self._workers(channel))
+        frequency = channel["frequency"]
+        kind = KINDS[channel["mode"]]
+        selector = Selector(sourceRate, kind.rate, withSquelch=kind.squelched)
+        selector.setFrequencyOffset(frequency - sourceCenter)
+        selector.setBandpass(*kind.bandpass)
+        workers = kind.workers(self, channel)
+        if kind.audioRate != self.audioRate:
+            workers += [
+                Convert(Format.SHORT, Format.FLOAT),
+                AudioResampler(Format.FLOAT, kind.audioRate, self.audioRate),
+                Limit(Format.FLOAT),
+                Convert(Format.FLOAT, Format.SHORT),
+            ]
+        branch = Chain([selector] + workers)
         voice = Buffer(Format.SHORT)
         reader = voice.getReader()
         # known before it is started, so that it is stopped if starting it fails
         self.branches.append((branch, reader))
-        self.selectors[channel] = selector
+        self.selectors[frequency] = selector
         branch.setWriter(voice)
-        self._prepare(channel, selector)
+        if kind.squelched:
+            # closed until it is known what the noise is like
+            self._apply(frequency, selector, self.CLOSED)
+            power = Buffer(Format.FLOAT)
+            powerReader = power.getReader()
+            self.powerReaders.append(powerReader)
+            selector.setPowerWriter(power)
+            Thread(target=self._power, args=(frequency, powerReader), name="bank-power", daemon=True).start()
         branch.setReader(source.getReader())
-        Thread(target=self._pump, args=(channel, reader, mixer), name="bank-voice", daemon=True).start()
+        Thread(target=self._pump, args=(frequency, kind, reader, mixer), name="bank-voice", daemon=True).start()
 
-    def _pump(self, channel, reader, mixer):
+    def _pump(self, frequency, kind, reader, mixer):
         while True:
             data = reader.read()
             if data is None:
                 break
-            if self._muted(channel):
+            if kind.squelched and time.monotonic() < self.settled:
                 continue
-            self.heard[channel] = time.monotonic()
-            mixer.feed(channel, data.tobytes())
+            self.heard[frequency] = time.monotonic()
+            self.lastHeard[frequency] = time.time()
+            mixer.feed(frequency, data.tobytes())
 
     def _repeat(self, stopped):
         while not stopped.wait(self.REPEAT):
@@ -218,7 +323,12 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
         if self.stopped is not None:
             self.stopped.set()
             self.stopped = None
-        self._end()
+        for reader in self.powerReaders:
+            reader.stop()
+        self.powerReaders = []
+        self.applied = {}
+        self.auto = None
+        self.state = {}
         if self.mixer is not None:
             self.mixer.stop()
             self.mixer = None
@@ -238,117 +348,13 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
             self._stopBranches()
         super().stop()
 
-    def _announce(self):
-        writer = self.metaWriter
-        if writer is None or not self.listening:
-            return
-        try:
-            table = self._table()
-        except Exception:
-            logger.exception("error while putting together what is on the channels")
-            return
-        writer.write(pickle.dumps(table))
+    # the analog channels
 
-
-class FmBank(ChannelBank):
-    """
-    Narrow FM on every channel of a list at once: all the channels of a band of handheld radios,
-    say. A channel is heard while somebody is on it. How much there has to be on a channel for that
-    is found without the listener having to set it (owrx.squelch); they can ask for more.
-    """
-
-    # A channel is demodulated the way the receiver's FM mode does it, at the samples per second a
-    # listener usually gets, so that it sounds the same and nothing has to be converted on the way.
-    # (The library's filter for the treble of FM at 8000 samples per second is broken.)
-    AUDIO_RATE = 12000
-    # the level, in dB, that nothing reaches: a channel that is to stay closed
-    CLOSED = 100.0
-    # the squelch level that a listener has who has not set one
-    UNSET = -150
-    # by how many dB the level a channel has to reach has to move for the channel to be told
-    STEP = 0.5
-    # how often the levels are looked at, in seconds
-    TICK = 0.25
-    # a channel counts as heard for this many seconds after it last put out audio
-    HEARD = 0.4
-    # What decides whether a channel is passed on lets a moment of it through as it starts, as it
-    # does when a signal has just gone, whatever level is set: a burst of noise from every
-    # channel at once. Nothing is heard for this many seconds after the channels are started.
-    SETTLE = 0.75
-
-    def __init__(self, channels: list, bandpass: tuple, names: dict = None, most: int = None,
-                 agcProfile: AgcProfile = AgcProfile.SLOW):
-        super().__init__(channels, bandpass, names, most)
-        self.agcProfile = agcProfile
-        # the least a channel has to reach, as the listener has set it, in dB. None: none set.
-        self.squelchLevel = None
-        self.auto = None
-        self.applied = {}
-        self.powerWriter = None
-        self.powerReaders = []
-        self.tickLock = Lock()
-        self.lastTick = 0.0
-        self.settled = 0.0
-        # the channels that were being heard when the page was last told
-        self.shown = None
-        # when each channel was last heard, by the clock on the wall
-        self.lastHeard = {}
-
-    def channelRate(self) -> int:
-        return self.AUDIO_RATE
-
-    def supportsSquelch(self) -> bool:
-        return True
-
-    def _squelched(self) -> bool:
-        return True
-
-    def _workers(self, channel: int) -> list:
-        # here, not at the top: what it brings in with it brings in this
-        from csdr.chain.analog import NFm
-        return [NFm(self.AUDIO_RATE, self.agcProfile), Convert(Format.FLOAT, Format.SHORT)]
-
-    def setSquelchLevel(self, level) -> None:
-        """
-        The level the listener has set, in dB. It does not replace the one that is found here: a
-        level that suits one channel, as a profile may bring one along, is rarely right for all
-        of them, and too low a level means noise from every channel. It can ask for more than
-        what is found here: only what is strong, then.
-        """
-        # takes effect with the next look at the levels
-        self.squelchLevel = None if level is None or level <= self.UNSET else level
-
-    def setPowerWriter(self, writer: Writer) -> None:
-        self.powerWriter = writer
-
-    def _apply(self, channel, selector, level):
+    def _apply(self, frequency, selector, level):
         selector.setSquelchLevel(level)
-        self.applied[channel] = level
+        self.applied[frequency] = level
 
-    def _prepare(self, channel: int, selector: Selector) -> None:
-        # closed until it is known what the noise is like
-        self._apply(channel, selector, self.CLOSED)
-        power = Buffer(Format.FLOAT)
-        reader = power.getReader()
-        self.powerReaders.append(reader)
-        selector.setPowerWriter(power)
-        Thread(target=self._power, args=(channel, reader), name="bank-power", daemon=True).start()
-
-    def _begin(self) -> None:
-        self.auto = AutoSquelch(self.listening)
-        self.shown = None
-        self.settled = time.monotonic() + self.SETTLE
-
-    def _muted(self, channel: int) -> bool:
-        return time.monotonic() < self.settled
-
-    def _end(self) -> None:
-        for reader in self.powerReaders:
-            reader.stop()
-        self.powerReaders = []
-        self.applied = {}
-
-    def _power(self, channel, reader):
+    def _power(self, frequency, reader):
         while True:
             data = reader.read()
             if data is None:
@@ -358,7 +364,7 @@ class FmBank(ChannelBank):
             auto = self.auto
             if auto is None:
                 continue
-            auto.onPower(channel, power)
+            auto.onPower(frequency, power)
             now = time.monotonic()
             with self.tickLock:
                 due = now - self.lastTick >= self.TICK
@@ -370,24 +376,25 @@ class FmBank(ChannelBank):
                 except Exception:
                     logger.exception("error while looking at the levels of the channels")
 
+    def _heardNow(self, frequency, now) -> bool:
+        return now - self.heard.get(frequency, float("-inf")) < self.HEARD
+
     def _look(self, auto, now):
         """Several times a second: set the level each channel has to reach, and say what is heard."""
         with self.lock:
             if auto is not self.auto:
                 return
-            heard = frozenset(c for c in self.listening if now - self.heard.get(c, float("-inf")) < self.HEARD)
+            heard = frozenset(f for f in self.applied if self._heardNow(f, now))
             least = self.squelchLevel
-            for channel, selector in self.selectors.items():
+            for frequency in list(self.applied):
                 # a channel that is being heard has less to reach to go on being heard
-                level = auto.threshold(channel, channel in heard)
+                level = auto.threshold(frequency, frequency in heard)
                 if level is None:
                     continue
                 if least is not None and least > level:
                     level = least
-                if abs(level - self.applied.get(channel, self.CLOSED)) >= self.STEP:
-                    self._apply(channel, selector, level)
-        for channel in heard:
-            self.lastHeard[channel] = time.time()
+                if abs(level - self.applied[frequency]) >= self.STEP:
+                    self._apply(frequency, self.selectors[frequency], level)
         # the listener's meter shows the strongest of the channels
         strongest = auto.strongest()
         writer = self.powerWriter
@@ -397,22 +404,64 @@ class FmBank(ChannelBank):
             self.shown = heard
             self._announce()
 
+    # the digital channels
+
+    def _onMeta(self, frequency, meta):
+        """What the decoder of one channel reports: a signal or its loss, a call on a time slot or its end."""
+        state = self.state.get(frequency)
+        if state is None:
+            return
+        if "signal" in meta:
+            state["signal"] = meta["signal"] is not None
+            if not state["signal"]:
+                state["calls"] = {}
+        if "slot" in meta:
+            if meta.get("sync") == "voice":
+                state["signal"] = True
+                state["calls"][meta["slot"]] = {key: meta[key] for key in self.CALL_KEYS if meta.get(key) is not None}
+            else:
+                state["calls"].pop(meta["slot"], None)
+        self._announce()
+
+    # what the page is told: what is on every channel, all of it every time
+
     def _table(self) -> dict:
         auto = self.auto
+        state = self.state
         now = time.monotonic()
         channels = []
-        for channel in self.listening:
-            line = {
-                "frequency": channel,
-                "active": now - self.heard.get(channel, float("-inf")) < self.HEARD,
-            }
-            if channel in self.names:
-                line["name"] = self.names[channel]
-            over = auto.over(channel) if auto is not None else None
-            if over is not None:
-                line["level"] = round(over)
-            if channel in self.lastHeard:
+        for frequency in self.listening:
+            channel = self.byFrequency[frequency]
+            line = {"frequency": frequency, "mode": MODES[channel["mode"]].name}
+            for key in ("name", "zone"):
+                if channel.get(key):
+                    line[key] = channel[key]
+            if frequency in state:
+                calls = state[frequency]["calls"]
+                line["signal"] = state[frequency]["signal"]
+                line["calls"] = [dict(call, slot=slot) for slot, call in sorted(calls.items())]
+                line["active"] = any(not call.get("encrypted") for call in calls.values())
+            else:
+                line["active"] = self._heardNow(frequency, now)
+                over = auto.over(frequency) if auto is not None else None
+                if over is not None:
+                    line["level"] = round(over)
+            if frequency in self.lastHeard:
                 # how long ago, so that it does not matter what time the page thinks it is
-                line["ago"] = max(0, round(time.time() - self.lastHeard[channel]))
+                line["ago"] = max(0, round(time.time() - self.lastHeard[frequency]))
             channels.append(line)
-        return {"protocol": "CHANNELS", "mode": "fmchannels", "channels": channels}
+        table = {"protocol": "CHANNELS", "mode": "zones", "channels": channels}
+        if self.leftOut:
+            table["more"] = self.leftOut
+        return table
+
+    def _announce(self):
+        writer = self.metaWriter
+        if writer is None or not self.started:
+            return
+        try:
+            table = self._table()
+        except Exception:
+            logger.exception("error while putting together what is on the channels")
+            return
+        writer.write(pickle.dumps(table))

@@ -53,6 +53,8 @@ MODES = {
 
 # how much may be listened to at once, in channels of FM
 BUDGET = 48
+# how close to the edge of what the SDR receives a channel may be, in Hz
+MARGIN = 10000
 
 MOST_ZONES = 200
 MOST_CHANNELS = 1000

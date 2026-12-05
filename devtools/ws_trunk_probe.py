@@ -2,8 +2,10 @@
 what is decoded (metadata), where the server moves the listener (tuned), errors, and how much audio arrives.
 
 Usage: python ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB]
-                                                      [--restore] [--key KEY]
-  MOD         the modulation to listen in, for example dsdp25q
+                                                      [--zones IDS] [--restore] [--key KEY]
+  MOD         the modulation to listen in, for example dsdp25q, or zones
+  --zones     for the mode zones: the zones to switch on, as the receiver lists them (it says which there
+              are as the probe connects), with commas. Without it, the zones that are on by themselves.
   --profile   switch the SDR to the profile of this name first. THIS CHANGES WHAT EVERY LISTENER HEARS.
   --freq      tune to this frequency in Hz, in place of the one the profile starts on
   --gain      set the gain of the SDR first, for example LNA=32,VGA=20. This too is for every listener.
@@ -27,6 +29,7 @@ def option(name, takes_value=True):
 
 PROFILE, FREQ, KEY, GAIN = option("--profile"), option("--freq"), option("--key"), option("--gain")
 SQUELCH = float(option("--squelch") or -150)
+ZONES = option("--zones")
 RESTORE = option("--restore", False)
 host, port, seconds, mod = args[0], int(args[1]), float(args[2]), args[3]
 
@@ -130,6 +133,10 @@ class Probe:
                 self.profiles = value
             elif kind == "smeter":
                 self.smeter = value
+            elif kind == "zones":
+                self.say("zones    " + (", ".join(
+                    "%s (%s) %d of %d here%s" % (z["name"], z["id"], z["here"], z["channels"], ", on" if z["on"] else "")
+                    for z in value) or "none"))
             elif kind == "metadata" and isinstance(value, dict) and "channels" in value:
                 self.channels(value)
             elif kind == "metadata":
@@ -146,16 +153,21 @@ class Probe:
             return line.get("name") or "%.5f" % (line["frequency"] / 1e6)
         busy = []
         for line in table["channels"]:
-            if line.get("active"):
-                busy.append("%s %+d dB" % (name(line), line.get("level", 0)))
-            elif line.get("calls"):
+            if line.get("calls"):
                 busy.append("%s %s" % (name(line), json.dumps(line["calls"], sort_keys=True)))
+            elif line.get("active"):
+                busy.append("%s %+d dB" % (name(line), line.get("level", 0)))
             elif line.get("signal"):
                 busy.append("%s signal" % name(line))
-        shown = (len(table["channels"]), tuple(busy))
+        modes = {}
+        for line in table["channels"]:
+            modes[line.get("mode", "?")] = modes.get(line.get("mode", "?"), 0) + 1
+        shown = (len(table["channels"]), tuple(busy), table.get("more"))
         if shown != self.shown:
             self.shown = shown
-            self.say("channels %d, in use: %s" % (len(table["channels"]), "; ".join(busy) or "none"))
+            self.say("channels %d (%s)%s, in use: %s" % (
+                len(table["channels"]), ", ".join("%d %s" % (n, m) for m, n in modes.items()) or "none",
+                ", %d more left out" % table["more"] if table.get("more") else "", "; ".join(busy) or "none"))
 
     def select(self, profile_id):
         params = {"profile": profile_id}
@@ -196,7 +208,10 @@ if GAIN:
 
 center = probe.config["center_freq"]
 frequency = int(FREQ) if FREQ else probe.config.get("start_freq", center)
-low, high = {"dsdnxdn48": (-3250, 3250), "fmchannels": (-5000, 5000), "nfm": (-4000, 4000)}.get(mod, (-6250, 6250))
+low, high = {"dsdnxdn48": (-3250, 3250), "zones": (-5000, 5000), "nfm": (-4000, 4000)}.get(mod, (-6250, 6250))
+if ZONES is not None:
+    # before the mode, as the page does it: which zones there are to listen to has to be known first
+    probe.send({"type": "dspcontrol", "params": {"zones": ZONES}})
 probe.send({"type": "dspcontrol", "params": {
     "low_cut": low, "high_cut": high, "offset_freq": frequency - center, "mod": mod, "squelch_level": SQUELCH,
     "secondary_mod": False,

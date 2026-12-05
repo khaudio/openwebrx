@@ -1284,9 +1284,38 @@ img.openwebrx-mirror-img
     font-weight: bold;
 }
 
-/* several channels decoded at once: a line for each, and no cards */
-.openwebrx-dsd-several .openwebrx-meta-slot {
+/* the zones of the receiver that have channels where it is: switched on and off by a touch */
+.openwebrx-zones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 340px;
+}
+
+.openwebrx-zones:empty {
     display: none;
+}
+
+.openwebrx-zone {
+    white-space: nowrap;
+    margin: 0;
+}
+
+.openwebrx-zone .count {
+    margin-left: 5px;
+    font-size: 80%;
+    opacity: 0.6;
+}
+
+.openwebrx-zones-hint, .openwebrx-channels-more {
+    max-width: 320px;
+    padding: 3px 0;
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.openwebrx-zones + .openwebrx-zones-hint, .openwebrx-zones ~ .openwebrx-channels {
+    margin-top: 5px;
 }
 
 .openwebrx-channels {

@@ -152,7 +152,7 @@ DemodulatorPanel.prototype.setMode = function(requestedModulation, underlyingMod
     updateFrequency(this.demodulator.get_offset_frequency());
     var updateSquelch = function(squelch) {
         // many channels at once: the receiver finds the level that fits, and this can only ask for more
-        var found = modulation === 'fmchannels';
+        var found = modulation === 'zones';
         self.el.find('.openwebrx-squelch-slider')
             .val(squelch)
             .attr('title', found ? 'Squelch (automatic, and at least ' + squelch + ' dB)' : 'Squelch (' + squelch + ' dB)');
@@ -176,6 +176,8 @@ DemodulatorPanel.prototype.setMode = function(requestedModulation, underlyingMod
         this.demodulator.set_secondary_demod(false);
     }
 
+    // which zones to listen to has to be known before the mode is
+    if (modulation === 'zones') Zones.send();
     this.demodulator.start();
     this.mode = mode;
     this.underlyingModulation = underlyingModulation;

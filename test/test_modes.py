@@ -18,7 +18,7 @@ class ModeButtonsTest(TestCase):
     """Which modes the page shows a button for, and which it keeps in its list."""
 
     def testWhatWorksWhereverOneTunesToItHasAButton(self):
-        for modulation in ["nfm", "am", "usb", "bcfm", "dmr", "nxdn", "dstar", "ysf", "p25", "fmchannels"]:
+        for modulation in ["nfm", "am", "usb", "bcfm", "dmr", "nxdn", "dstar", "ysf", "p25", "zones"]:
             self.assertTrue(mode(modulation).button, modulation)
 
     def testWhatNeedsASystemToBeSetUpForItIsInTheList(self):
@@ -26,11 +26,11 @@ class ModeButtonsTest(TestCase):
             self.assertFalse(mode(modulation).button, modulation)
 
     def testTheButtonsAreFewEnoughToLookAt(self):
-        # what upstream has, and FM Channels. Every row of them is a row less of waterfall on a phone.
+        # what upstream has, and Zones. Every row of them is a row less of waterfall on a phone.
         without = [m for m in Modes.getModes() if isinstance(m, AnalogMode) and not m.button]
         names = [m.name for m in Modes.getModes() if isinstance(m, AnalogMode) and m.button]
         self.assertEqual(len(without), 6)
-        self.assertLessEqual(max(len(name) for name in names), len("FM Channels"), names)
+        self.assertLessEqual(max(len(name) for name in names), len("D-Star"), names)
 
 
 @skipIf(OpenWebRxReceiverClient is None, "owrx.connection needs the csdr bindings, which are not installed here")
