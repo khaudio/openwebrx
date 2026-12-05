@@ -170,7 +170,15 @@ the air, what is not done. In short:
   below is the noise. The listener's squelch can ask for more, never for less. Channels can have
   names in the list. This needs no external program.
 - An automatic mode (channels from the bookmarks, demodulators only for what is on the air, the kind
-  of signal recognised) has been looked into and not built; the plan has what was found.
+  of signal recognised) has been looked into and not built; the plan has what was found. So has a
+  mixer for the channels of a bank: the mix made on the receiver and controlled from the page,
+  against a stream per channel.
+- **Buttons, and the list next to DIG** (`button` of a mode in `owrx/modes.py`, `DemodulatorPanel.js`).
+  A mode has a button if it does its work wherever one tunes to a signal of its kind. A mode that
+  works in one place only, which one gets to by a profile or a bookmark, says `button=False` and is
+  kept in the list, under "Digital voice", above the decoders: the DSD-FME modes, which took five of
+  nine rows of buttons. Such a mode is still listened to in place of anything else, not next to it
+  like a decoder. `devtools/modes_check.js` checks all of this in a real page.
 
 ### Gain while listening (`owrx/gain.py`, `htdocs/lib/Gain.js`)
 
@@ -254,6 +262,11 @@ the air, what is not done. In short:
   starts. A demodulator that does something else with squelch has to expect a level that was meant
   for one FM channel.
 - After the service is restarted, the SDR is on its first profile again, not on the one it was on.
+- What a mode puts out decides which parts of the chain behind it are there at all
+  (`csdr/chain/clientaudio.py`). A mode that puts out something no other mode does (FM Channels:
+  whole numbers at the rate the page takes) runs through code that nothing has run through before.
+  Noise reduction ended its audio. Try the controls of the panel on a new mode, not only the mode.
+- The service takes the time zone of the machine when it starts. Its log has the old one until then.
 
 **About the tools**
 

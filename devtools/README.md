@@ -49,6 +49,12 @@ in the file). It can set things up before the page loads and run script in it af
     # a phone in portrait
     node devtools/screenshot.js http://receiver:8073/ phone.jpg --width 433 --height 736 --scale 2 --mobile --wait 9000
 
+`modes_check.js` is a script for `--eval`: it says which modes have a button and which are in the list
+next to "DIG", then picks from the list, presses buttons and follows a link, and says what came of each.
+It changes the mode of its own session only.
+
+    node devtools/screenshot.js http://receiver:8073/ out.jpg --wait 11000 --eval "$(cat devtools/modes_check.js)"
+
 The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
 on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.
 

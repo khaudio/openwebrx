@@ -186,24 +186,81 @@ There are three things it could work out, and they build on each other.
 
 Suggested order: 1, then 2 with its rules, then 3. Each is useful without the next.
 
+## A mixer for the channels: looked into, not built
+
+The question was what it would take to give the listener control over each channel of a bank, in a
+panel of its own, and whether that means a stream of audio per channel.
+
+It does not have to. Where the mix is made and where it is controlled are two questions.
+
+What there is now, per listener: channel, squelch, FM demodulator, a gain control that levels each
+channel by itself, then the mixer (`owrx/mixer.py`), which adds up whoever is talking and cuts off
+what goes over full scale, then one stream to the page. Every listener has a bank and a mixer of
+their own already, so one listener's mix is nobody else's.
+
+**The mix stays on the receiver, the page controls it.** The page gets a panel with a row per channel
+and sends what is set there; the mixer applies it as it adds up. One stream, as now.
+
+- Level, mute and solo are a multiplication in a loop that runs anyway. Solo is "hold" by another name.
+- Priority: a channel that is marked takes the others down by so many dB while somebody is on it.
+- Meters: the receiver knows the level of each channel before the mix and can send it along with the
+  list of channels, a few bytes ten times a second.
+- Left and right need a stream with two channels. The page plays one only for wide audio (48 kHz,
+  as for broadcast FM); the narrow path that the banks use would have to learn it. Twice the audio
+  (96 instead of 48 kbit/s), and still one stream. Worth it: two voices that come from different
+  sides can be told apart where two from the same place cannot, which is what the mix lacks most.
+- What a control does is heard when the audio that is already on its way has been played: the page
+  keeps up to a second of it, and without a secure context it plays in blocks of 0.1 to 0.3 s. So
+  a quarter of a second at best, and to be measured. Fine for setting up a mix and for muting,
+  not for riding a fader.
+- The sum should go through a limiter. Two channels at full level are cut off as it is.
+
+**A stream per channel, mixed in the page.** Not more connections: the frames of every channel would
+go down the one WebSocket, marked with their channel, and only channels with somebody on them send
+anything (48 kbit/s each). The browser then has what a mixer is made of: gain, pan, filters, a
+compressor, a meter per channel, all acting at once, and each channel could be recorded by itself.
+
+What it costs is on the page. Its audio is built around one stream: one decoder, one buffer, one
+clock. Each stream would need its own, and each buffer can run dry by itself. Without a secure
+context there is no audio thread in the page at all (see `CLAUDE.md`), and that is how this receiver
+is reached, also by the phones on which audio was hardest to keep going. And the receiver would have
+to keep the mix of its own as well, for pages that do not take streams.
+
+**Suggested:** the first. It does what a mix for listening needs with nothing new between receiver
+and page but a few numbers, and the panel is the same either way: what it sets is data (per channel:
+level, mute, solo, side, priority), kept by the page per profile. If acting at once turns out to
+matter, streams can be put underneath the same panel later. In this order:
+
+1. A panel with a row per channel: meter, mute, solo, level. Rows, not strips side by side: thirty
+   channels have to fit a phone. A limiter on the sum.
+2. Priority.
+3. Left and right.
+4. One at a time: a transmission that starts while another is heard waits and is played after it,
+   and the pauses in between are skipped to catch up. Nothing is lost and nothing lies on top of
+   anything, which no mixer can do and a receiver can.
+5. What belongs before the mix in any case: a high-pass for the tone under the voice, tone squelch.
+
+The same mixer serves the bank of digital decoders. Open, for somebody who mixes for a living:
+whether the gain control in front of the fader should be something one can switch off per channel,
+and whether a mix belongs to the listener only or a profile should be able to bring one.
+
 ## Next
 
 1. **An automatic mode**, as above.
-2. **One stream of audio per channel to the page**, mixed there: mute, volume, left or right, hold.
+2. **A mixer for the channels of a bank**, as above.
 3. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
    discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow
    when a call is followed from one to the other.
 4. **Channel lists and talkgroup names** per profile (`-C`, `-G`), which DMR tier III, NXDN and EDACS
    need to follow calls, and which give names to talkgroups everywhere.
-5. The mode buttons: six more of them is a lot on a phone. Show the ones a profile is for?
-6. Scanning from the page: hold, lock out, talkgroups, analog channels.
-7. **Doing more in the SDR itself.** Some SDRs can filter and decimate before the samples reach the
+5. Scanning from the page: hold, lock out, talkgroups, analog channels.
+6. **Doing more in the SDR itself.** Some SDRs can filter and decimate before the samples reach the
    computer; the one this receiver uses has an FPGA in its receive path. Decimating there would mean
    fewer samples to carry and to process, and more resolution for weak signals than eight bits at
    the full rate give, which is what limited reception of the local P25 system. Not examined yet.
    Whatever comes of it belongs behind the SDR source, so that everything above stays the same for
    every device: what is here has to keep working with any SDR.
-8. Then what was planned before: one decoder that stays on a control channel for everybody, with a
+7. Then what was planned before: one decoder that stays on a control channel for everybody, with a
    panel of who is talking, and listeners that pick what to follow.
 
 ## The other programs
