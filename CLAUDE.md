@@ -23,7 +23,10 @@ installation. The page is plain JavaScript and CSS without a build step.
 - Do not guess about what a device does. Find out (see "Reports from the page" below). Two rounds of
   plausible guesses about an iPhone were wrong; one look at what it reported was enough.
 - Names are plain and consistent: "Phosphor Green", not "Matrix".
-- Say what has been verified and how, and what has not.
+- What somebody reads on the page is short: a word or two on a label, and the explanation in its
+  tooltip. "Automix", not "Turn down by how many are talking".
+- Say what has been verified and how, and what has not. If what was built is not what was said
+  beforehand, say that first, with what it means.
 
 ## Where things are
 
@@ -75,6 +78,12 @@ installation. The page is plain JavaScript and CSS without a build step.
   reload gets the current code. Files that are loaded by script (the audio worklet) do not have it.
 - How a receiver is set up to run this code is in `docs/install.md`. Where the one runs that the
   fork is developed on is not in this repository.
+- A restart is not the only thing that reaches whoever is listening: so does a test that switches
+  the profile, which changes what everybody hears. Look at who is listening (`metrics.json`) in the
+  same command that would restart or switch, and let it stop there if somebody is. A number that
+  is printed and not acted on is not a check.
+- What a page shows can often be tried without the receiver doing anything: tell the page what a
+  receiver would tell it (`Zones.set(...)`, the `update` of a panel) in a headless browser.
 
 ## What this fork has changed, and why
 
@@ -222,6 +231,23 @@ the air, what is not done. In short:
 - Screenshots from `devtools/screenshot.js` are Chromium. They say nothing about Safari.
 - CSS columns that are limited in height do not scroll: they grow more columns to the side. For a
   list in columns that scrolls downwards, use a grid and set its number of rows.
+
+**About the page**
+
+- What is told anew several times a second (the lines of the channels) has to stay the same
+  elements and be given new text. Made anew each time, a touch that began on a line never ends on
+  it, and nothing can be held.
+- A long touch is `pointerdown` and a timer, on what holds the lines, not on the lines. A finger
+  that moves is scrolling. The menu a long touch brings up comes after it and must not do it again.
+- What takes the receiver a moment has to look like it on the page. The receiver says what it has
+  (which zones it listens to, with every table of channels), and while that is not what was asked
+  for, the page shows the difference: a button that looks done before the thing is done reads as
+  a button that did not work.
+- The sections that fold have a height that is cut off, which is how they fold. A section with a
+  list in it needs a height of its own, or the list ends in the middle.
+- Two panels that each fit do not fit together. Look at the page with everything open that can be.
+- Characters outside of ASCII in a script are written by their codes. How they arrive in the file
+  depends on what wrote it.
 
 **About the server**
 

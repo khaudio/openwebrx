@@ -283,6 +283,8 @@ still comes as one stream; what is set is heard when the audio that is on its wa
    every device: what is here has to keep working with any SDR.
 7. Then what was planned before: one decoder that stays on a control channel for everybody, with a
    panel of who is talking, and listeners that pick what to follow.
+8. **MeshCore.** The owner wants more of it than the mode that is there, which comes from upstream.
+   On a branch of its own, after this one. What it is to do has not been said yet.
 
 ## The other programs
 
