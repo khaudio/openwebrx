@@ -75,7 +75,10 @@ $.fn.zoneEditor = function() {
                             frequency: typeof(c.frequency) === 'number' ? formatMHz(c.frequency) : String(c.frequency || ''),
                             mode: c.mode || 'fm',
                             tone: c.tone || '',
-                            comment: c.comment || ''
+                            comment: c.comment || '',
+                            // where the channel starts at the mixer: nothing written is nothing set
+                            level: typeof(c.level) === 'number' ? String(c.level) : (c.level || ''),
+                            squelch: typeof(c.squelch) === 'number' ? String(c.squelch) : (c.squelch || '')
                         };
                     })
                 };
@@ -177,8 +180,10 @@ $.fn.zoneEditor = function() {
                 + '<select class="form-control form-control-sm" data-field="mode" aria-label="Mode"></select>'
                 + '<input type="text" class="form-control form-control-sm zone-channel-extra" data-field="tone" placeholder="Tone" aria-label="Tone" maxlength="20" title="Kept for later: the receiver does not use tones yet">'
                 + '<input type="text" class="form-control form-control-sm zone-channel-extra" data-field="comment" placeholder="Comment" aria-label="Comment" maxlength="120">'
+                + '<input type="text" class="form-control form-control-sm zone-channel-extra" data-field="level" placeholder="Level" aria-label="Level in dB" inputmode="text" maxlength="8" title="How loud this channel is in the mix, in dB: -6 is half as loud. Empty: as it comes. A listener can change it at the mixer.">'
+                + '<input type="text" class="form-control form-control-sm zone-channel-extra" data-field="squelch" placeholder="Sq." aria-label="Squelch in dB" inputmode="text" maxlength="8" title="How much further than the others this channel has to stand out of the noise to open, in dB. Empty: no further. A listener can change it at the mixer.">'
                 + '<span class="zone-channel-actions">'
-                + '<button type="button" class="btn btn-sm btn-secondary zone-channel-more" data-action="more" title="Tone and comment">&hellip;</button>'
+                + '<button type="button" class="btn btn-sm btn-secondary zone-channel-more" data-action="more" title="Tone, comment, level and squelch">&hellip;</button>'
                 + '<button type="button" class="btn btn-sm btn-secondary zone-channel-move" data-action="up" title="Move up">&#9650;</button>'
                 + '<button type="button" class="btn btn-sm btn-secondary zone-channel-move" data-action="down" title="Move down">&#9660;</button>'
                 + '<button type="button" class="btn btn-sm btn-outline-danger" data-action="delete" title="Remove this channel">&times;</button>'
@@ -190,13 +195,15 @@ $.fn.zoneEditor = function() {
             $row.find('[data-field=mode]').html(modeOptions(channel.mode));
             $row.find('[data-field=tone]').val(channel.tone);
             $row.find('[data-field=comment]').val(channel.comment);
+            $row.find('[data-field=level]').val(channel.level);
+            $row.find('[data-field=squelch]').val(channel.squelch);
             return $row;
         };
 
         // the line to go on in: in the mode of the one before it, which is most often the next one's too
         var blank = function(zone) {
             var last = zone.channels[zone.channels.length - 1];
-            return {name: '', frequency: '', mode: last ? last.mode : 'fm', tone: '', comment: ''};
+            return {name: '', frequency: '', mode: last ? last.mode : 'fm', tone: '', comment: '', level: '', squelch: ''};
         };
 
         var markErrors = function() {
@@ -270,7 +277,8 @@ $.fn.zoneEditor = function() {
 
             var $channels = $('<div class="zone-channels"></div>');
             $channels.append('<div class="zone-channel zone-channel-head"><span></span><span>Name</span><span>MHz</span>'
-                + '<span>Mode</span><span class="zone-channel-extra">Tone</span><span class="zone-channel-extra">Comment</span><span></span></div>');
+                + '<span>Mode</span><span class="zone-channel-extra">Tone</span><span class="zone-channel-extra">Comment</span>'
+                + '<span class="zone-channel-extra">Level</span><span class="zone-channel-extra">Squelch</span><span></span></div>');
             zone.channels.forEach(function(channel, index) {
                 $channels.append(channelRow(channel, index, false));
             });

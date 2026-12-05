@@ -47,6 +47,9 @@
 
     type(rows().eq(0).find('[data-field=frequency]'), '462.5625');
     type(rows().eq(0).find('[data-field=name]'), 'Ch 1');
+    // where it starts at the mixer: how loud, and how much further it has to stand out
+    type(rows().eq(0).find('[data-field=level]'), '-6 dB');
+    type(rows().eq(0).find('[data-field=squelch]'), '3');
     check('a line that is written into becomes a channel, and another line follows', rows().length === 2
         && !rows().eq(0).hasClass('zone-channel-new') && rows().eq(1).hasClass('zone-channel-new'), rows().length);
     type(rows().eq(1).find('[data-field=frequency]'), '121.5 MHz');
@@ -126,7 +129,7 @@
     check('and the receiver has it', !!radios && !!site && after.length === before.length + 2, after.map(function(z) { return z.name; }));
     check('the channels as they were written', !!radios && JSON.stringify(radios.channels) === JSON.stringify([
         {name: 'Guard', frequency: 121500000, mode: 'am'},
-        {name: 'Ch 1', frequency: 462562500, mode: 'fm'},
+        {name: 'Ch 1', frequency: 462562500, mode: 'fm', level: -6, squelch: 3},
         {name: 'Ch 2', frequency: 462587500, mode: 'fm'},
         {name: 'Ch 3', frequency: 462612500, mode: 'fm'},
         {name: 'Ch 4', frequency: 462637500, mode: 'fm', tone: 'D023'}

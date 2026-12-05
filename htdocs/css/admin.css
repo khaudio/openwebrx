@@ -283,7 +283,7 @@ h1 {
    Not a table: on a narrow screen tone and comment go below the rest, and only where they are asked for. */
 .zone-channel {
     display: grid;
-    grid-template-columns: 2rem minmax(6rem, 1.4fr) 7rem 7.5rem 5rem minmax(5rem, 1.6fr) auto;
+    grid-template-columns: 2rem minmax(5.5rem, 1.4fr) 6.5rem 7.2rem 4.2rem minmax(4rem, 1.3fr) 3.6rem 3.6rem auto;
     gap: .25rem;
     align-items: center;
     margin-bottom: .25rem;
@@ -423,6 +423,18 @@ h1 {
         display: block;
         grid-column: 2 / -1;
         grid-row: 2;
+    }
+
+    .zone-channel.open [data-field=level] {
+        display: block;
+        grid-column: 1;
+        grid-row: 3;
+    }
+
+    .zone-channel.open [data-field=squelch] {
+        display: block;
+        grid-column: 2;
+        grid-row: 3;
     }
 
     /* a phone makes the page larger to show a field with small writing, and does not make it smaller again */

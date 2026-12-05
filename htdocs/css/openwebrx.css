@@ -1444,9 +1444,14 @@ img.openwebrx-mirror-img
 
 /* The mixer: sections that fold like those of the zones, lines of a label, something to move, and what it is at */
 #openwebrx-panel-mixer {
-    width: 360px;
+    width: 400px;
     max-width: 100%;
     box-sizing: border-box;
+}
+
+/* with the mixer open there are two lists of the channels, and the page has to hold both */
+body.openwebrx-mixer-shown .openwebrx-zone-sections {
+    max-height: 18vh;
 }
 
 #openwebrx-panel-mixer .openwebrx-section {
@@ -1458,7 +1463,8 @@ img.openwebrx-mirror-img
 }
 
 .openwebrx-mixer-zones {
-    max-height: 40vh;
+    max-height: 22vh;
+    overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
 }
@@ -1473,7 +1479,14 @@ img.openwebrx-mirror-img
 }
 
 .openwebrx-mixer-line .label, .openwebrx-mixer-extra .label {
-    flex: 0 0 62px;
+    flex: 0 0 auto;
+    min-width: 62px;
+    white-space: nowrap;
+}
+
+.openwebrx-mixer-line input[type=checkbox] {
+    vertical-align: middle;
+    margin: 0 4px 0 0;
 }
 
 .openwebrx-mixer-line input[type=range], .openwebrx-mixer-channel input[type=range] {
@@ -1492,7 +1505,7 @@ img.openwebrx-mirror-img
 }
 
 .openwebrx-mixer-channel .name {
-    flex: 0 0 84px;
+    flex: 0 0 112px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -1570,10 +1583,16 @@ img.openwebrx-mirror-img
 .openwebrx-mixer-extra {
     display: none;
     flex: 1 0 100%;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding: 0 0 4px 12px;
+    min-width: 0;
+    padding: 0 4px 4px 12px;
     box-sizing: border-box;
+}
+
+.openwebrx-mixer-extra .label {
+    min-width: 0;
 }
 
 .openwebrx-mixer-channel.open .openwebrx-mixer-extra {

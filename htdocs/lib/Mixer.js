@@ -32,6 +32,7 @@ var Mixer = {
         if (this.shown === on) return;
         this.shown = on;
         toggle_panel('openwebrx-panel-mixer', on);
+        $('body').toggleClass('openwebrx-mixer-shown', on);
         // the receiver says what the meters show only while somebody looks at them
         Zones.meters = on;
         if (Zones.listening()) Zones.send();
