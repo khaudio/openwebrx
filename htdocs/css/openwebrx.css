@@ -1289,6 +1289,9 @@ img.openwebrx-mirror-img
 #openwebrx-panel-metadata-channels {
     flex-direction: column;
     align-items: stretch;
+    gap: 0;
+    /* no wider than this, whatever the channels are called: names that do not fit are cut short */
+    max-width: 420px;
 }
 
 /* the zones of the receiver that have channels where it is: switched on and off by a touch */
@@ -1318,13 +1321,13 @@ img.openwebrx-mirror-img
 
 .openwebrx-zones-hint, .openwebrx-channels-more {
     max-width: 320px;
-    padding: 3px 0;
+    padding: 3px 0 5px;
     font-size: 12px;
     opacity: 0.85;
 }
 
-.openwebrx-zones + .openwebrx-zones-hint, .openwebrx-zones ~ .openwebrx-channels {
-    margin-top: 5px;
+.openwebrx-zones {
+    padding-bottom: 5px;
 }
 
 .openwebrx-channels {
@@ -1333,16 +1336,56 @@ img.openwebrx-mirror-img
     font-size: 13px;
 }
 
-/* many channels: side by side, and no taller than leaves room for the rest of the page */
+/* many channels: side by side */
 .openwebrx-channels.many {
     /* two columns that are read downwards; how many lines each has is set by script */
     display: grid;
     grid-auto-flow: column;
-    grid-template-columns: 1fr 1fr;
+    /* two of the same width, however long the names in them are */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 6px;
     min-width: 340px;
+}
+
+/* The channels of all the zones that are listened to: no taller than leaves room for the rest of the
+   page, and scrolled within that. Each zone is a section that folds away, like those of the
+   receiver panel. */
+.openwebrx-zone-sections {
     max-height: 50vh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.openwebrx-zone-divider {
+    display: flex;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    margin-top: 2px;
+}
+
+.openwebrx-zone-divider .what {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.75;
+}
+
+/* somebody is on a channel of it: said in its heading, which is all there is to see while it is folded */
+.openwebrx-zone-divider.active .what {
+    opacity: 1;
+    font-weight: bold;
+}
+
+/* as tall as what is in them: a zone can have more channels than a section of the receiver panel has room for */
+#openwebrx-panel-metadata-channels .openwebrx-section {
+    max-height: none;
+}
+
+#openwebrx-panel-metadata-channels .openwebrx-section.closed {
+    max-height: 0;
 }
 
 .openwebrx-channels.many .openwebrx-channel {
@@ -1350,14 +1393,15 @@ img.openwebrx-mirror-img
     padding: 2px 6px;
 }
 
-/* on a phone the receiver panel covers what would be the second column: one, and scroll */
+/* on a phone the receiver panel covers what would be the second column: one */
 @media (max-width: 600px) {
     .openwebrx-channels, .openwebrx-channels.many {
         display: block;
         min-width: 150px;
-        max-height: 45vh;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
+    }
+
+    .openwebrx-zone-sections {
+        max-height: 40vh;
     }
 }
 
@@ -1380,12 +1424,16 @@ img.openwebrx-mirror-img
 }
 
 .openwebrx-channel-name {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-weight: bold;
 }
 
 .openwebrx-channel-what {
-    flex: 1;
+    flex: 1 0 auto;
     text-align: right;
     overflow: hidden;
     white-space: nowrap;

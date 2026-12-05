@@ -1182,7 +1182,7 @@ ChannelsMetaPanel.call = function(call) {
 ChannelsMetaPanel.prototype.update = function(data) {
     if (!this.isSupported(data) || !('channels' in data)) return;
     var now = Date.now();
-    MetaPanel.showChannels(this.el.find('.openwebrx-channels'), data.channels, function(channel) {
+    var describe = function(channel) {
         // a channel with a decoder says who is on it
         var calls = channel.calls || [];
         if (calls.length) {
@@ -1199,7 +1199,41 @@ ChannelsMetaPanel.prototype.update = function(data) {
             what: heard.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}),
             signal: !!channel.signal || channel.ago < 60
         };
+    };
+
+    // A section for every zone that is listened to, which folds away like those of the receiver panel.
+    // The channels come in the order of the zones.
+    var groups = [];
+    data.channels.forEach(function(channel) {
+        var name = channel.zone || '';
+        if (!groups.length || groups[groups.length - 1].name !== name) groups.push({name: name, channels: []});
+        groups[groups.length - 1].channels.push(channel);
     });
+    var $sections = this.el.find('.openwebrx-zone-sections');
+    // The headings stay where they are from one telling to the next, so that a touch that began on
+    // one ends on it; only when other zones are listened to is all of it made anew.
+    var names = groups.map(function(g) { return g.name; }).join('\n');
+    if ($sections.attr('data-zones') !== names) {
+        $sections.empty().attr('data-zones', names);
+        groups.forEach(function(group) {
+            var $divider = $('<div class="openwebrx-section-divider openwebrx-zone-divider">'
+                + '<span class="arrow"></span><span class="name"></span><span class="what"></span></div>');
+            $divider.attr('data-section', 'zone:' + group.name).find('.name').text(group.name || 'Channels');
+            $sections.append($divider, '<div class="openwebrx-section"><div class="openwebrx-channels"></div></div>');
+            Zones.fold($divider);
+        });
+    }
+    var $dividers = $sections.children('.openwebrx-zone-divider');
+    groups.forEach(function(group, index) {
+        var $divider = $dividers.eq(index);
+        MetaPanel.showChannels($divider.next().find('.openwebrx-channels'), group.channels, describe);
+        // folded away, a zone still says who is on it
+        var busy = group.channels.filter(function(c) { return c.active; });
+        $divider.toggleClass('active', busy.length > 0).find('.what').text(busy.length
+            ? busy.map(function(c) { return c.name || (c.frequency / 1e6).toFixed(5); }).join(', ')
+            : group.channels.length);
+    });
+
     var more = data.more || 0;
     this.el.find('.openwebrx-channels-more')
         .text(more ? more + ' more ' + (more === 1 ? 'is' : 'are') + ' not listened to: that would be too many at once.' : '')
@@ -1209,7 +1243,7 @@ ChannelsMetaPanel.prototype.update = function(data) {
 ChannelsMetaPanel.prototype.clear = function() {
     MetaPanel.prototype.clear.call(this);
     if (this.el) {
-        this.el.find('.openwebrx-channels').hide().empty();
+        this.el.find('.openwebrx-zone-sections').empty().removeAttr('data-zones');
         this.el.find('.openwebrx-channels-more').hide().empty();
     }
 };

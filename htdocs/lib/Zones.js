@@ -6,6 +6,7 @@
 // on is this browser's to remember and to tell the server.
 var Zones = {
     KEY: 'zones',
+    FOLDED: 'zones-folded',
     // as the server last told: [{id, name, on, channels, here}]. null: not told yet.
     zones: null,
 
@@ -54,6 +55,32 @@ var Zones = {
         this.send();
     },
 
+    // The box has sections that fold away, like those of the receiver panel: the zones to choose from,
+    // and the channels of every zone that is listened to. Which are folded is remembered.
+    folded: function() {
+        try {
+            var stored = JSON.parse(LS.loadStr(this.FOLDED) || '[]');
+            return Array.isArray(stored) ? stored : [];
+        } catch (e) {
+            return [];
+        }
+    },
+
+    // puts a section the way it is remembered, or, with `fold` given, the way it is asked for
+    fold: function($divider, fold) {
+        var id = $divider.attr('data-section');
+        var folded = this.folded();
+        if (typeof(fold) === 'undefined') {
+            fold = folded.indexOf(id) >= 0;
+        } else {
+            folded = folded.filter(function(f) { return f !== id; });
+            if (fold) folded.push(id);
+            LS.save(this.FOLDED, JSON.stringify(folded));
+        }
+        $divider.find('.arrow').text(fold ? '\u25B4' : '\u25BE');
+        $divider.next('.openwebrx-section').toggleClass('closed', fold);
+    },
+
     render: function() {
         var self = this;
         var $panel = $('#openwebrx-panel-metadata-channels');
@@ -90,10 +117,21 @@ var Zones = {
         }
         $hint.text(hint).toggle(!!hint);
         // lines of channels that are no longer listened to say nothing true
-        if (hint) $panel.find('.openwebrx-channels').hide().empty();
+        if (hint) $panel.find('.openwebrx-zone-sections').empty();
+
+        // with the zones folded away, their heading still says which are on
+        var $divider = $panel.find('.openwebrx-zone-divider[data-section=zones]');
+        $divider.find('.what').text(here.filter(function(z) {
+            return selected.indexOf(z.id) >= 0;
+        }).map(function(z) { return z.name; }).join(', '));
+        this.fold($divider);
     }
 };
 
 $(function() {
+    $('#openwebrx-panel-metadata-channels').on('click', '.openwebrx-zone-divider', function() {
+        var $divider = $(this);
+        Zones.fold($divider, !$divider.next('.openwebrx-section').hasClass('closed'));
+    });
     Zones.render();
 });
