@@ -15,22 +15,45 @@ import re
 import time
 
 
-def parseChannels(text) -> list:
+def _parse(text) -> list:
     """
-    Frequencies in Hz from a text that lists frequencies in MHz, as a profile has it:
-    "851.0125, 851.5125 852.0125". What is not a frequency is left out.
+    Frequencies in Hz, each with the name it is given, from a text that lists frequencies in MHz, as
+    a profile has it: "851.0125, 851.5125 852.0125" or "462.5625 FRS 1, 462.5875 FRS 2". Between
+    commas, what follows a frequency and is not a number is its name, to the next comma. What is not
+    a frequency is left out.
     """
     result = []
     if not isinstance(text, str):
         return result
-    for part in re.split(r"[\s,;]+", text.strip()):
-        try:
-            frequency = int(round(float(part) * 1e6))
-        except ValueError:
-            continue
-        if frequency > 0 and frequency not in result:
-            result.append(frequency)
+    for part in re.split(r"[,;\n]+", text):
+        words = part.split()
+        # where in the result the frequency is that a name would belong to
+        named = None
+        for index, word in enumerate(words):
+            try:
+                frequency = int(round(float(word) * 1e6))
+            except (ValueError, OverflowError):
+                if named is None:
+                    # not a frequency, and nobody's name
+                    continue
+                result[named] = (result[named][0], " ".join(words[index:]))
+                break
+            if frequency > 0 and all(frequency != known for known, _ in result):
+                result.append((frequency, None))
+                named = len(result) - 1
+            else:
+                named = None
     return result
+
+
+def parseChannels(text) -> list:
+    """Frequencies in Hz from a text that lists frequencies in MHz. See _parse."""
+    return [frequency for frequency, _ in _parse(text)]
+
+
+def parseChannelNames(text) -> dict:
+    """The names of the frequencies that have one in such a text, by frequency in Hz."""
+    return {frequency: name for frequency, name in _parse(text) if name}
 
 
 def fftSizeFor(sampleRate: int) -> int:

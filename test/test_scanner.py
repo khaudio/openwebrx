@@ -1,4 +1,4 @@
-from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels
+from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels, parseChannelNames
 from unittest import TestCase
 
 A, B, C = 851012500, 851512500, 852012500
@@ -10,8 +10,32 @@ class ParseChannelsTest(TestCase):
 
     def testLeavesOutWhatIsNotAFrequency(self):
         self.assertEqual(parseChannels("851.0125, control, -3, 0, 852.0125"), [A, C])
+        self.assertEqual(parseChannels("851.0125 -3 0 852.0125 inf"), [A, C])
         for text in (None, "", "   ", 851.0125, ["851.0125"]):
             self.assertEqual(parseChannels(text), [])
+            self.assertEqual(parseChannelNames(text), {})
+
+    def testAFrequencyCanHaveAName(self):
+        text = "851.0125 Fire 1, 851.5125 Dispatch; 852.0125"
+        self.assertEqual(parseChannels(text), [A, B, C])
+        self.assertEqual(parseChannelNames(text), {A: "Fire 1", B: "Dispatch"})
+
+    def testOneChannelToALine(self):
+        text = "851.0125 Fire 1\n851.5125\n852.0125   Public  works\n"
+        self.assertEqual(parseChannels(text), [A, B, C])
+        self.assertEqual(parseChannelNames(text), {A: "Fire 1", C: "Public works"})
+
+    def testANameBelongsToTheFrequencyBeforeIt(self):
+        # several frequencies between two commas: the name is that of the last
+        self.assertEqual(parseChannelNames("851.0125 851.5125 Dispatch"), {B: "Dispatch"})
+        # what comes before any frequency is nobody's name
+        self.assertEqual(parseChannelNames("Dispatch 851.0125"), {})
+        self.assertEqual(parseChannels("Dispatch 851.0125"), [A])
+
+    def testTheNameOfAFrequencyThatIsListedTwiceIsThatOfTheFirst(self):
+        text = "851.0125 Fire, 851.0125 Again, 851.5125"
+        self.assertEqual(parseChannels(text), [A, B])
+        self.assertEqual(parseChannelNames(text), {A: "Fire"})
 
 
 class FftSizeTest(TestCase):
