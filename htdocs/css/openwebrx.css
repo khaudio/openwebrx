@@ -1295,7 +1295,10 @@ img.openwebrx-mirror-img
 
 /* many channels: side by side, and no taller than leaves room for the rest of the page */
 .openwebrx-channels.many {
-    columns: 2;
+    /* two columns that are read downwards; how many lines each has is set by script */
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: 1fr 1fr;
     column-gap: 6px;
     min-width: 340px;
     max-height: 50vh;
@@ -1303,7 +1306,6 @@ img.openwebrx-mirror-img
 }
 
 .openwebrx-channels.many .openwebrx-channel {
-    break-inside: avoid;
     margin: 0 0 2px 0;
     padding: 2px 6px;
 }
@@ -1311,7 +1313,7 @@ img.openwebrx-mirror-img
 /* on a phone the receiver panel covers what would be the second column: one, and scroll */
 @media (max-width: 600px) {
     .openwebrx-channels, .openwebrx-channels.many {
-        columns: 1;
+        display: block;
         min-width: 150px;
         max-height: 45vh;
         overflow-y: auto;

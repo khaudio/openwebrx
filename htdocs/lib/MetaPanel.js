@@ -1145,9 +1145,16 @@ MetaPanel.showChannels = function(list, channels, describe) {
         line.toggleClass('active', !!is.active);
         list.append(line);
     });
-    // many of them go side by side
-    list.toggleClass('many', channels.length > 10);
-    list.toggle(channels.length > 0);
+    // many of them go side by side, in two columns that are read downwards
+    var many = channels.length > 10;
+    list.toggleClass('many', many);
+    list.css('grid-template-rows', many ? 'repeat(' + Math.ceil(channels.length / 2) + ', auto)' : '');
+    if (channels.length > 0) {
+        // not show(): that would put back how it was displayed before it had any lines
+        list.css('display', '');
+    } else {
+        list.hide();
+    }
 };
 
 DsdMetaPanel.prototype.showChannels = function(channels) {
