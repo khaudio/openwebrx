@@ -73,7 +73,8 @@ installation. The page is plain JavaScript and CSS without a build step.
 - Browsers are told to keep scripts and stylesheets for an hour. Pages refer to them with a version in
   the URL that changes when any file under `htdocs` changes (`AssetVersion` in `template.py`), so a
   reload gets the current code. Files that are loaded by script (the audio worklet) do not have it.
-- Where the receiver runs and how it is wired up is not in this file.
+- How a receiver is set up to run this code is in `docs/install.md`. Where the one runs that the
+  fork is developed on is not in this repository.
 
 ## What this fork has changed, and why
 

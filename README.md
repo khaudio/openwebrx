@@ -1,3 +1,14 @@
+A fork of OpenWebRX+
+====================
+
+This repository is a fork of OpenWebRX+, whose own description follows below. It makes the receiver
+work on phones and adds themes, gain controls on the receiver page, decoders that are installed
+separately, and zones: lists of channels, each in its own mode, that are listened to all at once.
+
+* [How to install it](docs/install.md), on top of an installed OpenWebRX+.
+* [What it changes and why](CLAUDE.md), and how to work on it.
+* [The decoders that are installed separately](external/README.md).
+
 OpenWebRX+
 =========
 
