@@ -242,7 +242,13 @@ the air, what is not done. In short:
 - A script that lies outside of the checkout imports the receiver that is installed as a package, even
   when run from inside the checkout. Set `PYTHONPATH` to the checkout.
 - What is local to the receiver stays out of this repository: frequencies, names and numbers of the
-  systems around it say where it is. They belong in the receiver's settings.
+  systems around it say where it is. They belong in the receiver's settings and in its zones, which
+  are kept in its data directory. `.gitignore` keeps `zones.json`, zones that were written out, and
+  a directory `local/` for anything else that is one's own out of the repository.
+- That goes for examples, too. A frequency in a test, a placeholder or a comment has to be one that
+  is the same everywhere (a channel of the handheld radio bands, a nationwide calling channel) or
+  made up. The ones that come to mind first are the ones that were last worked with, and those are
+  somebody's. Search what is about to be committed for them.
 - dsd-fme does not leave when asked to terminate while it waits for input; it leaves when its input
   ends. Stopping it by closing its input takes no time; waiting for it to honour the signal took three
   seconds per decoder.

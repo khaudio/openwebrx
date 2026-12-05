@@ -5,3 +5,14 @@ tags
 packages
 statement.pdf
 /dist/
+
+# What belongs to one receiver and to nobody else. Zones are made on the receiver (settings, "Zones")
+# and kept in its data directory, which is not in here unless somebody puts it here. The channels
+# around a receiver say where it is, so they are never part of this repository: every receiver
+# has its own.
+zones.json
+zones.json.*
+# zones written out from the settings page, should they be kept next to the code
+zones-*.csv
+# a place for whatever else is one's own: lists of channels to import, notes on the systems around
+/local/
