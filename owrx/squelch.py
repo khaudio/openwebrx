@@ -36,8 +36,9 @@ class AutoSquelch:
       is the lowest it was in the last `WINDOW` seconds.
     """
 
-    OPEN = 6.0
-    HOLD = 3.0
+    # FM is no pleasure below this, and one channel of hiss spoils what the others say
+    OPEN = 8.0
+    HOLD = 4.0
     WINDOW = 300.0
     # the lowest of a channel is kept for stretches of this many seconds
     STRETCH = 10.0
