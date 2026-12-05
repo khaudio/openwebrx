@@ -1287,13 +1287,28 @@ img.openwebrx-mirror-img
     display: none;
 }
 
-.openwebrx-dsd-channels {
+.openwebrx-channels {
     flex: 1;
     min-width: 290px;
     font-size: 13px;
 }
 
-.openwebrx-dsd-channel {
+/* many channels: side by side, and no taller than leaves room for the rest of the page */
+.openwebrx-channels.many {
+    columns: 2;
+    column-gap: 6px;
+    min-width: 340px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.openwebrx-channels.many .openwebrx-channel {
+    break-inside: avoid;
+    margin: 0 0 2px 0;
+    padding: 2px 6px;
+}
+
+.openwebrx-channel {
     display: flex;
     gap: 10px;
     padding: 3px 6px;
@@ -1303,20 +1318,20 @@ img.openwebrx-mirror-img
     color: #333;
 }
 
-.openwebrx-dsd-channel.signal {
+.openwebrx-channel.signal {
     background-color: #7c8894;
 }
 
-.openwebrx-dsd-channel.active {
+.openwebrx-channel.active {
     background-color: #95bbdf;
 }
 
-.openwebrx-dsd-channel-frequency {
+.openwebrx-channel-name {
     flex: 0 0 auto;
     font-weight: bold;
 }
 
-.openwebrx-dsd-channel-calls {
+.openwebrx-channel-what {
     flex: 1;
     text-align: right;
     overflow: hidden;

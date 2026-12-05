@@ -1127,37 +1127,51 @@ DsdMetaPanel.prototype.showHeader = function() {
     this.slots[1].find('.openwebrx-dsd-system').text(this.calls[1] ? 'Slot 2' : '');
 };
 
-// Shows what is on every channel that is being decoded: a line for each, with who is talking. The
-// server says all of it every time something changes, and every few seconds anyway.
-DsdMetaPanel.prototype.showChannels = function(channels) {
-    var list = this.el.find('.openwebrx-dsd-channels');
-    var self = this;
+// A line for each of several channels that are listened to at once. The server says what is on all
+// of them every time something changes, and every few seconds anyway; this shows what it is told.
+// `describe` says of a channel what goes into its line: {what: text, signal: bool, active: bool}.
+MetaPanel.showChannels = function(list, channels, describe) {
     list.empty();
     channels.forEach(function(channel) {
-        var calls = (channel.calls || []).map(function(call) {
-            if (call.encrypted) return 'encrypted';
-            // who is called, and by whom
-            return self.label(call.target, call.targetname) + ' \u2190 ' + self.label(call.source, call.sourcename);
-        });
-        var audible = (channel.calls || []).some(function(call) { return !call.encrypted; });
-        var line = $('<div class="openwebrx-dsd-channel">'
-            + '<span class="openwebrx-dsd-channel-frequency"></span>'
-            + '<span class="openwebrx-dsd-channel-calls"></span></div>');
-        line.find('.openwebrx-dsd-channel-frequency').text((channel.frequency / 1e6).toFixed(5));
-        line.find('.openwebrx-dsd-channel-calls').text(calls.join(', '));
-        line.toggleClass('signal', !!channel.signal);
-        line.toggleClass('active', audible);
+        var is = describe(channel);
+        var line = $('<div class="openwebrx-channel">'
+            + '<span class="openwebrx-channel-name"></span>'
+            + '<span class="openwebrx-channel-what"></span></div>');
+        var frequency = (channel.frequency / 1e6).toFixed(5);
+        line.find('.openwebrx-channel-name').text(channel.name || frequency);
+        line.attr('title', channel.name ? channel.name + ', ' + frequency + ' MHz' : frequency + ' MHz');
+        line.find('.openwebrx-channel-what').text(is.what || '');
+        line.toggleClass('signal', !!is.signal);
+        line.toggleClass('active', !!is.active);
         list.append(line);
     });
-    this.el.toggleClass('openwebrx-dsd-several', channels.length > 0);
+    // many of them go side by side
+    list.toggleClass('many', channels.length > 10);
     list.toggle(channels.length > 0);
+};
+
+DsdMetaPanel.prototype.showChannels = function(channels) {
+    var self = this;
+    MetaPanel.showChannels(this.el.find('.openwebrx-channels'), channels, function(channel) {
+        var calls = channel.calls || [];
+        return {
+            what: calls.map(function(call) {
+                if (call.encrypted) return 'encrypted';
+                // who is called, and by whom
+                return self.label(call.target, call.targetname) + ' \u2190 ' + self.label(call.source, call.sourcename);
+            }).join(', '),
+            signal: channel.signal,
+            active: calls.some(function(call) { return !call.encrypted; })
+        };
+    });
+    this.el.toggleClass('openwebrx-dsd-several', channels.length > 0);
 };
 
 DsdMetaPanel.prototype.clear = function() {
     MetaPanel.prototype.clear.call(this);
     if (this.el) {
         this.el.removeClass('openwebrx-dsd-several');
-        this.el.find('.openwebrx-dsd-channels').hide().empty();
+        this.el.find('.openwebrx-channels').hide().empty();
     }
     if (!this.slots) return;
     this.signal = null;
@@ -1167,7 +1181,38 @@ DsdMetaPanel.prototype.clear = function() {
     this.showCall(1);
 };
 
+// Channels that are listened to all at once, where there is nothing to decode: which of them
+// somebody is on right now, and when each was last heard.
+function ChannelsMetaPanel(el) {
+    MetaPanel.call(this, el);
+    this.modes = ['CHANNELS'];
+    this.clear();
+}
+
+ChannelsMetaPanel.prototype = new MetaPanel();
+
+ChannelsMetaPanel.prototype.update = function(data) {
+    if (!this.isSupported(data) || !('channels' in data)) return;
+    var now = Date.now();
+    MetaPanel.showChannels(this.el.find('.openwebrx-channels'), data.channels, function(channel) {
+        if (channel.active) {
+            // by how much it stands out of the noise
+            return {what: typeof(channel.level) === 'number' ? '+' + channel.level + ' dB' : '', active: true};
+        }
+        if (typeof(channel.ago) !== 'number') return {};
+        // when it was last heard, by this device's clock
+        var heard = new Date(now - channel.ago * 1000);
+        return {what: heard.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), signal: channel.ago < 60};
+    });
+};
+
+ChannelsMetaPanel.prototype.clear = function() {
+    MetaPanel.prototype.clear.call(this);
+    if (this.el) this.el.find('.openwebrx-channels').hide().empty();
+};
+
 MetaPanel.types = {
+    channels: ChannelsMetaPanel,
     dsd: DsdMetaPanel,
     dmr: DmrMetaPanel,
     ysf: YsfMetaPanel,
@@ -1185,6 +1230,7 @@ MetaPanel.types = {
 
 // The panel that goes with a modulation. All that DSD-FME decodes shares one.
 MetaPanel.nameFor = function(modulation) {
+    if (modulation === 'fmchannels') return 'channels';
     return /^dsd/.test(modulation || '') ? 'dsd' : modulation;
 };
 
