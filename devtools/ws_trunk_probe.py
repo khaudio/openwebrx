@@ -1,15 +1,17 @@
 """Listens the way a page would, in a mode that follows calls, and prints what the server says about it:
 what is decoded (metadata), where the server moves the listener (tuned), errors, and how much audio arrives.
 
-Usage: python ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--restore] [--key KEY]
+Usage: python ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB]
+                                                      [--restore] [--key KEY]
   MOD         the modulation to listen in, for example dsdp25q
   --profile   switch the SDR to the profile of this name first. THIS CHANGES WHAT EVERY LISTENER HEARS.
   --freq      tune to this frequency in Hz, in place of the one the profile starts on
   --gain      set the gain of the SDR first, for example LNA=32,VGA=20. This too is for every listener.
+  --squelch   the squelch level in dB, in place of none (-150)
   --restore   switch back to the profile that was active, when done
   --key       the receiver's magic key, if profiles are locked
 """
-import base64, json, os, socket, struct, sys, time
+import base64, json, math, os, socket, struct, sys, time
 
 args = sys.argv[1:]
 
@@ -24,6 +26,7 @@ def option(name, takes_value=True):
 
 
 PROFILE, FREQ, KEY, GAIN = option("--profile"), option("--freq"), option("--key"), option("--gain")
+SQUELCH = float(option("--squelch") or -150)
 RESTORE = option("--restore", False)
 host, port, seconds, mod = args[0], int(args[1]), float(args[2]), args[3]
 
@@ -45,6 +48,8 @@ class Probe:
         self.profiles = []
         self.audio = 0
         self.audioBytes = 0
+        self.smeter = None
+        self.shown = None
         self.t0 = time.monotonic()
         self.sock = socket.create_connection((host, port), timeout=10)
         key = base64.b64encode(os.urandom(16)).decode()
@@ -123,6 +128,10 @@ class Probe:
                 self.config.update(value)
             elif kind == "profiles":
                 self.profiles = value
+            elif kind == "smeter":
+                self.smeter = value
+            elif kind == "metadata" and isinstance(value, dict) and "channels" in value:
+                self.channels(value)
             elif kind == "metadata":
                 self.say("metadata " + json.dumps(value, sort_keys=True))
             elif kind == "tuned":
@@ -130,6 +139,23 @@ class Probe:
                 self.say("tuned    to %.5f MHz (offset %+d Hz)" % (frequency / 1e6, value["offset_freq"]))
             elif kind in ("sdr_error", "demodulator_error", "log_message", "backoff"):
                 self.say("%s: %s" % (kind, value if value is not None else message.get("reason")))
+
+    def channels(self, table):
+        """Several channels at once: the whole table comes every time. Say what is on them when that changes."""
+        def name(line):
+            return line.get("name") or "%.5f" % (line["frequency"] / 1e6)
+        busy = []
+        for line in table["channels"]:
+            if line.get("active"):
+                busy.append("%s %+d dB" % (name(line), line.get("level", 0)))
+            elif line.get("calls"):
+                busy.append("%s %s" % (name(line), json.dumps(line["calls"], sort_keys=True)))
+            elif line.get("signal"):
+                busy.append("%s signal" % name(line))
+        shown = (len(table["channels"]), tuple(busy))
+        if shown != self.shown:
+            self.shown = shown
+            self.say("channels %d, in use: %s" % (len(table["channels"]), "; ".join(busy) or "none"))
 
     def select(self, profile_id):
         params = {"profile": profile_id}
@@ -170,9 +196,9 @@ if GAIN:
 
 center = probe.config["center_freq"]
 frequency = int(FREQ) if FREQ else probe.config.get("start_freq", center)
-low, high = {"dsdnxdn48": (-3250, 3250)}.get(mod, (-6250, 6250))
+low, high = {"dsdnxdn48": (-3250, 3250), "fmchannels": (-5000, 5000), "nfm": (-4000, 4000)}.get(mod, (-6250, 6250))
 probe.send({"type": "dspcontrol", "params": {
-    "low_cut": low, "high_cut": high, "offset_freq": frequency - center, "mod": mod, "squelch_level": -150,
+    "low_cut": low, "high_cut": high, "offset_freq": frequency - center, "mod": mod, "squelch_level": SQUELCH,
     "secondary_mod": False,
 }})
 probe.send({"type": "dspcontrol", "action": "start"})
@@ -183,7 +209,8 @@ end = time.monotonic() + seconds
 while time.monotonic() < end:
     before = probe.audioBytes
     probe.pump(min(10, max(0.1, end - time.monotonic())))
-    probe.say("audio: %d bytes in the last stretch, %d frames in all" % (probe.audioBytes - before, probe.audio))
+    meter = "" if not probe.smeter or probe.smeter <= 0 else ", meter %.1f dB" % (10 * math.log10(probe.smeter))
+    probe.say("audio: %d bytes in the last stretch, %d frames in all%s" % (probe.audioBytes - before, probe.audio, meter))
 
 if RESTORE and PROFILE and previous in names and "%s|%s" % (probe.config.get("sdr_id"), probe.config.get("profile_id")) != previous:
     probe.select(previous)

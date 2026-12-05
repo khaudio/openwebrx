@@ -29,14 +29,15 @@ class AutoSquelch:
 
     - The noise is what half of the channels are below right now. It follows a change of the SDR's
       gain within one measurement, and does not care about the channels somebody is on.
-    - A channel is heard if it is `MARGIN` above the noise.
-    - A channel that was never lower than it is now for `WINDOW` seconds has a carrier on it that
-      does not go away, and whatever that is, it is not somebody talking. Its own lowest counts as
-      its noise then. This also ends a transmission that goes on for longer than that.
-    - One channel on its own has nothing to be compared with but what it was like before.
+    - A channel begins to be heard when it is `OPEN` above the noise, and goes on being heard for
+      as long as it is `HOLD` above it: a weak signal that wavers is not chopped into pieces.
+    - A channel that transmits all the time is heard all the time. Whoever listed it wants it.
+    - One channel on its own has nothing to be compared with but what it was like before: its noise
+      is the lowest it was in the last `WINDOW` seconds.
     """
 
-    MARGIN = 6.0
+    OPEN = 6.0
+    HOLD = 3.0
     WINDOW = 300.0
     # the lowest of a channel is kept for stretches of this many seconds
     STRETCH = 10.0
@@ -48,7 +49,6 @@ class AutoSquelch:
         self.levels = {}
         # for each channel the lowest it was in each stretch of time: (number of the stretch, dB)
         self.lowest = {channel: deque() for channel in self.channels}
-        self.since = {}
 
     def onPower(self, channel, power: float) -> None:
         """What was measured on a channel just now, as the mean of the squares of its samples."""
@@ -56,11 +56,9 @@ class AutoSquelch:
             # nothing at all is not a measurement: no samples, or a filter that has yet to fill
             return
         level = toDb(power)
-        now = self.clock()
-        stretch = int(now // self.STRETCH)
+        stretch = int(self.clock() // self.STRETCH)
         with self.lock:
             self.levels[channel] = level
-            self.since.setdefault(channel, now)
             kept = self.lowest[channel]
             if kept and kept[-1][0] == stretch:
                 if level < kept[-1][1]:
@@ -71,15 +69,11 @@ class AutoSquelch:
             while kept and kept[0][0] < oldest:
                 kept.popleft()
 
-    def _ownLowest(self, channel):
-        kept = self.lowest[channel]
-        return min(level for _, level in kept) if kept else None
-
     def _noise(self):
         if not self.levels:
             return None
         if len(self.channels) == 1:
-            return self._ownLowest(self.channels[0])
+            return min(level for _, level in self.lowest[self.channels[0]])
         levels = sorted(self.levels.values())
         # of an even number the lower of the two in the middle: of two channels, the free one
         return levels[(len(levels) - 1) // 2]
@@ -107,17 +101,14 @@ class AutoSquelch:
             return None
         return level - noise
 
-    def threshold(self, channel):
+    def threshold(self, channel, heard: bool = False):
         """
-        How much there has to be on a channel for it to be heard, in dB. None as long as nothing has
-        been measured on it: keep it closed until then.
+        How much there has to be on a channel for it to be heard, in dB: to begin with, or, if it is
+        being heard, to go on. None as long as nothing has been measured on it: keep it closed
+        until then.
         """
         with self.lock:
             noise = self._noise()
             if noise is None or channel not in self.levels:
                 return None
-            since = self.since[channel]
-            if self.clock() - since >= self.WINDOW:
-                # watched for long enough to know what does not go away
-                noise = max(noise, self._ownLowest(channel))
-            return noise + self.MARGIN
+            return noise + (self.HOLD if heard else self.OPEN)

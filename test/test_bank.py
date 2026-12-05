@@ -327,3 +327,14 @@ class FmBankTest(TestCase):
             self.assertEqual([line["frequency"] for line in bank._table()["channels"]], [F3, F1, F2])
         finally:
             bank.stop()
+
+    def testChannelsAreNoWiderThanTheyAreCutDownTo(self):
+        self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
+        self.bank.setBandpass(-20000, 20000)
+        self.assertEqual(self.bank.bandpass, (-6000, 6000))
+        self.bank.setBandpass(-4000, 4000)
+        self.assertEqual(self.bank.bandpass, (-4000, 4000))
+        self.assertEqual(self.bank.selectors[F1].bandpassCutoffs, [-4000, 4000])
+        # half of what a listener sets, as it comes while they change their mode, changes nothing
+        self.bank.setBandpass(None, 3000)
+        self.assertEqual(self.bank.bandpass, (-4000, 4000))

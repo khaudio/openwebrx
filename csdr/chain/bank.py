@@ -128,6 +128,11 @@ class ChannelBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateCh
     def setBandpass(self, lowCut, highCut) -> None:
         if lowCut is None or highCut is None:
             return
+        # no wider than a channel is cut down to
+        most = self.channelRate() / 2
+        lowCut, highCut = max(lowCut, -most), min(highCut, most)
+        if lowCut >= highCut:
+            return
         with self.lock:
             self.bandpass = (lowCut, highCut)
             for selector in self.selectors.values():
@@ -369,12 +374,13 @@ class FmBank(ChannelBank):
         with self.lock:
             if auto is not self.auto:
                 return
+            heard = frozenset(c for c in self.listening if now - self.heard.get(c, float("-inf")) < self.HEARD)
             if self.squelchLevel is None:
                 for channel, selector in self.selectors.items():
-                    level = auto.threshold(channel)
+                    # a channel that is being heard has less to reach to go on being heard
+                    level = auto.threshold(channel, channel in heard)
                     if level is not None and abs(level - self.applied.get(channel, self.CLOSED)) >= self.STEP:
                         self._apply(channel, selector, level)
-            heard = frozenset(c for c in self.listening if now - self.heard.get(c, float("-inf")) < self.HEARD)
         for channel in heard:
             self.lastHeard[channel] = time.time()
         # the listener's meter shows the strongest of the channels
