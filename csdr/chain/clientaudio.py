@@ -29,6 +29,7 @@ class Converter(Chain):
             # so if we need to resample or remove noise, we need to convert
             if (inputRate != clientRate or nrEnabled) and format != Format.FLOAT:
                 workers += [Convert(format, Format.FLOAT)]
+                format = Format.FLOAT
             if nrEnabled:
                 self.nr = NoiseFilter(nrThreshold)
                 workers += [ self.nr ]
@@ -38,6 +39,8 @@ class Converter(Chain):
                     Limit(Format.FLOAT),
                     Convert(Format.FLOAT, Format.SHORT)
                 ]
+            # what has been converted for the noise filter has to be converted back, even if it came
+            # in the format and at the rate the client takes
             elif format != Format.SHORT:
                 workers += [Convert(format, Format.SHORT)]
         super().__init__(workers)
