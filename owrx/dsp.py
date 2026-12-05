@@ -13,7 +13,7 @@ from csdr.chain.clientaudio import ClientAudioChain
 from csdr.chain.fft import FftChain
 from csdr.chain.dummy import DummyDemodulator
 from owrx.dsdfme import MODES as DSDFME_MODES
-from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels
+from owrx.scanner import ChannelPowers, ChannelScanner, fftSizeFor, parseChannels, parseChannelNames
 from csdr.module.spectrum import SpectrumWatch
 from pycsdr.modules import Buffer, Writer
 from pycsdr.types import Format, AgcProfile
@@ -66,6 +66,7 @@ class ClientDemodulatorChain(Chain):
         self.secondaryFftCompression = "adpcm"
         self.secondaryFftChain = None
         self.metaWriter = None
+        self.powerWriter = None
         self.tuner = None
         self.secondaryFftWriter = None
         self.secondaryWriter = None
@@ -144,6 +145,9 @@ class ClientDemodulatorChain(Chain):
 
         if isinstance(demodulator, TunerUser):
             demodulator.setTuner(self.tuner)
+
+        if isinstance(demodulator, WidebandUser):
+            demodulator.setPowerWriter(self.powerWriter)
 
         self.replace(1, demodulator)
 
@@ -248,15 +252,26 @@ class ClientDemodulatorChain(Chain):
             self.selector.setSquelchLevel(-150)
         else:
             self.selector.setSquelchLevel(self.squelchLevel)
+        if isinstance(self.demodulator, WidebandUser):
+            # it has its channels cut out itself, and has to see to this itself
+            self.demodulator.setSquelchLevel(self.squelchLevel)
 
     def setLowCut(self, lowCut: Union[float, None]):
         self.selector.setLowCut(lowCut)
+        self._syncBandpass()
 
     def setHighCut(self, highCut: Union[float, None]):
         self.selector.setHighCut(highCut)
+        self._syncBandpass()
 
     def setBandpass(self, lowCut, highCut):
         self.selector.setBandpass(lowCut, highCut)
+        self._syncBandpass()
+
+    def _syncBandpass(self):
+        # a demodulator that has its channels cut out itself makes them as wide as the listener's
+        if isinstance(self.demodulator, WidebandUser):
+            self.demodulator.setBandpass(*self.selector.bandpassCutoffs)
 
     def setFrequencyOffset(self, offset: int) -> None:
         if offset == self.frequencyOffset:
@@ -333,7 +348,10 @@ class ClientDemodulatorChain(Chain):
         self.selector.setInputRate(sampleRate)
 
     def setPowerWriter(self, writer: Writer) -> None:
+        self.powerWriter = writer
         self.selector.setPowerWriter(writer)
+        if isinstance(self.demodulator, WidebandUser):
+            self.demodulator.setPowerWriter(writer)
 
     def setMetaWriter(self, writer: Writer) -> None:
         if writer is self.metaWriter:
@@ -682,11 +700,25 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
         elif demod in DSDFME_MODES:
             from csdr.chain.dsdfme import DsdFme, DsdFmeBank
             system = self.props["dsd_p25_system"] if "dsd_p25_system" in self.props else None
-            channels = self._channelsAtOnce(demod)
-            if channels:
+            if self._channelsAtOnce(demod):
                 bandpass = Modes.findByModulation(demod).bandpass
-                return DsdFmeBank(demod, system, channels, (bandpass.low_cut, bandpass.high_cut))
+                return DsdFmeBank(
+                    demod, system, self._listed(), (bandpass.low_cut, bandpass.high_cut), self._listedNames(),
+                    self.MOST_AT_ONCE
+                )
             return DsdFme(demod, system)
+        elif demod == "fmchannels":
+            from csdr.chain.bank import FmBank
+            if not self._received():
+                raise DemodulatorError(
+                    "FM Channels listens to the channels a profile lists, and this profile lists none"
+                    " that it receives. List them in its settings, under \"Channels to scan\"."
+                )
+            bandpass = Modes.findByModulation(demod).bandpass
+            return FmBank(
+                self._listed(), (bandpass.low_cut, bandpass.high_cut), self._listedNames(), self.MOST_FM_AT_ONCE,
+                AgcProfile(self.props["nfm_agc_profile"])
+            )
         elif demod == "drm":
             from csdr.chain.drm import Drm
             return Drm()
@@ -1060,6 +1092,21 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
 
     # how many channels to decode at once at most: each has a decoder of its own
     MOST_AT_ONCE = 8
+    # and how many to listen to at once that need none
+    MOST_FM_AT_ONCE = 48
+
+    def _listed(self) -> list:
+        """The channels the profile lists, in Hz."""
+        return parseChannels(self.props["scan_channels"] if "scan_channels" in self.props else None)
+
+    def _listedNames(self) -> dict:
+        return parseChannelNames(self.props["scan_channels"] if "scan_channels" in self.props else None)
+
+    def _received(self) -> list:
+        """Those of the channels the profile lists that are in what the SDR receives."""
+        center = self.props["center_freq"]
+        rate = self.props["samp_rate"]
+        return [c for c in DspManager._listed(self) if abs(c - center) <= rate / 2 - self.TUNE_MARGIN]
 
     def _channelsAtOnce(self, mode) -> list:
         """
@@ -1070,14 +1117,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             return []
         if "scan_all_at_once" not in self.props or not self.props["scan_all_at_once"]:
             return []
-        center = self.props["center_freq"]
-        rate = self.props["samp_rate"]
-        listed = parseChannels(self.props["scan_channels"] if "scan_channels" in self.props else None)
-        channels = [c for c in listed if abs(c - center) <= rate / 2 - self.TUNE_MARGIN]
-        if len(channels) > self.MOST_AT_ONCE:
-            logger.warning(
-                "%i channels are listed; decoding the first %i at once", len(channels), self.MOST_AT_ONCE
-            )
+        channels = DspManager._received(self)
         return channels[:self.MOST_AT_ONCE] if len(channels) > 1 else []
 
     # how often to look at which channels are in use, per second

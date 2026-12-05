@@ -42,6 +42,18 @@ class WidebandUser(ABC):
     def setWideband(self, buffer, centerFrequency: int, sampleRate: int) -> None:
         pass
 
+    # What the listener sets for the channel they are tuned to does not reach such a demodulator by
+    # way of what cuts that channel out. It is told, and makes of it what it can for its channels.
+
+    def setBandpass(self, lowCut, highCut) -> None:
+        pass
+
+    def setSquelchLevel(self, level) -> None:
+        pass
+
+    def setPowerWriter(self, writer) -> None:
+        pass
+
 
 class ChannelScanUser(ABC):
     """

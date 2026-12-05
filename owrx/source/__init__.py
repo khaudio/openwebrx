@@ -798,9 +798,11 @@ class SdrDeviceDescription(object):
             TextInput(
                 "scan_channels",
                 "Channels to scan",
-                infotext="Frequencies in MHz, separated by commas. In a mode that listens to one channel of"
-                + " a system (P25 Phase 2), the receiver watches all of these and goes to the one that has a"
-                + " call. A listener who tunes to a frequency that is not listed stays there.",
+                infotext="Frequencies in MHz, separated by commas. Each can be followed by a name:"
+                + " 462.5625 FRS 1, 462.5875 FRS 2. The mode FM Channels listens to all of them at once. In"
+                + " a mode that listens to one channel of a system (P25 Phase 2), the receiver watches all of"
+                + " these and goes to the one that has a call. A listener who tunes to a frequency that is"
+                + " not listed stays there.",
             ),
             CheckboxInput(
                 "scan_all_at_once",

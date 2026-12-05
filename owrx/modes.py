@@ -144,6 +144,8 @@ class Modes(object):
         AnalogMode("sam", "SAM", bandpass=Bandpass(-4000, 4000)),
         AnalogMode("bcfm", "BCFM", bandpass=None, ifRate=192000),
         AnalogMode("iq", "IQ", bandpass=Bandpass(0, 48000)),
+        # narrow FM on every channel a profile lists, all at once
+        AnalogMode("fmchannels", "FM Channels", bandpass=Bandpass(-5000, 5000)),
         AnalogMode("dmr", "DMR", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_digiham"], squelch=False),
         AnalogMode(
             "dstar", "D-Star", bandpass=Bandpass(-3250, 3250), requirements=["digital_voice_digiham"], squelch=False
