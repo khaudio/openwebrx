@@ -1125,21 +1125,39 @@ DsdMetaPanel.prototype.showHeader = function() {
 // A line for each of several channels that are listened to at once. The server says what is on all
 // of them every time something changes, and every few seconds anyway; this shows what it is told.
 // `describe` says of a channel what goes into its line: {what: text, signal: bool, active: bool}.
+// The lines stay as long as the channels are the same, and are told anew what is on them: a touch
+// that began on a line ends on that line.
 MetaPanel.showChannels = function(list, channels, describe) {
-    list.empty();
-    channels.forEach(function(channel) {
+    var same = channels.map(function(channel) { return channel.frequency; }).join(',');
+    if (list.attr('data-channels') !== same) {
+        list.empty().attr('data-channels', same);
+        channels.forEach(function(channel) {
+            list.append($('<div class="openwebrx-channel">'
+                + '<span class="openwebrx-channel-name"></span>'
+                + '<span class="openwebrx-channel-what"></span></div>').attr('data-frequency', channel.frequency));
+        });
+    }
+    var lines = list.children();
+    channels.forEach(function(channel, index) {
         var is = describe(channel);
-        var line = $('<div class="openwebrx-channel">'
-            + '<span class="openwebrx-channel-name"></span>'
-            + '<span class="openwebrx-channel-what"></span></div>');
+        var line = lines.eq(index);
         var frequency = (channel.frequency / 1e6).toFixed(5);
+        line.attr('data-zone', channel.id || '');
         line.find('.openwebrx-channel-name').text(channel.name || frequency);
+        // what the listener has made of it goes before what is on it
+        var what = channel.muted ? 'muted' : channel.off ? 'not picked' : is.what || '';
+        line.find('.openwebrx-channel-what').text(what);
         // all there is to say about it, for whoever asks
-        line.attr('title', [channel.name, frequency + ' MHz', channel.mode, channel.zone].filter(Boolean).join(', '));
-        line.find('.openwebrx-channel-what').text(is.what || '');
+        line.attr('title', [channel.name, frequency + ' MHz', channel.mode, channel.zone,
+            channel.muted ? 'muted: touch to hear it again' : channel.picked ? 'picked: only what is picked of its zone is heard' : null
+        ].filter(Boolean).join(', '));
         line.toggleClass('signal', !!is.signal);
         line.toggleClass('active', !!is.active);
-        list.append(line);
+        line.toggleClass('picked', !!channel.picked);
+        line.toggleClass('muted', !!channel.muted);
+        // not heard because other channels of its zone are picked, or not even run
+        line.toggleClass('aside', !!channel.aside || !!channel.off);
+        line.toggleClass('held-open', !!channel.open);
     });
     // many of them go side by side, in two columns that are read downwards
     var many = channels.length > 10;
@@ -1180,7 +1198,13 @@ ChannelsMetaPanel.call = function(call) {
 };
 
 ChannelsMetaPanel.prototype.update = function(data) {
-    if (!this.isSupported(data) || !('channels' in data)) return;
+    if (!this.isSupported(data)) return;
+    // what the meters of the mixer show comes on its own, several times a second
+    if ('meters' in data) {
+        Mixer.meters(data);
+        return;
+    }
+    if (!('channels' in data)) return;
     var now = Date.now();
     var describe = function(channel) {
         // a channel with a decoder says who is on it
@@ -1206,19 +1230,21 @@ ChannelsMetaPanel.prototype.update = function(data) {
     var groups = [];
     data.channels.forEach(function(channel) {
         var name = channel.zone || '';
-        if (!groups.length || groups[groups.length - 1].name !== name) groups.push({name: name, channels: []});
+        if (!groups.length || groups[groups.length - 1].name !== name) groups.push({name: name, id: channel.id || '', channels: []});
         groups[groups.length - 1].channels.push(channel);
     });
     var $sections = this.el.find('.openwebrx-zone-sections');
     // The headings stay where they are from one telling to the next, so that a touch that began on
     // one ends on it; only when other zones are listened to is all of it made anew.
-    var names = groups.map(function(g) { return g.name; }).join('\n');
+    var names = groups.map(function(g) { return g.id + ':' + g.name; }).join('|');
     if ($sections.attr('data-zones') !== names) {
         $sections.empty().attr('data-zones', names);
         groups.forEach(function(group) {
             var $divider = $('<div class="openwebrx-section-divider openwebrx-zone-divider">'
-                + '<span class="arrow"></span><span class="name"></span><span class="what"></span></div>');
-            $divider.attr('data-section', 'zone:' + group.name).find('.name').text(group.name || 'Channels');
+                + '<span class="arrow"></span><span class="name"></span><span class="what"></span>'
+                + '<span class="openwebrx-zone-all" title="Hear all of this zone again: nothing picked, nothing muted">All</span></div>');
+            $divider.attr('data-section', 'zone:' + group.name).attr('data-zone', group.id);
+            $divider.find('.name').text(group.name || 'Channels');
             $sections.append($divider, '<div class="openwebrx-section"><div class="openwebrx-channels"></div></div>');
             Zones.fold($divider);
         });
@@ -1227,12 +1253,20 @@ ChannelsMetaPanel.prototype.update = function(data) {
     groups.forEach(function(group, index) {
         var $divider = $dividers.eq(index);
         MetaPanel.showChannels($divider.next().find('.openwebrx-channels'), group.channels, describe);
-        // folded away, a zone still says who is on it
+        // Folded away, a zone still says who is on it, and what the listener has made of it: how many
+        // of its channels are picked or muted is what explains that others are not heard.
         var busy = group.channels.filter(function(c) { return c.active; });
-        $divider.toggleClass('active', busy.length > 0).find('.what').text(busy.length
+        var picked = group.channels.filter(function(c) { return c.picked; }).length;
+        var muted = group.channels.filter(function(c) { return c.muted; }).length;
+        var says = [busy.length
             ? busy.map(function(c) { return c.name || (c.frequency / 1e6).toFixed(5); }).join(', ')
-            : group.channels.length);
+            : (picked ? picked + ' of ' : '') + group.channels.length];
+        if (picked && busy.length) says.push(picked + ' picked');
+        if (muted) says.push(muted + ' muted');
+        $divider.toggleClass('active', busy.length > 0).find('.what').text(says.join(' ' + String.fromCharCode(0xB7) + ' '));
+        $divider.find('.openwebrx-zone-all').toggle(picked + muted > 0);
     });
+    Mixer.channels(data);
 
     var more = data.more || 0;
     this.el.find('.openwebrx-channels-more')

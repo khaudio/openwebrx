@@ -1,26 +1,62 @@
-// The zones of the receiver, and which of them this listener has switched on.
+// The zones of the receiver, and what this listener has made of them.
 //
 // A zone is a list of channels that the receiver keeps (settings, "Zones"). The mode "Zones" listens
 // to every channel of the zones that are switched on, as far as they lie in the band the receiver is
-// on. The server says which zones there are and how much of each is in the band; which are switched
-// on is this browser's to remember and to tell the server.
+// on. The server says which zones there are and how much of each is in the band. What is switched on,
+// which channels of a zone are picked or muted, and what is set at the mixer is this browser's to
+// remember and to tell the server:
+//
+//   zones on, picks, mixer settings   remembered, so that they are there the next time
+//   mutes, channels held open         for now: forgotten when the page is, as a scanner forgets them
 var Zones = {
     KEY: 'zones',
     FOLDED: 'zones-folded',
+    PICKS: 'zone-picks',
+    MIX: 'zone-mix',
+    // what a mix is like that nobody has touched. The receiver has the same, and limits to all of it.
+    USUAL: {margin: 8, hold: 0, auto: true, limit: -3},
     // as the server last told: [{id, name, on, channels, here}]. null: not told yet.
     zones: null,
+    mutes: {},
+    open: {},
+    // whether somebody is looking at meters, and the server is to say what they show
+    meters: false,
+
+    // what is kept under a name, if it is the kind of thing that is expected there
+    stored: function(key, fallback) {
+        try {
+            var value = LS.has(key) ? JSON.parse(LS.loadStr(key)) : null;
+            if (value === null || typeof(value) !== 'object' || Array.isArray(value) !== Array.isArray(fallback)) return fallback;
+            return value;
+        } catch (e) {
+            return fallback;
+        }
+    },
 
     // What is switched on: what this browser has chosen, or, until it has chosen, the zones the
     // receiver has on by themselves.
     selection: function() {
-        var stored = null;
-        try {
-            stored = LS.has(this.KEY) ? JSON.parse(LS.loadStr(this.KEY)) : null;
-        } catch (e) {
-            stored = null;
-        }
-        if (Array.isArray(stored)) return stored.filter(function(id) { return typeof(id) === 'string'; });
+        if (LS.has(this.KEY)) return this.stored(this.KEY, []).filter(function(id) { return typeof(id) === 'string'; });
         return (this.zones || []).filter(function(z) { return z.on; }).map(function(z) { return z.id; });
+    },
+
+    // the channels of each zone that are picked: {zone: [frequency, ...]}
+    picks: function() {
+        return this.stored(this.PICKS, {});
+    },
+
+    // what is set at the mixer: for all of it, and per channel where the listener has changed
+    // what the zone gives it ({frequency: dB})
+    mix: function() {
+        var stored = this.stored(this.MIX, {});
+        var mix = $.extend({}, this.USUAL, stored);
+        mix.levels = $.extend({}, stored.levels);
+        mix.squelch = $.extend({}, stored.squelch);
+        return mix;
+    },
+
+    saveMix: function(mix) {
+        LS.save(this.MIX, JSON.stringify(mix));
     },
 
     listening: function() {
@@ -40,7 +76,23 @@ var Zones = {
         // not told yet: the server takes what is on by itself, which is what this would say
         if (this.zones === null) return;
         if (typeof(ws) === 'undefined' || !ws || ws.readyState !== 1) return;
-        ws.send(JSON.stringify({type: 'dspcontrol', params: {zones: this.selection().join(',')}}));
+        var numbers = function(set) { return Object.keys(set).map(Number); };
+        var mix = this.mix();
+        mix.picks = this.picks();
+        mix.mutes = numbers(this.mutes);
+        mix.open = numbers(this.open);
+        mix.meters = this.meters;
+        ws.send(JSON.stringify({type: 'dspcontrol', params: {zones: this.selection().join(','), zone_mix: JSON.stringify(mix)}}));
+    },
+
+    // for what is moved, not touched: a slider tells where it is many times a second
+    sendSoon: function() {
+        var self = this;
+        if (this.sending) return;
+        this.sending = setTimeout(function() {
+            self.sending = null;
+            self.send();
+        }, 120);
     },
 
     toggle: function(id) {
@@ -55,15 +107,42 @@ var Zones = {
         this.send();
     },
 
+    // A touch on a channel: it is picked, and its zone is heard on what is picked only. Another
+    // touch lets go of it. A channel that is muted is heard again, and that is all the touch does.
+    pick: function(zone, frequency) {
+        if (this.mutes[frequency]) {
+            delete this.mutes[frequency];
+        } else {
+            var picks = this.picks();
+            var picked = (Array.isArray(picks[zone]) ? picks[zone] : []).filter(function(f) { return typeof(f) === 'number'; });
+            var at = picked.indexOf(frequency);
+            if (at >= 0) picked.splice(at, 1); else picked.push(frequency);
+            if (picked.length) picks[zone] = picked; else delete picks[zone];
+            LS.save(this.PICKS, JSON.stringify(picks));
+        }
+        this.send();
+    },
+
+    // a long touch: not heard for now, whatever is picked
+    mute: function(frequency) {
+        if (this.mutes[frequency]) delete this.mutes[frequency]; else this.mutes[frequency] = true;
+        this.send();
+    },
+
+    // all of a zone again: nothing picked, nothing muted
+    all: function(zone, frequencies) {
+        var self = this;
+        var picks = this.picks();
+        delete picks[zone];
+        LS.save(this.PICKS, JSON.stringify(picks));
+        frequencies.forEach(function(f) { delete self.mutes[f]; });
+        this.send();
+    },
+
     // The box has sections that fold away, like those of the receiver panel: the zones to choose from,
     // and the channels of every zone that is listened to. Which are folded is remembered.
     folded: function() {
-        try {
-            var stored = JSON.parse(LS.loadStr(this.FOLDED) || '[]');
-            return Array.isArray(stored) ? stored : [];
-        } catch (e) {
-            return [];
-        }
+        return this.stored(this.FOLDED, []);
     },
 
     // puts a section the way it is remembered, or, with `fold` given, the way it is asked for
@@ -77,7 +156,7 @@ var Zones = {
             if (fold) folded.push(id);
             LS.save(this.FOLDED, JSON.stringify(folded));
         }
-        $divider.find('.arrow').text(fold ? '\u25B4' : '\u25BE');
+        $divider.find('.arrow').text(String.fromCharCode(fold ? 0x25B4 : 0x25BE));
         $divider.next('.openwebrx-section').toggleClass('closed', fold);
     },
 
@@ -117,7 +196,7 @@ var Zones = {
         }
         $hint.text(hint).toggle(!!hint);
         // lines of channels that are no longer listened to say nothing true
-        if (hint) $panel.find('.openwebrx-zone-sections').empty();
+        if (hint) $panel.find('.openwebrx-zone-sections').empty().removeAttr('data-zones');
 
         // with the zones folded away, their heading still says which are on
         var $divider = $panel.find('.openwebrx-zone-divider[data-section=zones]');
@@ -125,13 +204,72 @@ var Zones = {
             return selected.indexOf(z.id) >= 0;
         }).map(function(z) { return z.name; }).join(', '));
         this.fold($divider);
+    },
+
+    // What a finger or a mouse does to a line of a channel: a touch picks it, a long touch mutes it,
+    // and so does the other button of a mouse. Listened for on what holds the lines, which stays
+    // while the lines are told anew what is on them.
+    HOLD: 550,
+    listen: function($sections) {
+        var self = this;
+        var press = null;
+        var done = function() {
+            if (press) clearTimeout(press.timer);
+            press = null;
+        };
+        var channel = function(el) {
+            var $line = $(el).closest('.openwebrx-channel');
+            return $line.length ? {zone: $line.attr('data-zone'), frequency: parseInt($line.attr('data-frequency'))} : null;
+        };
+        $sections.on('pointerdown', '.openwebrx-channel', function(e) {
+            done();
+            if (e.button > 0) return;
+            press = channel(this);
+            if (!press) return;
+            press.x = e.clientX;
+            press.y = e.clientY;
+            press.mouse = e.pointerType === 'mouse';
+            var mine = press;
+            press.timer = setTimeout(function() {
+                mine.held = true;
+                self.mute(mine.frequency);
+            }, self.HOLD);
+        });
+        $sections.on('pointermove', function(e) {
+            // a finger that moves is scrolling
+            if (press && (Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10)) done();
+        });
+        $sections.on('pointerup', function() {
+            if (press && !press.held) self.pick(press.zone, press.frequency);
+            done();
+        });
+        $sections.on('pointercancel', done);
+        $sections.on('contextmenu', '.openwebrx-channel', function(e) {
+            e.preventDefault();
+            // a long touch brings this up too, after it has done what it does
+            var touched = press && !press.mouse;
+            var which = channel(this);
+            done();
+            if (!touched && which) self.mute(which.frequency);
+        });
     }
 };
 
 $(function() {
-    $('#openwebrx-panel-metadata-channels').on('click', '.openwebrx-zone-divider', function() {
+    var $panel = $('#openwebrx-panel-metadata-channels');
+    // "All" in the heading of a zone: before the heading itself hears of it
+    $panel.on('click', '.openwebrx-zone-all', function(e) {
+        e.stopPropagation();
+        var $divider = $(this).closest('.openwebrx-zone-divider');
+        var frequencies = $divider.next().find('.openwebrx-channel').map(function() {
+            return parseInt($(this).attr('data-frequency'));
+        }).get();
+        Zones.all($divider.attr('data-zone'), frequencies);
+    });
+    $panel.on('click', '.openwebrx-zone-divider', function() {
         var $divider = $(this);
         Zones.fold($divider, !$divider.next('.openwebrx-section').hasClass('closed'));
     });
+    Zones.listen($panel.find('.openwebrx-zone-sections'));
     Zones.render();
 });

@@ -1393,6 +1393,206 @@ img.openwebrx-mirror-img
     padding: 2px 6px;
 }
 
+/* What the listener has made of a channel, in the list of its zone. A touch picks a channel, and its
+   zone is heard on what is picked only; a long touch mutes one. */
+.openwebrx-zone-sections .openwebrx-channel {
+    cursor: pointer;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.openwebrx-channel.picked {
+    box-shadow: inset 4px 0 0 0 #fff;
+    padding-left: 10px;
+}
+
+/* not heard because others of its zone are picked: there, and stepped back */
+.openwebrx-channel.aside {
+    opacity: 0.45;
+}
+
+/* muted: there is no mistaking it for a channel that is merely quiet */
+.openwebrx-channel.muted {
+    opacity: 0.6;
+    background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0, 0, 0, 0.35) 6px 9px);
+}
+
+.openwebrx-channel.muted .openwebrx-channel-name {
+    text-decoration: line-through;
+}
+
+.openwebrx-channel.muted .openwebrx-channel-what {
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: 85%;
+}
+
+.openwebrx-channel.held-open .openwebrx-channel-name::after {
+    content: " (open)";
+    font-weight: normal;
+}
+
+.openwebrx-zone-all {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border: 1px solid;
+    border-radius: 4px;
+    font-size: 85%;
+}
+
+/* The mixer: sections that fold like those of the zones, lines of a label, something to move, and what it is at */
+#openwebrx-panel-mixer {
+    width: 360px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+#openwebrx-panel-mixer .openwebrx-section {
+    max-height: none;
+}
+
+#openwebrx-panel-mixer .openwebrx-section.closed {
+    max-height: 0;
+}
+
+.openwebrx-mixer-zones {
+    max-height: 40vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.openwebrx-mixer-line, .openwebrx-mixer-channel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    font-size: 12px;
+}
+
+.openwebrx-mixer-line .label, .openwebrx-mixer-extra .label {
+    flex: 0 0 62px;
+}
+
+.openwebrx-mixer-line input[type=range], .openwebrx-mixer-channel input[type=range] {
+    flex: 1 1 60px;
+    min-width: 0;
+}
+
+.openwebrx-mixer-line .value, .openwebrx-mixer-channel .value {
+    flex: 0 0 76px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.openwebrx-mixer-channel .value {
+    flex-basis: 44px;
+}
+
+.openwebrx-mixer-channel .name {
+    flex: 0 0 84px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: bold;
+}
+
+.openwebrx-mixer-channel.muted .name {
+    text-decoration: line-through;
+}
+
+.openwebrx-mixer-channel.muted, .openwebrx-mixer-channel.aside {
+    opacity: 0.5;
+}
+
+/* Two bars, one over the other: how far the channel stands out of its noise, with a mark where it
+   opens, and how loud it is in the mix. */
+.openwebrx-mixer-meter {
+    position: relative;
+    flex: 0 0 64px;
+    height: 12px;
+    background-color: #373737;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.openwebrx-mixer-out {
+    flex: 1 1 60px;
+}
+
+.openwebrx-mixer-meter .key, .openwebrx-mixer-meter .audio {
+    position: absolute;
+    left: 0;
+    width: 0;
+    transition: width 0.15s linear;
+}
+
+.openwebrx-mixer-meter .key {
+    top: 0;
+    height: 5px;
+    background-color: #888;
+}
+
+.openwebrx-mixer-meter .key.open {
+    background-color: #fff;
+}
+
+.openwebrx-mixer-meter .audio {
+    bottom: 0;
+    height: 5px;
+    background-color: #95bbdf;
+}
+
+.openwebrx-mixer-out .audio {
+    height: 100%;
+}
+
+.openwebrx-mixer-meter .mark {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: 6px;
+    background-color: #ff6262;
+}
+
+.openwebrx-mixer-channel.digital .key, .openwebrx-mixer-channel.digital .mark {
+    display: none;
+}
+
+.openwebrx-mixer-more {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    line-height: 16px;
+}
+
+.openwebrx-mixer-extra {
+    display: none;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 6px;
+    padding: 0 0 4px 12px;
+    box-sizing: border-box;
+}
+
+.openwebrx-mixer-channel.open .openwebrx-mixer-extra {
+    display: flex;
+}
+
+.openwebrx-mixer-channel.digital .openwebrx-mixer-extra .label,
+.openwebrx-mixer-channel.digital [data-channel=squelch],
+.openwebrx-mixer-channel.digital [data-channel=squelch] + .value,
+.openwebrx-mixer-channel.digital .openwebrx-mixer-open {
+    display: none;
+}
+
+.openwebrx-mixer-extra .openwebrx-button {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    line-height: 18px;
+}
+
 /* on a phone the receiver panel covers what would be the second column: one */
 @media (max-width: 600px) {
     .openwebrx-channels, .openwebrx-channels.many {

@@ -689,3 +689,23 @@ body[class*="theme-phosphor-"] #openwebrx-dialog-search-bookmarks .search-result
 body[class*="theme-phosphor-"] #openwebrx-dialog-search-bookmarks .search-results tr:nth-child(odd) {
     background-color: var(--ink-deep);
 }
+
+/* What is drawn for the zones and the mixer in colours of its own, in the one colour of the theme. */
+body[class*="theme-phosphor-"] .openwebrx-channel.picked {
+    box-shadow: inset 4px 0 0 0 var(--ink);
+}
+
+body[class*="theme-phosphor-"] .openwebrx-mixer-meter {
+    background-color: #000;
+    box-shadow: inset 0 0 0 1px var(--ink-line);
+}
+
+body[class*="theme-phosphor-"] .openwebrx-mixer-meter .key {
+    background-color: var(--ink-soft);
+}
+
+body[class*="theme-phosphor-"] .openwebrx-mixer-meter .key.open,
+body[class*="theme-phosphor-"] .openwebrx-mixer-meter .audio,
+body[class*="theme-phosphor-"] .openwebrx-mixer-meter .mark {
+    background-color: var(--ink);
+}

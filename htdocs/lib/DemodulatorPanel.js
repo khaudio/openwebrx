@@ -40,6 +40,11 @@ function DemodulatorPanel(el) {
     });
     el.on('click', '.openwebrx-squelch-auto', function() {
         if (!self.squelchAvailable()) return;
+        if (self.inZones()) {
+            // back to what it is if nobody sets it
+            Mixer.change('margin', Zones.USUAL.margin);
+            return;
+        }
         el.find('.openwebrx-squelch-slider').val(getLogSmeterValue(smeter_level) + self.getSquelchMargin());
         self.updateSquelch();
     });
@@ -151,11 +156,14 @@ DemodulatorPanel.prototype.setMode = function(requestedModulation, underlyingMod
     this.demodulator.on("frequencychange", updateFrequency);
     updateFrequency(this.demodulator.get_offset_frequency());
     var updateSquelch = function(squelch) {
-        // many channels at once: the receiver finds the level that fits, and this can only ask for more
-        var found = modulation === 'zones';
-        self.el.find('.openwebrx-squelch-slider')
-            .val(squelch)
-            .attr('title', found ? 'Squelch (automatic, and at least ' + squelch + ' dB)' : 'Squelch (' + squelch + ' dB)');
+        if (modulation === 'zones') {
+            self.showSquelch();
+        } else {
+            self.el.find('.openwebrx-squelch-slider')
+                .attr({min: -150, max: 0})
+                .val(squelch)
+                .attr('title', 'Squelch (' + squelch + ' dB)');
+        }
         self.updateHash();
     };
     this.demodulator.on('squelchchange', updateSquelch);
@@ -191,6 +199,9 @@ DemodulatorPanel.prototype.setMode = function(requestedModulation, underlyingMod
     this.updateButtons();
     this.updatePanels();
     this.updateHash();
+    // the slider says something else while many channels are listened to, and there is a mixer then
+    updateSquelch(this.demodulator.getSquelch());
+    Mixer.available(modulation === 'zones');
 };
 
 DemodulatorPanel.prototype.disableDigiMode = function() {
@@ -425,7 +436,26 @@ DemodulatorPanel.prototype.updateHash = function() {
     }).join(',');
 };
 
+DemodulatorPanel.prototype.inZones = function() {
+    return !!this.mode && this.mode.modulation === 'zones';
+};
+
+// Many channels at once: the receiver finds the noise, and what the slider says is how far over it
+// a channel has to stand to open. That is a number of its own, kept with what is set at the mixer,
+// and not the level a single channel is given.
+DemodulatorPanel.prototype.showSquelch = function() {
+    var margin = Zones.mix().margin;
+    this.el.find('.openwebrx-squelch-slider')
+        .attr({min: 0, max: 30})
+        .val(margin)
+        .attr('title', 'A channel opens ' + margin + ' dB over the noise');
+};
+
 DemodulatorPanel.prototype.updateSquelch = function() {
+    if (this.inZones()) {
+        Mixer.change('margin', parseInt(this.el.find(".openwebrx-squelch-slider").val()));
+        return;
+    }
     var sliderValue = parseInt(this.el.find(".openwebrx-squelch-slider").val());
     var demod = this.getDemodulator();
     if (demod) demod.setSquelch(sliderValue);

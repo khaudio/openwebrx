@@ -127,6 +127,7 @@ class CompiledAssetsController(GzipMixin, ModificationAwareController):
             "lib/Demodulator.js",
             "lib/DemodulatorPanel.js",
             "lib/Zones.js",
+            "lib/Mixer.js",
             "lib/BookmarkLocalStorage.js",
             "lib/BookmarkBar.js",
             "lib/BookmarkDialog.js",
