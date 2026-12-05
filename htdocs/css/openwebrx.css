@@ -1284,10 +1284,19 @@ img.openwebrx-mirror-img
     font-weight: bold;
 }
 
+/* The panel of the channels has the zones above the channels, not next to them the way the other
+   panels have their cards. */
+#openwebrx-panel-metadata-channels {
+    flex-direction: column;
+    align-items: stretch;
+}
+
 /* the zones of the receiver that have channels where it is: switched on and off by a touch */
 .openwebrx-zones {
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
+    align-items: flex-start;
     gap: 5px;
     max-width: 340px;
 }
