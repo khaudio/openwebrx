@@ -2,6 +2,7 @@ $(function(){
     $('.map-input').mapInput();
     $('.imageupload').imageUpload();
     $('.bookmarks').bookmarktable();
+    $('.zone-editor').zoneEditor();
     $('.wsjt-decoding-depths').wsjtDecodingDepthsInput();
     $('#waterfall_scheme').waterfallDropdown();
     $('#rf_gain').gainInput();

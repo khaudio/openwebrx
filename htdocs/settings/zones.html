@@ -1,0 +1,110 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+    <title>OpenWebRX+ Settings</title>
+    <link rel="shortcut icon" type="image/x-icon" href="../static/favicon.ico" />
+    <link rel="stylesheet" href="../static/css/bootstrap.min.css" />
+    <link rel="stylesheet" type="text/css" href="../static/css/admin.css" />
+    <script src="../compiled/settings.js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+${header}
+<div class="container">
+    ${breadcrumb}
+    <div class="row">
+        <h1 class="col-12">Zones</h1>
+    </div>
+    <div class="row">
+        <p class="col-12 zone-lead">
+            A zone is a list of channels, and every channel says how it is listened to. On the receiver page,
+            the mode <b>Zones</b> listens to every channel of the zones that are switched on there, all at once,
+            as far as they lie in the band the receiver is on.
+        </p>
+    </div>
+    <div class="zone-editor" data-zones="${zones}">
+        <div class="row">
+            <div class="col-md-4 zone-list-column">
+                <div class="list-group zone-list"></div>
+                <div class="zone-list-buttons">
+                    <button type="button" class="btn btn-primary zone-add">New zone</button>
+                    <button type="button" class="btn btn-secondary zone-import">Import...</button>
+                    <a class="btn btn-secondary zone-export-all" href="zones/export">Export all</a>
+                </div>
+            </div>
+            <div class="col-md-8 zone-detail"></div>
+        </div>
+        <div class="buttons container zone-save-bar">
+            <span class="zone-status"></span>
+            <button type="button" class="btn btn-secondary zone-discard" disabled>Discard changes</button>
+            <button type="button" class="btn btn-primary zone-save" disabled>Save</button>
+        </div>
+    </div>
+</div>
+<div class="modal" id="zoneImportModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5>Import channels</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="zone-import-source">
+                    <p>
+                        Choose a file that a program for radios has written (CHIRP, RadioReference, or any
+                        table with a column of frequencies), or paste or type a list: a frequency in MHz and
+                        a name on each line.
+                    </p>
+                    <div class="form-group">
+                        <input type="file" class="form-control-file zone-import-file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+                    </div>
+                    <div class="form-group">
+                        <textarea class="form-control zone-import-text" rows="8" spellcheck="false"
+                                  placeholder="462.5625 Ch 1&#10;462.5875 Ch 2&#10;162.550 Weather"></textarea>
+                    </div>
+                    <div class="form-group form-inline">
+                        <label for="zone-import-mode">Channels that name no mode are</label>
+                        <select class="form-control form-control-sm zone-import-mode" id="zone-import-mode"></select>
+                    </div>
+                </div>
+                <div class="zone-import-found" style="display: none;">
+                    <p class="zone-import-summary"></p>
+                    <div class="zone-import-preview"></div>
+                    <div class="zone-import-skipped"></div>
+                    <div class="zone-import-target"></div>
+                </div>
+                <div class="alert alert-danger zone-import-error" style="display: none;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-secondary zone-import-back" style="display: none;">Back</button>
+                <button type="button" class="btn btn-primary zone-import-read">Read</button>
+                <button type="button" class="btn btn-primary zone-import-add" style="display: none;">Add</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="zoneDeleteModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5>Please confirm</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="zone-delete-text"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger confirm">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

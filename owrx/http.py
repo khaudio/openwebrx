@@ -22,6 +22,7 @@ from owrx.controllers.settings.reporting import ReportingController
 from owrx.controllers.settings.backgrounddecoding import BackgroundDecodingController
 from owrx.controllers.settings.decoding import DecodingSettingsController
 from owrx.controllers.settings.bookmarks import BookmarksController
+from owrx.controllers.settings.zones import ZonesController
 from owrx.controllers.session import SessionController
 from owrx.controllers.profile import ProfileController
 from owrx.controllers.imageupload import ImageUploadController
@@ -190,6 +191,10 @@ class Router(object):
             RegexRoute(
                 "^/settings/bookmarks/(.+)$", BookmarksController, method="DELETE", options={"action": "delete"}
             ),
+            StaticRoute("/settings/zones", ZonesController),
+            StaticRoute("/settings/zones", ZonesController, method="POST", options={"action": "save"}),
+            StaticRoute("/settings/zones/read", ZonesController, method="POST", options={"action": "read"}),
+            StaticRoute("/settings/zones/export", ZonesController, options={"action": "export"}),
             StaticRoute("/settings/reporting", ReportingController),
             StaticRoute(
                 "/settings/reporting", ReportingController, method="POST", options={"action": "processFormData"}

@@ -204,3 +204,241 @@ h1 {
 .device-log-messages {
     max-height: 500px;
 }
+
+/* Zones: the lists of channels that are listened to at once. The zones on the left, the channels of
+   the one that is picked on the right, as a table that is written into. */
+.zone-lead {
+    max-width: 52rem;
+    margin: 0 auto 1.5rem;
+    text-align: center;
+}
+
+.zone-list {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.zone-item-name {
+    font-weight: bold;
+}
+
+.zone-item-on {
+    margin-left: .5rem;
+}
+
+.zone-item-what {
+    display: block;
+    opacity: .8;
+}
+
+.zone-item-wrong:not(.active) {
+    border-left: 4px solid #dc3545;
+}
+
+.zone-list-buttons {
+    margin: .75rem 0 1.5rem;
+}
+
+.zone-list-buttons .btn {
+    margin: 0 .25rem .25rem 0;
+}
+
+.zone-empty {
+    padding: 2rem 1rem;
+    text-align: center;
+}
+
+.zone-head {
+    display: flex;
+    gap: .5rem;
+    margin-bottom: .75rem;
+}
+
+.zone-head .zone-name {
+    flex: 1;
+    min-width: 8rem;
+    font-size: 1.25rem;
+    font-weight: bold;
+}
+
+.zone-head-buttons {
+    display: flex;
+    gap: .25rem;
+    flex: 0 0 auto;
+}
+
+.zone-on-row {
+    margin-bottom: .75rem;
+}
+
+.zone-system-row .zone-system {
+    max-width: 16rem;
+}
+
+.zone-channels {
+    margin: .75rem 0;
+}
+
+/* A line of the table: number, name, frequency, mode, tone, comment, and what can be done with it.
+   Not a table: on a narrow screen tone and comment go below the rest, and only where they are asked for. */
+.zone-channel {
+    display: grid;
+    grid-template-columns: 2rem minmax(6rem, 1.4fr) 7rem 7.5rem 5rem minmax(5rem, 1.6fr) auto;
+    gap: .25rem;
+    align-items: center;
+    margin-bottom: .25rem;
+}
+
+.zone-channel-head {
+    font-size: .8rem;
+    font-weight: bold;
+    opacity: .8;
+}
+
+.zone-channel-head span {
+    padding-left: .5rem;
+}
+
+.zone-channel-number {
+    text-align: right;
+    padding-right: .25rem;
+    font-size: .8rem;
+    opacity: .6;
+}
+
+.zone-channel [data-field=frequency] {
+    font-variant-numeric: tabular-nums;
+}
+
+.zone-channel-actions {
+    display: flex;
+    gap: .15rem;
+}
+
+.zone-channel-actions .btn {
+    min-width: 2rem;
+    padding-left: .35rem;
+    padding-right: .35rem;
+    line-height: 1.2;
+}
+
+.zone-channel-more {
+    display: none;
+}
+
+/* the line to go on in has nothing to move or to remove yet */
+.zone-channel-new .zone-channel-actions .btn {
+    visibility: hidden;
+}
+
+.zone-channel-new input, .zone-channel-new select {
+    opacity: .75;
+}
+
+.zone-status {
+    float: left;
+    padding: .375rem 0;
+    text-align: left;
+    max-width: 60%;
+}
+
+.zone-status-dirty {
+    color: #ffc107;
+}
+
+.zone-status-ok {
+    color: #28a745;
+}
+
+.zone-status-wrong {
+    color: #ff6b6b;
+}
+
+.zone-save-bar .btn.disabled, .zone-export.disabled {
+    pointer-events: auto;
+    cursor: not-allowed;
+}
+
+.zone-import-table td, .zone-import-table th {
+    padding: .2rem .5rem;
+}
+
+.zone-import-target .form-check {
+    margin-bottom: .35rem;
+}
+
+.zone-import-name {
+    display: inline-block;
+    width: 14rem;
+    margin-left: .5rem;
+}
+
+.zone-import-skipped ul {
+    margin: .25rem 0 0;
+    padding-left: 1.25rem;
+    font-size: .85rem;
+}
+
+@media (max-width: 767px) {
+    .zone-list {
+        max-height: 32vh;
+    }
+
+    .zone-head {
+        flex-wrap: wrap;
+    }
+
+    .zone-head .zone-name {
+        flex: 1 0 100%;
+    }
+
+    /* name, frequency, mode and what can be done; tone and comment below, where they are asked for */
+    .zone-channel {
+        grid-template-columns: minmax(0, 1fr) 6.4rem 5.6rem auto;
+    }
+
+    .zone-channel-number, .zone-channel-head .zone-channel-extra, .zone-channel-move {
+        display: none;
+    }
+
+    .zone-channel-head span:first-child {
+        display: none;
+    }
+
+    .zone-channel-more {
+        display: inline-block;
+    }
+
+    .zone-channel .zone-channel-extra {
+        display: none;
+    }
+
+    .zone-channel.open [data-field=tone] {
+        display: block;
+        grid-column: 1;
+        grid-row: 2;
+    }
+
+    .zone-channel.open [data-field=comment] {
+        display: block;
+        grid-column: 2 / -1;
+        grid-row: 2;
+    }
+
+    /* a phone makes the page larger to show a field with small writing, and does not make it smaller again */
+    .zone-editor input, .zone-editor select, .zone-editor textarea, #zoneImportModal input, #zoneImportModal textarea, #zoneImportModal select {
+        font-size: 16px;
+    }
+
+    .zone-channel .form-control-sm {
+        padding-left: .3rem;
+        padding-right: .3rem;
+    }
+
+    .zone-status {
+        float: none;
+        display: block;
+        max-width: none;
+        padding: 0 0 .35rem;
+    }
+}

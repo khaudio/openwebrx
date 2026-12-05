@@ -190,6 +190,7 @@ class CompiledAssetsController(GzipMixin, ModificationAwareController):
             "lib/settings/ImageUpload.js",
             "lib/BookmarkLocalStorage.js",
             "lib/settings/BookmarkTable.js",
+            "lib/settings/ZoneEditor.js",
             "lib/settings/WsjtDecodingDepthsInput.js",
             "lib/settings/WaterfallDropdown.js",
             "lib/settings/GainInput.js",

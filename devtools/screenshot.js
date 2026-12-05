@@ -6,7 +6,8 @@
 //
 // --before runs in the page before any of its own scripts do. --eval runs once the page has had --wait ms to
 // settle; --after is the time it gets to take effect. Pass scripts from a file ("$(cat script.js)"), or the
-// shell will eat every $ in them.
+// shell will eat every $ in them. --eval can be given several times: the scripts run one after the other, each
+// with --after ms to take effect, and one of them may take the browser to another page (to log in first, say).
 //
 // Needs node 22 or later (for its WebSocket) and Edge. Set EDGE to the browser if it is somewhere else;
 // any Chromium will do. Uses a throwaway browser profile, so it neither sees nor touches anybody's real browser.
@@ -29,7 +30,7 @@ const height = parseInt(opt("height", "800"));
 const scale = parseFloat(opt("scale", "1"));
 const wait = parseInt(opt("wait", "6000"));
 const after = parseInt(opt("after", "1500"));
-const script = opt("eval", "");
+const scripts = args.map((a, i) => a === "--eval" ? args[i + 1] : null).filter((a) => a);
 // --before runs in the page before any of its own scripts do, on every load
 const before = opt("before", "");
 const clip = opt("clip", "");
@@ -104,7 +105,7 @@ async function main() {
     if (before) await send("Page.addScriptToEvaluateOnNewDocument", { source: before });
     await send("Page.navigate", { url: url });
     await sleep(wait);
-    if (script) {
+    for (const script of scripts) {
         const result = await send("Runtime.evaluate", { expression: script, returnByValue: true, awaitPromise: true });
         if (result.exceptionDetails) logs.push("script failed: " + (result.exceptionDetails.exception || {}).description);
         else if (result.result && result.result.value !== undefined) console.log("script returned: " + JSON.stringify(result.result.value));
@@ -131,5 +132,5 @@ function finish(code) {
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* the browser may still hold on to it */ }
     process.exit(code);
 }
-setTimeout(() => { console.log("FAILED: took too long"); finish(1); }, wait + after + 45000);
+setTimeout(() => { console.log("FAILED: took too long"); finish(1); }, wait + after * Math.max(1, scripts.length) + 60000);
 main().then(() => sleep(300)).then(() => finish(0)).catch((e) => { console.log("FAILED: " + e.message); finish(1); });
