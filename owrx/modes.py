@@ -156,8 +156,6 @@ class Modes(object):
         AnalogMode("sam", "SAM", bandpass=Bandpass(-4000, 4000)),
         AnalogMode("bcfm", "BCFM", bandpass=None, ifRate=192000),
         AnalogMode("iq", "IQ", bandpass=Bandpass(0, 48000)),
-        # narrow FM on every channel a profile lists, all at once
-        AnalogMode("fmchannels", "FM Channels", bandpass=Bandpass(-5000, 5000)),
         AnalogMode("dmr", "DMR", bandpass=Bandpass(-6250, 6250), requirements=["digital_voice_digiham"], squelch=False),
         AnalogMode(
             "dstar", "D-Star", bandpass=Bandpass(-3250, 3250), requirements=["digital_voice_digiham"], squelch=False
@@ -204,6 +202,9 @@ class Modes(object):
         AnalogMode("drm", "DRM", bandpass=Bandpass(-5000, 5000), requirements=["drm"], squelch=False),
         AnalogMode("dab", "DAB", bandpass=None, ifRate=2048000, requirements=["dab"], squelch=False),
         AnalogMode("hdr", "HDR", bandpass=Bandpass(-200000, 200000), requirements=["hdradio"], squelch=False),
+        # narrow FM on every channel a profile lists, all at once. The last of the buttons: the others
+        # are about where one is tuned to, and this one is not, and its name fills half a row of them.
+        AnalogMode("fmchannels", "FM Channels", bandpass=Bandpass(-5000, 5000)),
         DigitalMode("bpsk31", "BPSK31", underlying=["usb"]),
         DigitalMode("bpsk63", "BPSK63", underlying=["usb"]),
         DigitalMode("rtty170", "RTTY-170 (45)", underlying=["usb", "lsb"]),
