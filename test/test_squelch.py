@@ -2,6 +2,7 @@ from owrx.squelch import AutoSquelch, toDb, SILENCE
 from unittest import TestCase
 
 A, B, C, D, E = 462550000, 462562500, 462575000, 462587500, 462600000
+SEVEN = [162400000 + n * 25000 for n in range(7)]
 
 
 def power(db):
@@ -13,12 +14,11 @@ class AutoSquelchTest(TestCase):
         self.now = 1000.0
         self.squelch = AutoSquelch([A, B, C, D, E], clock=lambda: self.now)
 
-    def measure(self, levels=None, seconds=0.25, **changed):
+    def measure(self, levels=None, seconds=0.25, noise=-60.0):
         """All channels at the level of the noise, but for those that are named."""
         self.now += seconds
         for channel in self.squelch.channels:
-            level = (levels or {}).get(channel, -60.0)
-            self.squelch.onPower(channel, power(level))
+            self.squelch.onPower(channel, power((levels or {}).get(channel, noise)))
 
     def testDecibels(self):
         self.assertAlmostEqual(toDb(1.0), 0.0)
@@ -32,11 +32,11 @@ class AutoSquelchTest(TestCase):
         self.assertIsNone(self.squelch.strongest())
 
     def testAChannelThatHasNotBeenMeasuredStaysClosed(self):
-        self.squelch.onPower(A, power(-60))
+        self.squelch.onPower(A, power(-60.0))
         self.assertIsNotNone(self.squelch.threshold(A))
         self.assertIsNone(self.squelch.threshold(B))
 
-    def testTheNoiseIsWhatMostChannelsAreAt(self):
+    def testTheNoiseIsWhatTheQuietestChannelIsAt(self):
         self.measure()
         self.assertAlmostEqual(self.squelch.noise(), -60.0)
         self.assertAlmostEqual(self.squelch.threshold(A), -60.0 + AutoSquelch.OPEN)
@@ -51,73 +51,107 @@ class AutoSquelchTest(TestCase):
         self.assertAlmostEqual(self.squelch.threshold(A), -60.0 + AutoSquelch.OPEN)
         self.assertGreater(-35.0, self.squelch.threshold(B))
 
-    def testTwoChannelsInUseOutOfFive(self):
-        self.measure({A: -30.0, D: -40.0})
-        self.assertAlmostEqual(self.squelch.noise(), -60.0)
+    def testMostChannelsInUseAtOnce(self):
+        # Weather radio as it was found on the air: four of seven channels have a station that never
+        # stops. Taking what half of the channels are below for the noise made a station the noise,
+        # and only the strongest of them was heard.
+        squelch = AutoSquelch(SEVEN, clock=lambda: self.now)
+        stations = {SEVEN[0]: -42.0, SEVEN[1]: -30.0, SEVEN[2]: -37.0, SEVEN[6]: -41.0}
+        for _ in range(2400):
+            self.now += 0.25
+            for channel in SEVEN:
+                squelch.onPower(channel, power(stations.get(channel, -60.0)))
+        self.assertAlmostEqual(squelch.noise(), -60.0)
+        for channel, level in stations.items():
+            self.assertAlmostEqual(squelch.over(channel), level + 60.0)
+            self.assertGreater(level, squelch.threshold(channel))
+        self.assertLess(-60.0, squelch.threshold(SEVEN[3]))
 
     def testFollowsTheGainAtOnce(self):
-        self.measure()
-        # the gain of the SDR is turned up by 12 dB: everything is, and nothing opens
-        self.measure({channel: -48.0 for channel in self.squelch.channels})
-        self.assertAlmostEqual(self.squelch.noise(), -48.0)
-        self.assertGreater(self.squelch.threshold(A), -48.0)
-        self.measure({channel: -70.0 for channel in self.squelch.channels})
-        self.assertAlmostEqual(self.squelch.threshold(A), -70.0 + AutoSquelch.OPEN)
+        for _ in range(100):
+            self.measure()
+        # the gain of the SDR goes up by 15 dB: so does everything, noise included
+        self.measure(noise=-45.0)
+        self.assertAlmostEqual(self.squelch.noise(), -45.0)
+        for channel in self.squelch.channels:
+            self.assertAlmostEqual(self.squelch.over(channel), 0.0)
+            self.assertLess(-45.0, self.squelch.threshold(channel))
 
     def testAChannelThatTransmitsAllTheTimeIsHeardAllTheTime(self):
-        # a broadcast, say: whoever listed it wants to hear it, however long it goes on
-        for _ in range(int(2 * AutoSquelch.WINDOW / 0.25)):
-            self.measure({C: -40.0})
-        self.assertLess(self.squelch.threshold(C), -40.0)
+        for _ in range(2400):
+            self.measure({B: -40.0})
+        # ten minutes of it, and it has not become the noise of its channel
+        self.assertAlmostEqual(self.squelch.over(B), 20.0)
+        self.assertGreater(-40.0, self.squelch.threshold(B))
+
+    def testAChannelThatIsAlwaysALittleNoisierIsNotSomebody(self):
+        # the edge of a filter, a spur: its own noise, which it has to stand out of like any other
+        for _ in range(100):
+            self.measure({B: -58.0})
+        self.assertAlmostEqual(self.squelch.over(B), 0.0)
+        self.assertAlmostEqual(self.squelch.threshold(B), -58.0 + AutoSquelch.OPEN)
         self.assertAlmostEqual(self.squelch.threshold(A), -60.0 + AutoSquelch.OPEN)
+        # more than that is not noise but somebody weak
+        for _ in range(100):
+            self.measure({C: -55.0})
+        self.assertAlmostEqual(self.squelch.over(C), 5.0)
 
     def testAChannelThatIsBeingHeardHasLessToReach(self):
-        self.measure({B: -55.5})
-        # not enough to begin to be heard
-        self.assertGreater(self.squelch.threshold(B), -55.5)
-        self.measure({B: -50.0})
-        self.assertLess(self.squelch.threshold(B), -50.0)
-        # it wavers: heard already, it stays
-        self.measure({B: -55.5})
-        self.assertLess(self.squelch.threshold(B, heard=True), -55.5)
-        self.assertAlmostEqual(self.squelch.threshold(B, heard=True), -60.0 + AutoSquelch.HOLD)
-        # until it is as good as gone
-        self.measure({B: -58.0})
-        self.assertGreater(self.squelch.threshold(B, heard=True), -58.0)
+        self.measure()
+        opens = self.squelch.threshold(A)
+        goesOn = self.squelch.threshold(A, heard=True)
+        self.assertAlmostEqual(opens - goesOn, AutoSquelch.HYSTERESIS)
+        # a signal between the two: not enough to begin, enough to go on
+        self.assertLess(-54.0, opens)
+        self.assertGreater(-54.0, goesOn)
 
-    def testOneChannelForgetsWhatWasLongAgo(self):
-        squelch = AutoSquelch([A], clock=lambda: self.now)
-        squelch.onPower(A, power(-80))
-        for _ in range(int(AutoSquelch.WINDOW / 0.25) + 80):
-            self.now += 0.25
-            squelch.onPower(A, power(-60))
-        # that it was lower once, longer ago than is looked back, does not count
-        self.assertAlmostEqual(squelch.noise(), -60.0)
+    def testTheListenerSaysHowFarAChannelHasToStandOut(self):
+        self.measure()
+        self.assertAlmostEqual(self.squelch.threshold(A, margin=3.0), -57.0)
+        self.assertAlmostEqual(self.squelch.threshold(A, margin=20.0), -40.0)
+        # what is being heard goes on a little below that, but never down in the noise
+        self.assertAlmostEqual(self.squelch.threshold(A, heard=True, margin=20.0), -44.0)
+        self.assertAlmostEqual(self.squelch.threshold(A, heard=True, margin=3.0), -59.0)
+        self.assertAlmostEqual(self.squelch.threshold(A, heard=True, margin=0.5), -59.5)
+
+    def testWhereFewChannelsCanBeHeardLessIsAsked(self):
+        # thirty channels that open on a moment of noise are a nuisance, two are not
+        self.assertEqual(self.squelch.margins(8.0, 30)[0], 8.0)
+        self.assertEqual(self.squelch.margins(8.0, 8)[0], 6.0)
+        self.assertEqual(self.squelch.margins(8.0, 2)[0], 4.0)
+        self.assertEqual(self.squelch.margins(8.0, None)[0], 8.0)
+        # but no less than a little, unless the listener has asked for less than that anyway
+        self.assertEqual(self.squelch.margins(5.0, 1)[0], 3.0)
+        self.assertEqual(self.squelch.margins(2.0, 1)[0], 2.0)
 
     def testOfTwoChannelsTheFreeOneIsTheNoise(self):
         squelch = AutoSquelch([A, B], clock=lambda: self.now)
-        squelch.onPower(A, power(-30))
-        squelch.onPower(B, power(-60))
+        squelch.onPower(A, power(-30.0))
+        squelch.onPower(B, power(-60.0))
         self.assertAlmostEqual(squelch.noise(), -60.0)
-        self.assertLess(squelch.threshold(A), -30.0)
+        self.assertAlmostEqual(squelch.over(A), 30.0)
 
     def testOneChannelIsComparedWithWhatItWasLikeBefore(self):
         squelch = AutoSquelch([A], clock=lambda: self.now)
-        squelch.onPower(A, power(-60))
-        self.now += 5
-        squelch.onPower(A, power(-35))
+        squelch.onPower(A, power(-60.0))
+        self.now += 20
+        squelch.onPower(A, power(-35.0))
         self.assertAlmostEqual(squelch.noise(), -60.0)
-        self.assertLess(squelch.threshold(A), -35.0)
+        self.assertAlmostEqual(squelch.over(A), 25.0)
+
+    def testOneChannelForgetsWhatWasLongAgo(self):
+        squelch = AutoSquelch([A], clock=lambda: self.now)
+        squelch.onPower(A, power(-80.0))
+        self.now += AutoSquelch.WINDOW + 2 * AutoSquelch.STRETCH
+        squelch.onPower(A, power(-60.0))
+        self.assertAlmostEqual(squelch.noise(), -60.0)
 
     def testAChannelThatIsNotListenedToIsIgnored(self):
-        self.squelch.onPower(123, power(-10))
+        self.squelch.onPower(999, power(-10.0))
         self.assertIsNone(self.squelch.strongest())
 
     def testNothingAtAllIsNotAMeasurement(self):
         self.measure()
-        # no samples for a moment: that is not how quiet the band is
-        for channel in (A, B, C):
-            self.squelch.onPower(channel, 0.0)
-        self.squelch.onPower(D, float("nan"))
+        self.squelch.onPower(A, 0.0)
+        self.assertAlmostEqual(self.squelch.level(A), -60.0)
         self.assertAlmostEqual(self.squelch.noise(), -60.0)
-        self.assertAlmostEqual(self.squelch.level(D), -60.0)
