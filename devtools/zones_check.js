@@ -136,7 +136,7 @@
         {name: 'Voice', frequency: 769743750, mode: 'p25p2'}
     ]), site);
     var exported = await (await fetch('zones/export?zone=' + (site ? site.id : ''), {credentials: 'same-origin'})).text();
-    check('a zone is written out as a table that is read back', exported.split('\r\n')[0] === 'Zone,Name,Frequency,Mode,Tone,Comment'
+    check('a zone is written out as a table that is read back', exported.split('\r\n')[0] === 'Zone,Name,Frequency,Mode,Tone,Comment,Level,Squelch'
         && exported.indexOf('Zone check site,Control,769.24375,P25 Phase 2,NAC123,"first, of two"') > 0, exported);
 
     // ---- and away with it again

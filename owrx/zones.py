@@ -15,6 +15,7 @@ import copy
 import csv
 import io
 import json
+import math
 import os
 import re
 import threading
@@ -62,6 +63,15 @@ LONGEST_NAME = 40
 LONGEST_TONE = 20
 LONGEST_COMMENT = 120
 LOWEST, HIGHEST = 10_000, 30_000_000_000
+
+# What can be set for a channel at the mixer, with what it is if nobody sets it and how far it goes.
+# "level" is how loud the channel is in the mix, in dB; "squelch" is how much further than the others
+# it has to stand out of the noise to be heard, in dB.
+CHANNEL_SETTINGS = {"level": (0.0, -30.0, 12.0), "squelch": (0.0, -10.0, 30.0)}
+# And for all of what a listener hears: how far a channel has to stand out of the noise to be heard
+# (dB), how long it stays open after what was on it has gone (seconds), whether the sum is turned
+# down by how many are talking, and where the limiter keeps it (dB below full scale; None: no limiter).
+MIX_SETTINGS = {"margin": (8.0, 0.0, 40.0), "hold": (0.0, 0.0, 5.0), "limit": (-3.0, -24.0, 0.0)}
 
 
 def _plain(text) -> str:
@@ -132,6 +142,16 @@ def _text(value, longest: int) -> str:
     text = "" if value is None else str(value)
     text = "".join(c if c.isprintable() else " " for c in text)
     return re.sub(r"\s+", " ", text).strip()[:longest]
+
+
+def _number(value):
+    """A number as somebody wrote it ("-6", "+3.5 dB", 4), or None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return round(float(value), 1) if math.isfinite(value) else None
+    match = re.match(r"^\s*([+-]?[0-9]+(?:[.,][0-9]+)?)\s*(?:dB)?\s*$", str(value), re.IGNORECASE)
+    return round(float(match.group(1).replace(",", ".")), 1) if match else None
 
 
 def _slug(name: str) -> str:
@@ -218,6 +238,14 @@ def clean(data):
                 value = _text(entry.get(key), longest)
                 if value:
                     channel[key] = value
+            for key, (usual, least, most) in CHANNEL_SETTINGS.items():
+                value = _number(entry.get(key))
+                if value is None and _text(entry.get(key), 20):
+                    wrong(z, c, key, "This is not a number of dB.")
+                elif value is not None and not least <= value <= most:
+                    wrong(z, c, key, "This has to be between {:g} and {:g} dB.".format(least, most))
+                elif value is not None and value != usual:
+                    channel[key] = value
             zone["channels"].append(channel)
         zones.append(zone)
     return zones, errors
@@ -233,6 +261,8 @@ COLUMNS = {
     "zone": ("zone", "group", "bank", "category", "agency category", "system"),
     "tone": ("pl output tone", "output tone", "rx tone", "ctcss decode", "ctcss", "pl", "tone"),
     "comment": ("comment", "comments", "notes", "note", "description", "tag"),
+    "level": ("level", "gain", "volume"),
+    "squelch": ("squelch", "squelch offset", "sql"),
 }
 
 
@@ -332,6 +362,10 @@ def importText(text: str, mode: str = None) -> dict:
                 channel["tone"] = _text(tone, LONGEST_TONE)
             if _text(cell("comment"), LONGEST_COMMENT):
                 channel["comment"] = _text(cell("comment"), LONGEST_COMMENT)
+            for key, (usual, least, most) in CHANNEL_SETTINGS.items():
+                value = _number(cell(key))
+                if value is not None and value != usual:
+                    channel[key] = max(least, min(most, value))
             add(_text(cell("zone"), LONGEST_NAME), channel)
     else:
         def channelEach(parts):
@@ -385,12 +419,14 @@ def exportCsv(zones: list) -> str:
     """Zones as a table that importText reads back, and that programs for radios can take."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(["Zone", "Name", "Frequency", "Mode", "Tone", "Comment"])
+    writer.writerow(["Zone", "Name", "Frequency", "Mode", "Tone", "Comment", "Level", "Squelch"])
     for zone in zones:
         for channel in zone["channels"]:
             writer.writerow([
                 zone["name"], channel.get("name", ""), formatMHz(channel["frequency"]),
                 MODES[channel["mode"]].name, channel.get("tone", ""), channel.get("comment", ""),
+                "{:g}".format(channel["level"]) if "level" in channel else "",
+                "{:g}".format(channel["squelch"]) if "squelch" in channel else "",
             ])
     return out.getvalue()
 
@@ -403,26 +439,105 @@ def switchedOn(zones: list, selected=None) -> list:
     return [zone for zone in zones if zone["id"] in wanted]
 
 
-def candidates(zones: list, selected=None, supported=None) -> list:
+def parseMix(text) -> dict:
+    """
+    What a listener has set for what they hear, from what their page sends, with everything in it
+    that is not what it should be left out or put within its limits. Nothing a page can send here
+    makes more than a mix: which channels of the zones are heard, how loud, and how easily.
+
+      picks    {zone: [frequency, ...]}  the channels of a zone that are picked: only those are heard
+      mutes    [frequency, ...]          channels that are not heard for now
+      open     [frequency, ...]          channels that are heard whether somebody is on them or not
+      levels   {frequency: dB}           how loud a channel is in the mix, where the zone's own is not wanted
+      squelch  {frequency: dB}           how much further it has to stand out, likewise
+      margin, hold, auto, limit          see MIX_SETTINGS
+      meters   whether the page shows meters, and wants to be told what they show
+    """
+    mix = {key: usual for key, (usual, _, _) in MIX_SETTINGS.items()}
+    mix.update(auto=True, meters=False, picks={}, mutes=set(), open=set(), levels={}, squelch={})
+    try:
+        given = json.loads(text) if isinstance(text, str) else text
+    except ValueError:
+        given = None
+    if not isinstance(given, dict):
+        return mix
+
+    def frequencies(value):
+        if not isinstance(value, list):
+            return set()
+        return {f for f in value[:MOST_CHANNELS] if isinstance(f, int) and not isinstance(f, bool)}
+
+    for key, (usual, least, most) in MIX_SETTINGS.items():
+        value = given.get(key)
+        if key == "limit" and key in given and value is None:
+            mix[key] = None
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            mix[key] = max(least, min(most, float(value)))
+    for key in ("auto", "meters"):
+        if isinstance(given.get(key), bool):
+            mix[key] = given[key]
+    if isinstance(given.get("picks"), dict):
+        for zone, picked in list(given["picks"].items())[:MOST_ZONES]:
+            if isinstance(zone, str) and frequencies(picked):
+                mix["picks"][zone] = frequencies(picked)
+    mix["mutes"] = frequencies(given.get("mutes"))
+    mix["open"] = frequencies(given.get("open"))
+    for key, (usual, least, most) in CHANNEL_SETTINGS.items():
+        target = "levels" if key == "level" else key
+        if isinstance(given.get(target), dict):
+            for frequency, value in list(given[target].items())[:MOST_CHANNELS]:
+                try:
+                    frequency = int(frequency)
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+                    mix[target][frequency] = max(least, min(most, float(value)))
+    return mix
+
+
+def candidates(zones: list, selected=None, supported=None, mix: dict = None) -> list:
     """
     The channels of the zones that are switched on, in the order of the zones, each frequency once:
     a channel that is in two zones is listened to once, and where two zones want the same frequency
     in different modes, the first has it. With `supported`, only channels in those modes.
+
+    With what the listener has set (`mix`), each channel says what that makes of it:
+      heard    whether it is in what the listener hears: a zone with channels that are picked is
+               heard on those only, and a channel that is muted not at all
+      run      whether anything is done with it. A decoder is only run for a channel that is picked,
+               or in a zone where none is; an analog channel always, so that it can be seen when
+               somebody is on it.
     """
+    mix = mix if mix is not None else parseMix(None)
     seen = set()
     result = []
     for zone in switchedOn(zones, selected):
+        picks = mix["picks"].get(zone["id"], set()) & {channel["frequency"] for channel in zone["channels"]}
         for channel in zone["channels"]:
-            if channel["frequency"] in seen:
+            frequency = channel["frequency"]
+            if frequency in seen:
                 continue
             if supported is not None and channel["mode"] not in supported:
                 continue
-            seen.add(channel["frequency"])
-            entry = dict(channel, zone=zone["name"])
+            seen.add(frequency)
+            entry = dict(channel, zone=zone["name"], id=zone["id"])
             if zone.get("system"):
                 entry["system"] = zone["system"]
+            entry["picked"] = frequency in picks
+            wanted = not picks or frequency in picks
+            entry["muted"] = frequency in mix["mutes"]
+            entry["heard"] = wanted and not entry["muted"]
+            entry["run"] = wanted or MODES[channel["mode"]].decoder is None
+            entry["open"] = frequency in mix["open"]
+            entry["level"] = mix["levels"].get(frequency, channel.get("level", 0.0))
+            entry["squelch"] = mix["squelch"].get(frequency, channel.get("squelch", 0.0))
             result.append(entry)
     return result
+
+
+def structure(channels: list) -> list:
+    """What of a list of channels a bank has to be built anew for when it changes: the rest it can be told."""
+    return [(c["frequency"], c["mode"], c.get("system"), c.get("run", True)) for c in channels]
 
 
 def inBand(channels: list, center: int, rate: int, margin: int = 0) -> list:
@@ -430,11 +545,14 @@ def inBand(channels: list, center: int, rate: int, margin: int = 0) -> list:
 
 
 def afford(channels: list, budget: int = BUDGET):
-    """As many of the channels, from the first, as can be listened to at once, and how many are left out."""
+    """
+    As many of the channels, from the first, as can be listened to at once, and how many are left out.
+    A channel that nothing is done with costs nothing.
+    """
     taken = []
     spent = 0
     for channel in channels:
-        cost = MODES[channel["mode"]].cost
+        cost = MODES[channel["mode"]].cost if channel.get("run", True) else 0
         if spent + cost > budget:
             continue
         spent += cost

@@ -4,7 +4,7 @@ import os
 import tempfile
 
 from owrx.zones import MODES, BUDGET, parseMode, parseFrequency, formatMHz, clean, importText, exportCsv, \
-    candidates, inBand, afford, summary, switchedOn, Zones
+    candidates, inBand, afford, summary, switchedOn, parseMix, structure, Zones
 
 
 def zone(name, channels, **more):
@@ -109,6 +109,21 @@ class CleanTest(TestCase):
         self.assertEqual(zones[0]["name"], "A [31m B")
         self.assertEqual(len(zones[0]["channels"][0]["name"]), 40)
 
+    def testHowLoudAChannelIsAndHowEasilyItOpens(self):
+        zones, errors = clean([{"name": "A", "channels": [
+            {"frequency": "462.5625", "mode": "fm", "level": "-6 dB", "squelch": 3},
+            {"frequency": "462.5875", "mode": "fm", "level": 0, "squelch": ""},
+        ]}])
+        self.assertEqual(errors, [])
+        self.assertEqual(zones[0]["channels"], [
+            {"name": "", "frequency": 462562500, "mode": "fm", "level": -6.0, "squelch": 3.0},
+            {"name": "", "frequency": 462587500, "mode": "fm"},
+        ])
+        _, errors = clean([{"name": "A", "channels": [
+            {"frequency": "462.5625", "mode": "fm", "level": "loud"}, {"frequency": "462.5875", "mode": "fm", "squelch": 99},
+        ]}])
+        self.assertEqual([(e["channel"], e["field"]) for e in errors], [(0, "level"), (1, "squelch")])
+
     def testWhatIsNoListOfZones(self):
         for data in [None, {}, "zones", 5]:
             self.assertTrue(clean(data)[1])
@@ -199,12 +214,12 @@ class ImportTest(TestCase):
         zones, errors = clean([
             {"name": "Rail, north", "channels": [
                 {"name": "Road", "frequency": "160.650", "mode": "fm", "comment": 'the "main"'},
-                {"name": "Yard", "frequency": "161.100", "mode": "nxdn48", "tone": "D023"}]},
+                {"name": "Yard", "frequency": "161.100", "mode": "nxdn48", "tone": "D023", "level": -6, "squelch": 2.5}]},
             {"name": "Site", "channels": [{"name": "", "frequency": "769.24375", "mode": "p25p2"}]},
         ])
         self.assertEqual(errors, [])
         text = exportCsv(zones)
-        self.assertTrue(text.startswith("Zone,Name,Frequency,Mode,Tone,Comment\r\n"))
+        self.assertTrue(text.startswith("Zone,Name,Frequency,Mode,Tone,Comment,Level,Squelch\r\n"))
         back = importText(text)
         self.assertEqual(back["skipped"], [])
         self.assertEqual([z["name"] for z in back["zones"]], ["Rail, north", "Site"])
@@ -243,6 +258,62 @@ class ListeningTest(TestCase):
         here = inBand(channels, 465000000, 10000000, 10000)
         self.assertEqual([c["frequency"] for c in here], [462562500, 462587500, 467562500])
         self.assertEqual(inBand(channels, 465000000, 4000000, 10000), [])
+
+    def testAZoneWithChannelsThatArePickedIsHeardOnThoseOnly(self):
+        mix = parseMix({"picks": {"gmrs": [462587500], "site": [769743750, 1]}})
+        channels = {c["frequency"]: c for c in candidates([GMRS, FRS, SITE], ["gmrs", "frs", "site"], None, mix)}
+        self.assertEqual([f for f, c in channels.items() if c["heard"]], [462587500, 467587500, 769743750])
+        self.assertTrue(channels[462587500]["picked"])
+        self.assertFalse(channels[462562500]["picked"])
+        # a zone in which nothing is picked is heard as it was
+        self.assertTrue(channels[467587500]["heard"])
+        # an analog channel that is not heard still runs, so that it shows when somebody is on it;
+        # a decoder is only run for what is heard
+        self.assertTrue(channels[462562500]["run"])
+        self.assertEqual([c["run"] for c in channels.values() if c["mode"] == "p25p2"], [False, True])
+        # picks of a channel that is not in the zone do not make the zone go quiet
+        mix = parseMix({"picks": {"gmrs": [123]}})
+        self.assertTrue(all(c["heard"] for c in candidates([GMRS], ["gmrs"], None, mix)))
+
+    def testAChannelThatIsMutedIsNotHeardAndGoesOn(self):
+        mix = parseMix({"mutes": [462562500, 769243750]})
+        channels = {c["frequency"]: c for c in candidates([GMRS, SITE], ["gmrs", "site"], None, mix)}
+        self.assertEqual((channels[462562500]["muted"], channels[462562500]["heard"]), (True, False))
+        # its decoder keeps running: it is to be heard again at a touch
+        self.assertTrue(channels[769243750]["run"])
+        self.assertFalse(channels[769243750]["heard"])
+
+    def testWhatTheListenerSetsForAChannelGoesBeforeWhatItsZoneSays(self):
+        zones, _ = clean([{"name": "A", "channels": [
+            {"frequency": "462.5625", "mode": "fm", "level": -6, "squelch": 3}, {"frequency": "462.5875", "mode": "fm"}]}])
+        plain = candidates(zones, ["a"])
+        self.assertEqual([(c["level"], c["squelch"], c["open"]) for c in plain], [(-6.0, 3.0, False), (0.0, 0.0, False)])
+        mix = parseMix({"levels": {"462562500": 2}, "squelch": {"462587500": -4}, "open": [462587500]})
+        mine = candidates(zones, ["a"], None, mix)
+        self.assertEqual([(c["level"], c["squelch"], c["open"]) for c in mine], [(2.0, 3.0, False), (0.0, -4.0, True)])
+
+    def testOnlyWhatMakesSenseIsTakenFromAPage(self):
+        mix = parseMix('{"margin": 99, "hold": -1, "limit": null, "auto": "yes", "meters": true, "picks": {"a": "all", "b": [1.5, true, 7]},'
+                       ' "mutes": [3, "4"], "levels": {"5": 100, "x": 1, "6": "loud"}, "squelch": [], "more": 1}')
+        self.assertEqual(mix, {"margin": 40.0, "hold": 0.0, "limit": None, "auto": True, "meters": True,
+                               "picks": {"b": {7}}, "mutes": {3}, "open": set(), "levels": {5: 12.0}, "squelch": {}})
+        for nothing in [None, "", "{", "[]", "5", 5]:
+            self.assertEqual(parseMix(nothing)["margin"], 8.0)
+            self.assertEqual(parseMix(nothing)["limit"], -3.0)
+
+    def testWhatABankHasToBeBuiltAnewFor(self):
+        before = structure(candidates([GMRS, SITE], ["gmrs", "site"]))
+        # how loud, how easily, muted or not: told to the bank that is there
+        mix = parseMix({"mutes": [462562500], "levels": {"462587500": -3}, "margin": 5, "picks": {"gmrs": [462587500]}})
+        self.assertEqual(structure(candidates([GMRS, SITE], ["gmrs", "site"], None, mix)), before)
+        # a decoder more or less: built anew
+        mix = parseMix({"picks": {"site": [769743750]}})
+        self.assertNotEqual(structure(candidates([GMRS, SITE], ["gmrs", "site"], None, mix)), before)
+
+    def testAChannelNothingIsDoneWithCostsNothing(self):
+        digital = [{"frequency": 851000000 + n * 12500, "mode": "p25p2", "run": n < 2} for n in range(12)]
+        taken, left = afford(digital)
+        self.assertEqual((len(taken), left), (12, 0))
 
     def testNoMoreThanAMachineCanCarry(self):
         fm = [{"frequency": 462000000 + n * 12500, "mode": "fm"} for n in range(60)]

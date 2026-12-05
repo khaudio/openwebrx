@@ -69,6 +69,8 @@ class AudioMixer:
         self.peaks = {}
         self.outPeak = 0.0
         self.reduction = 0.0
+        # the most of each since somebody last took a look (takeMeters)
+        self.most_seen = [{}, 0.0, 0.0]
 
     def setGain(self, source, gain: float) -> None:
         with self.condition:
@@ -86,6 +88,22 @@ class AudioMixer:
     def meters(self):
         """How loud each source and the sum were in the last tick (of full scale), and the limiter's reduction in dB."""
         return dict(self.peaks), self.outPeak, self.reduction
+
+    def takeMeters(self):
+        """
+        The most each source, the sum and the limiter's reduction were at since this was last asked:
+        a meter that is looked at five times a second shows what was loudest in between.
+        """
+        seen, self.most_seen = self.most_seen, [{}, 0.0, 0.0]
+        return seen[0], seen[1], seen[2]
+
+    def _seen(self):
+        seen = self.most_seen
+        for source, peak in self.peaks.items():
+            if peak > seen[0].get(source, 0.0):
+                seen[0][source] = peak
+        seen[1] = max(seen[1], self.outPeak)
+        seen[2] = max(seen[2], self.reduction)
 
     def feed(self, source, data: bytes) -> None:
         with self.condition:
@@ -121,7 +139,9 @@ class AudioMixer:
         count = self.perTick // 2
         if not pieces:
             self.peaks = {}
-            return self._out(None)
+            data = self._out(None)
+            self._seen()
+            return data
 
         total = None
         peaks = {}
@@ -152,8 +172,10 @@ class AudioMixer:
                     total[i] += int(sample * gain)
         self.peaks = peaks
         if total is None:
-            # all of them left out
-            total = [0] * count
+            # all of them left out: that is nothing, not silence that somebody would have to be sent
+            data = self._out(None)
+            self._seen()
+            return data
 
         share = 1.0 / math.sqrt(talking) if self.auto and talking > 1 else 1.0
         if share != 1.0 or self.share != 1.0:
@@ -162,7 +184,9 @@ class AudioMixer:
             step = (share - start) / count
             total = [int(sample * (start + step * (i + 1))) for i, sample in enumerate(total)]
             self.share = share
-        return self._out(total)
+        data = self._out(total)
+        self._seen()
+        return data
 
     def _out(self, total):
         """What goes out now that this tick has been added up: itself, or, with a limiter, the one before it."""

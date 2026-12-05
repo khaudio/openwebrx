@@ -60,7 +60,7 @@ class ZoneChannelsTest(TestCase):
     def channels(self, decodes=True, **props):
         with patch("owrx.dsp.FeatureDetector") as detector:
             detector.return_value.is_available.return_value = decodes
-            return DspManager._zoneChannels(SimpleNamespace(props=props))
+            return DspManager._zoneChannels(SimpleNamespace(props=props))[0]
 
     def testWhatIsOnByItselfForAListenerWhoHasNotChosen(self):
         self.assertEqual([c["frequency"] for c in self.channels()], [462562500, 462587500])
@@ -77,6 +77,13 @@ class ZoneChannelsTest(TestCase):
         channels = self.channels(zones="handhelds,tower")
         self.assertEqual([(c["frequency"], c["mode"]) for c in channels],
                          [(462562500, "fm"), (462587500, "fm"), (118300000, "am")])
+
+    def testWhatTheListenerHasPickedAndMuted(self):
+        channels = self.channels(zones="handhelds,site", zone_mix='{"picks": {"handhelds": [462587500]}, "mutes": [851012500]}')
+        self.assertEqual([(c["frequency"], c["heard"], c["run"]) for c in channels],
+                         [(462562500, False, True), (462587500, True, True), (851012500, False, True)])
+        # and what nobody would send does no harm
+        self.assertEqual(len(self.channels(zones="handhelds", zone_mix="not a mix")), 2)
 
     def testNoDigitalChannelsWithoutADecoder(self):
         self.assertEqual(self.channels(decodes=False, zones="site,handhelds"), self.channels())
@@ -183,6 +190,19 @@ class DigitalSlicesTest(TestCase):
             bank.stop()
         self.assertEqual(bank.slices, [])
 
+    def testADigitalChannelThatIsNotPickedHasNoDecoder(self):
+        # a system of many channels of which two are listened to: only those cost anything
+        bank = ZoneBank([dict(digital(A), run=False, heard=False), digital(B), dict(digital(C), run=False, heard=False)], budget=6)
+        try:
+            bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
+            self.assertEqual(bank.listening, [A, B, C])
+            self.assertEqual(len(bank.branches), 1)
+            lines = bank._table()["channels"]
+            self.assertEqual([line.get("off", False) for line in lines], [True, False, True])
+            self.assertNotIn("more", bank._table())
+        finally:
+            bank.stop()
+
     def testNoMoreChannelsThanCanBeCarried(self):
         # room for two decoders
         bank = ZoneBank([digital(A), digital(B), digital(C)], budget=12)
@@ -257,11 +277,12 @@ class Receiving(TestCase):
         self.bank.setWriter(self.audio)
         self.heard = bytearray()
         self.tables = []
+        self.meters = []
         self.sdr = Buffer(Format.COMPLEX_FLOAT)
         self.stopped = Event()
         self.threads = [
             Thread(target=self.collect, args=(self.audioReader, self.heard.extend), daemon=True),
-            Thread(target=self.collect, args=(self.metaReader, lambda d: self.tables.append(pickle.loads(d))), daemon=True),
+            Thread(target=self.collect, args=(self.metaReader, self.told), daemon=True),
         ]
         for thread in self.threads:
             thread.start()
@@ -271,6 +292,10 @@ class Receiving(TestCase):
         self.bank.stop()
         self.audioReader.stop()
         self.metaReader.stop()
+
+    def told(self, data):
+        said = pickle.loads(data)
+        (self.meters if "meters" in said else self.tables).append(said)
 
     @staticmethod
     def collect(reader, take):
@@ -335,7 +360,8 @@ class FmChannelsTest(Receiving):
             {"frequency": F1, "mode": "FM", "name": "One", "active": False},
             {"frequency": F2, "mode": "FM", "active": False},
             {"frequency": F3, "mode": "FM", "active": False},
-        ]})
+        # three channels can be heard: of so few, less is asked than of many
+        ], "margin": [4.0, 1.0]})
         self.assertEqual(self.bank.selectors[F1].bandpassCutoffs, [-5000, 5000])
 
     def testTheChannelSomebodyIsOnIsHeardAndTheOthersAreNot(self):
@@ -359,25 +385,93 @@ class FmChannelsTest(Receiving):
         self.assertGreater(loudest, 3000)
         self.assertLess(loudest, 32000)
 
-    def testTheListenerCanAskForMoreThanIsFoundToBeEnough(self):
+    def change(self, mix=None, **channels):
+        """The listener sets something: for all of it (mix), or for a channel by its place in the list."""
+        changed = [dict(channel, **channels.get("c{}".format(n), {})) for n, channel in enumerate(self.CHANNELS)]
+        self.bank.update(changed, mix)
+
+    def testTheListenerSaysHowFarAChannelHasToStandOut(self):
         self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
         self.receive()
         self.assertTrue(self.waitFor(lambda: self.tables and self.line(F1)["active"]))
-        # higher than anything gets
-        self.bank.setSquelchLevel(10)
+        self.assertEqual(self.tables[-1]["margin"], [4.0, 1.0])
+        # further than the one on the first channel stands out, with what that channel asks on top
+        self.change({"margin": 40}, c0={"squelch": 30.0})
         self.assertTrue(self.waitFor(lambda: not self.line(F1)["active"]))
-        # between the noise and what is on the channel: as before
-        self.bank.setSquelchLevel(-30)
+        self.assertEqual(self.tables[-1]["margin"], [36.0, 32.0])
+        # as it was
+        self.change({"margin": 8})
         self.assertTrue(self.waitFor(lambda: self.line(F1)["active"]))
-        # lower than the noise, as a level that was set for one channel may well be: this does
-        # not open the channels nobody is on
-        self.bank.setSquelchLevel(-100)
-        time.sleep(1.5)
-        self.assertEqual([line["active"] for line in self.tables[-1]["channels"]], [True, False, False])
         self.assertFalse(any(line["active"] for table in self.tables for line in table["channels"][1:]))
-        self.bank.setSquelchLevel(-150)
+
+    def testAChannelCanBeHeldOpen(self):
+        self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
+        self.receive()
+        self.assertTrue(self.waitFor(lambda: self.tables and self.line(F1)["active"]))
+        # nobody is on the third channel, and the listener wants to hear what there is anyway
+        self.change(c2={"open": True})
+        self.assertTrue(self.waitFor(lambda: self.line(F3)["active"]))
+        self.assertTrue(self.line(F3)["open"])
+        self.assertFalse(self.line(F2)["active"])
+        self.change(c2={"open": False})
+        self.assertTrue(self.waitFor(lambda: not self.line(F3)["active"]))
+        self.assertNotIn("open", self.line(F3))
+
+    def testAChannelThatIsNotHeardStillShowsThatSomebodyIsOnIt(self):
+        self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
+        self.receive()
+        self.assertTrue(self.waitFor(lambda: self.tables and self.line(F1)["active"]))
+        self.assertTrue(self.waitFor(lambda: len(self.heard) > 6000))
+        self.change(c0={"heard": False, "muted": True})
         time.sleep(0.6)
-        self.assertEqual([line["active"] for line in self.tables[-1]["channels"]], [True, False, False])
+        before = len(self.heard)
+        time.sleep(1.0)
+        # nothing of it reaches the listener, and the list goes on saying that somebody is there
+        self.assertEqual(len(self.heard), before)
+        self.assertTrue(self.line(F1)["active"])
+        self.assertTrue(self.line(F1)["muted"])
+        self.change(c0={"heard": True, "muted": False})
+        self.assertTrue(self.waitFor(lambda: len(self.heard) > before + 6000))
+        self.assertNotIn("muted", self.line(F1))
+
+    def testAChannelHasALevelOfItsOwnInTheMix(self):
+        self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
+        self.change(c0={"level": -6.0}, c1={"level": 3.0, "squelch": 2.0})
+        self.assertAlmostEqual(self.bank.mixer.gains[F1], 0.501, places=3)
+        self.assertAlmostEqual(self.bank.mixer.gains[F2], 1.413, places=3)
+        self.assertNotIn(F3, self.bank.mixer.gains)
+        table = self.bank._table()
+        self.assertEqual([(line.get("trim"), line.get("sq")) for line in table["channels"]],
+                         [(-6.0, None), (3.0, 2.0), (None, None)])
+
+    def testTheSumIsTurnedDownAndLimitedAsTheListenerSetsIt(self):
+        self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
+        self.assertTrue(self.bank.mixer.auto)
+        self.assertEqual(self.bank.mixer.limit, -3.0)
+        self.change({"auto": False, "limit": None})
+        self.assertFalse(self.bank.mixer.auto)
+        self.assertIsNone(self.bank.mixer.limit)
+
+    def testThePageIsToldWhatTheMetersShowWhileItShowsThem(self):
+        self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
+        self.receive()
+        self.assertTrue(self.waitFor(lambda: self.tables and self.line(F1)["active"]))
+        self.assertEqual(self.meters, [])
+        self.change({"meters": True})
+        self.assertTrue(self.waitFor(lambda: len(self.meters) >= 6))
+        said = self.meters[-1]
+        over, isOpen, loud = said["meters"][str(F1)]
+        self.assertGreater(over, 20)
+        self.assertTrue(isOpen)
+        # as loud as one channel is, and what goes out no louder than the limiter lets it be
+        self.assertGreater(loud, -20)
+        self.assertLessEqual(said["out"][0], -2.9)
+        self.assertEqual(said["meters"][str(F3)][1:], [False, None])
+        self.change({"meters": False})
+        time.sleep(0.5)
+        count = len(self.meters)
+        time.sleep(0.6)
+        self.assertEqual(len(self.meters), count)
 
     def testTheMeterShowsTheStrongestChannel(self):
         import math

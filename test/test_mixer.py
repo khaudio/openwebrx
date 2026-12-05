@@ -155,6 +155,14 @@ class MixingDeskTest(TestCase):
         mixer.feed("a", audio(*[1000] * 4))
         self.assertEqual(samples(mixer.mix()), [1000] * 4)
 
+    def testNothingGoesOutWhileAllThatTalkAreTurnedOff(self):
+        mixer = self.mixer()
+        mixer.setGain("a", 0)
+        mixer.feed("a", audio(*[1000] * 8))
+        self.assertIsNone(mixer.mix())
+        mixer.setGain("a", 1.0)
+        self.assertEqual(samples(mixer.mix()), [1000] * 4)
+
     def testTwoThatTalkAtOnceAreTurnedDownTogether(self):
         mixer = self.mixer(auto=True)
         mixer.feed("a", audio(*[10000] * 16))
@@ -228,3 +236,14 @@ class MixingDeskTest(TestCase):
         mixer.stop()
         thread.join(2)
         self.assertEqual(samples(b"".join(got)), [500] * 8)
+
+    def testAMeterShowsWhatWasLoudestSinceItWasLastLookedAt(self):
+        mixer = self.mixer()
+        mixer.feed("a", audio(*([20000] * 4 + [100] * 4)))
+        mixer.mix()
+        mixer.mix()
+        peaks, out, reduction = mixer.takeMeters()
+        self.assertAlmostEqual(peaks["a"], 20000 / 32767)
+        self.assertAlmostEqual(out, 20000 / 32767)
+        self.assertEqual(reduction, 0.0)
+        self.assertEqual(mixer.takeMeters(), ({}, 0.0, 0.0))

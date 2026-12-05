@@ -7,10 +7,11 @@ from owrx.dsdfme import INPUT_RATE, OUTPUT_RATE
 from owrx.mixer import AudioMixer
 from owrx.slices import plan, saving
 from owrx.squelch import AutoSquelch
-from owrx.zones import MODES, BUDGET, MARGIN, inBand, afford
+from owrx.zones import MODES, BUDGET, MARGIN, MIX_SETTINGS, inBand, afford
 from pycsdr.modules import Buffer, Shift, FirDecimate, Convert, Limit, AudioResampler, Writer
 from pycsdr.types import Format, AgcProfile
 from threading import Event, Lock, Thread
+import math
 import pickle
 import struct
 import time
@@ -112,11 +113,17 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     Channels that are close to each other are cut out of a slice of the band that they share, which
     is what makes many of them affordable (owrx.slices).
 
-    An analog channel is heard while somebody is on it. How much there has to be on a channel for
-    that is found without the listener having to set it (owrx.squelch); they can ask for more. A
-    digital channel is heard while its decoder finds a call. A decoder that is taken from channel
-    to channel misses the call that begins where it is not; here no call is missed, at the price of
-    a decoder per channel.
+    An analog channel is heard while somebody is on it: it has a gate that is keyed by how much
+    there is on the channel, and opens so many dB over the noise (owrx.squelch). A digital channel
+    is heard while its decoder finds a call. A decoder that is taken from channel to channel misses
+    the call that begins where it is not; here no call is missed, at the price of a decoder per
+    channel.
+
+    What the listener has set for what they hear (owrx.zones.parseMix) comes with the channels and
+    in `mix`: which channels are heard at all, how loud each is, how far a channel has to stand out
+    of the noise and how long it stays open, and what is done to the sum. All of that can be changed
+    while the bank runs (update). Only which channels there are, and which of them have a decoder,
+    takes another bank.
     """
 
     # how close to the edge of what the SDR receives a channel may be, in Hz
@@ -130,8 +137,10 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     IF_RATE = 12000
     # the level, in dB, that nothing reaches: a channel that is to stay closed
     CLOSED = 100.0
-    # the squelch level that a listener has who has not set one
-    UNSET = -150
+    # the level, in dB, that everything reaches: a channel that is to be open whatever is on it
+    OPEN = -200.0
+    # how often the page is told what the meters show, while it shows them, in seconds
+    METERS = 0.2
     # by how many dB the level a channel has to reach has to move for the channel to be told
     STEP = 0.5
     # how often the levels are looked at, in seconds
@@ -149,12 +158,14 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     # what of a call the page is told
     CALL_KEYS = ("target", "source", "type", "encrypted", "emergency", "targetname", "sourcename")
 
-    def __init__(self, channels: list, budget: int = BUDGET, agc: dict = None):
-        # every channel that might be listened to, each frequency once: {"frequency", "mode", "name",
-        # "zone", "system"}. Which of them are, is decided when it is known what the SDR receives.
+    def __init__(self, channels: list, budget: int = BUDGET, agc: dict = None, mix: dict = None):
+        # every channel that might be listened to, each frequency once, with what the listener has set
+        # for it (owrx.zones.candidates). Which of them are listened to is decided when it is known
+        # what the SDR receives.
         self.channels = [dict(channel) for channel in channels if channel["mode"] in KINDS]
         self.byFrequency = {channel["frequency"]: channel for channel in self.channels}
         self.budget = budget
+        self.settings = self._settings(mix)
         # how fast the gain of the analog channels follows, by mode
         self.agc = dict(agc) if agc else {}
         # nothing to convert where all the channels put out the same
@@ -174,11 +185,12 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         self.lastHeard = {}
         self.mixer = None
         self.stopped = None
-        # the analog channels: the least a channel has to reach as the listener has set it, in dB
-        # (None: none set), and what is found by itself
-        self.squelchLevel = None
+        # the analog channels: what is found about their noise, the level each has been told to reach,
+        # when each was last over it, and how many of them can be heard
         self.auto = None
         self.applied = {}
+        self.above = {}
+        self.audible = 0
         self.powerWriter = None
         self.powerReaders = []
         self.tickLock = Lock()
@@ -195,6 +207,45 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     def _kind(self, frequency: int) -> Kind:
         return KINDS[self.byFrequency[frequency]["mode"]]
 
+    @staticmethod
+    def _settings(mix) -> dict:
+        settings = {key: usual for key, (usual, _, _) in MIX_SETTINGS.items()}
+        settings.update(auto=True, meters=False)
+        for key in settings:
+            if mix is not None and key in mix:
+                settings[key] = mix[key]
+        return settings
+
+    def update(self, channels: list, mix: dict = None) -> None:
+        """
+        What the listener has changed that the bank as it is can take: which channels are heard, how
+        loud, how easily, and what is done to the sum. The channels have to be the ones it has.
+        """
+        with self.lock:
+            for channel in channels:
+                mine = self.byFrequency.get(channel["frequency"])
+                if mine is not None:
+                    mine.update(channel)
+            self.settings = self._settings(mix)
+            self._applyMix()
+        self._announce()
+
+    def _applyMix(self) -> None:
+        """Tells the mixer how loud everything is, and counts what can be heard."""
+        mixer = self.mixer
+        audible = 0
+        for frequency in self.listening:
+            channel = self.byFrequency[frequency]
+            heard = channel.get("heard", True)
+            if mixer is not None:
+                mixer.setGain(frequency, 10 ** (channel.get("level", 0.0) / 20) if heard else 0.0)
+            if heard and frequency in self.applied:
+                audible += 1
+        self.audible = audible
+        if mixer is not None:
+            mixer.setAuto(self.settings["auto"])
+            mixer.setLimit(self.settings["limit"])
+
     # what a listener's chain asks of its demodulator
 
     def getFixedIfSampleRate(self) -> int:
@@ -210,16 +261,6 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         self.metaWriter = writer
         self._announce()
 
-    def setSquelchLevel(self, level) -> None:
-        """
-        The level the listener has set, in dB. It does not replace the one that is found here: a
-        level that suits one channel, as a profile may bring one along, is rarely right for all
-        of them, and too low a level means noise from every channel. It can ask for more than
-        what is found here: only what is strong, then.
-        """
-        # takes effect with the next look at the levels
-        self.squelchLevel = None if level is None or level <= self.UNSET else level
-
     def setPowerWriter(self, writer: Writer) -> None:
         self.powerWriter = writer
 
@@ -229,13 +270,15 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             taken, self.leftOut = afford(inBand(self.channels, centerFrequency, sampleRate, self.MARGIN), self.budget)
             if self.leftOut:
                 logger.warning("%i channels are more than can be listened to at once; left out", self.leftOut)
-            self.mixer = mixer = AudioMixer(self.audioRate)
+            self.mixer = mixer = AudioMixer(self.audioRate, auto=self.settings["auto"], limit=self.settings["limit"])
             self.began = time.monotonic()
             # Channels that are cut down to the same can share a slice. All that a channel is cut down
             # to has to come through a slice undisturbed.
             slices = []
-            for rate in sorted({KINDS[channel["mode"]].rate for channel in taken}):
-                alike = [channel["frequency"] for channel in taken if KINDS[channel["mode"]].rate == rate]
+            # a channel that is listed and not run (a digital one that is not picked) is cut out of nothing
+            running = [channel for channel in taken if channel.get("run", True)]
+            for rate in sorted({KINDS[channel["mode"]].rate for channel in running}):
+                alike = [channel["frequency"] for channel in running if KINDS[channel["mode"]].rate == rate]
                 slices += plan(alike, sampleRate, rate, rate)
             try:
                 for made in slices:
@@ -256,10 +299,11 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
                         self._startBranch(self.byFrequency[frequency], source, sourceCenter, sourceRate, mixer)
                 # in the order of the zones, which is the order whoever wrote them wants to see
                 self.listening = [channel["frequency"] for channel in taken]
-                squelched = [f for f in self.listening if self._kind(f).squelched]
+                squelched = [f for f in self.listening if f in self.applied]
                 self.auto = AutoSquelch(squelched) if squelched else None
-                self.state = {f: {"signal": False, "calls": {}} for f in self.listening if not self._kind(f).squelched}
+                self.state = {f: {"signal": False, "calls": {}} for f in self.selectors if not self._kind(f).squelched}
                 self.shown = None
+                self._applyMix()
             except Exception:
                 # not half a bank
                 self._stopBranches()
@@ -268,6 +312,7 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             Thread(target=mixer.run, args=(self.outlet.write,), name="bank-mixer", daemon=True).start()
             self.stopped = stopped = Event()
             Thread(target=self._repeat, args=(stopped,), name="bank-repeat", daemon=True).start()
+            Thread(target=self._meter, args=(stopped,), name="bank-meters", daemon=True).start()
         logger.debug(
             "listening to %i channels at once, %i of them in %i shared slices, for %i %% of the work of each on its own",
             len(self.listening),
@@ -338,6 +383,7 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             reader.stop()
         self.powerReaders = []
         self.applied = {}
+        self.above = {}
         self.auto = None
         self.state = {}
         if self.mixer is not None:
@@ -395,15 +441,24 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         with self.lock:
             if auto is not self.auto:
                 return
+            margin, hold = self.settings["margin"], self.settings["hold"]
             heard = frozenset(f for f in self.applied if self._heardNow(f, now))
-            least = self.squelchLevel
             for frequency in list(self.applied):
-                # a channel that is being heard has less to reach to go on being heard
-                level = auto.threshold(frequency, frequency in heard)
+                channel = self.byFrequency[frequency]
+                # a channel that is being heard has less to reach to go on being heard; and the fewer
+                # can be heard at all, the less any of them has to
+                level = auto.threshold(frequency, frequency in heard, margin, self.audible)
                 if level is None:
                     continue
-                if least is not None and least > level:
-                    level = least
+                # this channel's own share of it
+                level += channel.get("squelch", 0.0)
+                measured = auto.level(frequency)
+                if measured is not None and measured >= level:
+                    self.above[frequency] = now
+                # open whatever is on it because the listener wants it so, or for a while after what
+                # was on it has gone, so that a signal that fades for a moment is not cut to pieces
+                if channel.get("open") or (hold > 0 and now - self.above.get(frequency, float("-inf")) < hold):
+                    level = self.OPEN
                 if abs(level - self.applied[frequency]) >= self.STEP:
                     self._apply(frequency, self.selectors[frequency], level)
         # the listener's meter shows the strongest of the channels
@@ -444,10 +499,24 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         for frequency in self.listening:
             channel = self.byFrequency[frequency]
             line = {"frequency": frequency, "mode": MODES[channel["mode"]].name}
-            for key in ("name", "zone"):
+            for key in ("name", "zone", "id"):
                 if channel.get(key):
                     line[key] = channel[key]
-            if frequency in state:
+            # what the listener has made of it: only what is not as it is by itself
+            for key in ("picked", "muted", "open"):
+                if channel.get(key):
+                    line[key] = True
+            if not channel.get("heard", True) and not channel.get("muted"):
+                # in a zone of which other channels are picked
+                line["aside"] = True
+            for key, name in (("level", "trim"), ("squelch", "sq")):
+                if channel.get(key):
+                    line[name] = channel[key]
+            if frequency not in self.selectors:
+                # listed, and nothing done with it: a digital channel that is not picked
+                line["off"] = True
+                line["active"] = False
+            elif frequency in state:
                 calls = state[frequency]["calls"]
                 line["signal"] = state[frequency]["signal"]
                 line["calls"] = [dict(call, slot=slot) for slot, call in sorted(calls.items())]
@@ -464,6 +533,9 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         table = {"protocol": "CHANNELS", "mode": "zones", "channels": channels}
         if self.leftOut:
             table["more"] = self.leftOut
+        if auto is not None:
+            # how far a channel has to stand out of the noise to open, and to stay open, as it is now
+            table["margin"] = [round(m, 1) for m in auto.margins(self.settings["margin"], self.audible)]
         return table
 
     def _announce(self):
@@ -476,3 +548,38 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             logger.exception("error while putting together what is on the channels")
             return
         writer.write(pickle.dumps(table))
+
+    # what the meters of a mixer show, for a page that shows them
+
+    @staticmethod
+    def _decibels(part: float):
+        return round(20 * math.log10(part), 1) if part > 0 else None
+
+    def _meters(self) -> dict:
+        auto = self.auto
+        mixer = self.mixer
+        now = time.monotonic()
+        peaks, out, reduction = mixer.takeMeters() if mixer is not None else ({}, 0.0, 0.0)
+        channels = {}
+        for frequency in self.listening:
+            if frequency not in self.selectors:
+                continue
+            over = auto.over(frequency) if auto is not None and frequency in self.applied else None
+            # how far it stands out of its noise, whether it is open, and how loud it is in the mix
+            channels[str(frequency)] = [
+                None if over is None else round(over, 1),
+                self._heardNow(frequency, now),
+                self._decibels(peaks.get(frequency, 0.0)),
+            ]
+        return {"protocol": "CHANNELS", "mode": "zones", "meters": channels,
+                "out": [self._decibels(out), round(reduction, 1)]}
+
+    def _meter(self, stopped):
+        while not stopped.wait(self.METERS):
+            writer = self.metaWriter
+            if writer is None or not self.settings.get("meters"):
+                continue
+            try:
+                writer.write(pickle.dumps(self._meters()))
+            except Exception:
+                logger.exception("error while putting together what the meters show")
