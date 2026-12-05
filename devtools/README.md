@@ -96,7 +96,8 @@ session ends.
 
 ## On the machine the receiver runs on
 
-Both need `OWRX_VM=user@host`, and take `OWRX_VM_KEY` for an ssh key.
+Both need `OWRX_VM=user@host`, and take `OWRX_VM_KEY` for an ssh key. `vm-push-wip.sh` also needs
+`OWRX_VM_PATH`, the checkout the receiver runs from on that machine.
 
 - `vm-test.sh [unittest arguments]` runs the tests there against the working tree of this checkout. Tests
   that import `owrx.connection`, `owrx.waterfall` and the like need the csdr bindings, and are skipped

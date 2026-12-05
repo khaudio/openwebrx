@@ -6,9 +6,10 @@
 # The checkout on the receiver has uncommitted changes after this. Deploying a commit puts it right:
 #   git checkout -f <branch>
 #
-# Usage: OWRX_VM=user@host [OWRX_VM_KEY=~/.ssh/key] [OWRX_VM_PATH=/opt/openwebrx] devtools/vm-push-wip.sh
+# Usage: OWRX_VM=user@host OWRX_VM_PATH=/where/the/receiver/runs/from [OWRX_VM_KEY=~/.ssh/key] devtools/vm-push-wip.sh
 : "${OWRX_VM:?set OWRX_VM to user@host of the machine the receiver runs on}"
-DEST="${OWRX_VM_PATH:-/opt/openwebrx}"
+: "${OWRX_VM_PATH:?set OWRX_VM_PATH to the checkout the receiver runs from, on that machine}"
+DEST="$OWRX_VM_PATH"
 
 cd "$(dirname "$0")/.." || exit 1
 FILES=$(git status --short htdocs | awk '{print $2}')

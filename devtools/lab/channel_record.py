@@ -1,5 +1,5 @@
 """Records one channel as the receiver's selector cuts it out: complex float, 48 kHz.
-python3 channel_record.py FREQ_HZ SECONDS OUT.cf32 [HALF_WIDTH_HZ]   (run in /opt/openwebrx while the SDR runs)"""
+python3 channel_record.py FREQ_HZ SECONDS OUT.cf32 [HALF_WIDTH_HZ]   (run in the directory the receiver runs from, while the SDR runs)"""
 import re, subprocess, sys
 from pycsdr.modules import Buffer, TcpSource
 from pycsdr.types import Format
