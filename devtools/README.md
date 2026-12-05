@@ -18,10 +18,12 @@ frequency, and need nothing but Python 3.
 | `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
 | `ws_gain_probe.py HOST PORT [--key KEY] [STAGE=VALUE ...]` | Reports what the receiver tells pages about the gain of its SDR. With stages, asks for that gain, which changes it for every listener. | Whether gain can be set from the page, what the device's stages are, and what the receiver answers to a request. |
 
-`ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--restore]` listens in a mode the
-way a page would and prints what the server reports about it: what is decoded, where the server moves the
-listener to follow a call, errors, and how much audio arrives. With `--profile` it switches the SDR, which
-changes what every listener hears. Look at who is listening first.
+`ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB] [--restore]`
+listens in a mode the way a page would and prints what the server reports about it: what is decoded,
+where the server moves the listener to follow a call, errors, how much audio arrives and what the meter
+shows. In a mode that listens to many channels at once (`fmchannels`, or P25 Phase 2 in a profile that
+asks for it) it says which channels are in use whenever that changes. With `--profile` it switches the
+SDR, which changes what every listener hears. Look at who is listening first.
 
 ## Running the code of the page without a browser
 
@@ -73,6 +75,9 @@ somebody has switched profiles.
   seconds. For what one more listener, decoder or channel costs: sample with and without it.
 - `lab/slice_cost.py RATE SLICES CHANNELS_PER_SLICE SECONDS` runs that many FM channels next to the
   receiver, cut out of slices of the band that they share, to measure what that costs.
+- `lab/stage_cost.py [RATE] [SECONDS]` measures what moving a band in frequency and filtering it cost
+  on their own, for several filters, at the pace of a real SDR. It needs no SDR. The numbers in
+  `owrx/slices.py` come from it; measure again on a machine that is much unlike this one.
 
 Keep recordings in `/tmp`, not in `/dev/shm`: what a user leaves there is deleted when their last
 session ends.

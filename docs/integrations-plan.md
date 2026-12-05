@@ -109,18 +109,86 @@ once"). Then no call is missed and nothing is guessed.
   one listener at 10 MS/s 28 %; each further channel that is cut out of the full band 17 % at
   10 MS/s and 34 % at 20 MS/s, plus 3 % for its decoder. Four P25 decoders at 8 MS/s: 73 % for the
   receiver, 7 % for the decoders, the machine 43 % busy.
-- Not there yet: muting or holding a channel from the page, a way to hear two calls apart (one stream
-  per channel, mixed in the page), and channels that share a slice of the band, which is what makes
-  many of them affordable (below).
+- Not there yet: muting or holding a channel from the page, and a way to hear two calls apart (one
+  stream per channel, mixed in the page).
+
+## Channels that share a slice of the band
+
+Cutting a channel out of the band costs the same however narrow the channel is: the whole band is
+moved in frequency and filtered at its full rate. So channels that are close to each other are now
+cut out of a slice that they share: the band is moved and filtered once, to a slice with a fraction
+of the samples per second, and each channel is cut out of that for a fraction of the cost.
+
+- `owrx/slices.py` decides which channels share a slice. It finds the cheapest way to split a list
+  of channels into slices, with a filter for each slice that is as cheap as the room around its
+  channels allows: a filter with a wide transition is short, and leaves less of the slice usable.
+- What the stages cost was measured on the machine the receiver runs on
+  (`devtools/lab/stage_cost.py`), at 8 MS/s, in percent of one core: moving in frequency 3.4;
+  filtering with a transition of 0.15 of the output rate 11.7, with 0.3 of it 6.7, with 0.5 of it
+  4.8. Only the proportions are used.
+- `ChannelBank` (`csdr/chain/bank.py`) is what any bank of channels is made of now: it plans the
+  slices, cuts the channels out of them, mixes what they put out and tells the page.
+- Shown by: 14 tests of the planning; the bank's tests, which send a band with a tone on one channel
+  through a slice and get the tone out; and the P25 bank on the local system, which decodes as
+  before with four channels in two slices. Its receiver went from 73 % of a core to 49 %.
+
+## FM on every channel of a list
+
+The mode FM Channels listens to all the channels a profile lists at once, with the receiver's own FM
+demodulator (`FmBank`): every channel of a band of handheld radios, say.
+
+- A channel is heard while somebody is on it. The level for that is found (`owrx/squelch.py`): most
+  channels are free most of the time, so what half of them are below is the noise. A channel is
+  heard from 8 dB over it and for as long as it stays 4 over it. This follows a change of gain at
+  once. What the listener sets with the squelch slider can ask for more, and never for less: a
+  level that suits one channel, as a profile may bring one along, is noise from thirty.
+- Channels can have names in the profile's list ("462.5625 Ch 1, 462.5875 Ch 2"). The page shows a
+  line per channel, in the order of the list: filled while somebody is on it, with how far they
+  stand out of the noise, and afterwards when it was last heard.
+- The listener's meter shows the strongest channel; the width they set is that of all channels.
+- Shown by: tests with a made-up band; and on the air. Thirty channels of the handheld radio bands at
+  10 MS/s, in two slices: the receiver at 65 % of a core, the machine 36 % busy, silent while
+  nobody transmitted. Weather radio, which never stops, on seven channels at 4 MS/s: two stations
+  heard at once, the other five channels closed, 10 % of a core.
+- Found on the way: the squelch of the DSP library lets an eighth of a second through as it starts,
+  whatever its level, which was a burst of noise from every channel at once; nothing is heard for
+  the first three quarters of a second. Its filter for the treble of FM at 8000 samples per second
+  has coefficients of 1e11; the channels run at 12000, as the FM mode does.
+- Not there yet: AM channels (airband), a tone or code that a channel has to carry to be heard
+  (CTCSS, DCS), and what is said above about muting and hearing channels apart.
+
+## An automatic mode: looked into, not built
+
+The question was what it would take for the receiver to work out by itself what to listen to.
+There are three things it could work out, and they build on each other.
+
+1. **Which channels there are.** The receiver ships with 544 bookmarks, each with a name, a frequency
+   and a modulation, and loads those of its region: thirty for the handheld radio bands (the same
+   thirty that were typed into a profile by hand here), 131 between 160 and 164 MHz (railways,
+   marine, weather radio). A bank could take the bookmarks inside the band as its list where a
+   profile gives none. That is little work on top of what is here. It ends where there are more
+   bookmarks in a band than a bank can carry: every channel of a bank costs something whether
+   anybody is on it or not.
+2. **Which of them, or what else, is on the air.** The receiver sees the whole band in its spectrum
+   ten times a second (`SpectrumWatch`). A channel would get a demodulator when somebody appears on
+   it and lose it when they have gone, so that only what is on the air costs anything: about 15 %
+   of a core each at 8 to 10 MS/s. The first quarter of a second of a transmission would be lost,
+   as with any scanner. What makes this more than a detail is what a band is full of: a look at 450
+   to 470 MHz at night found more than seventy carriers over the noise within twenty seconds, most
+   of them data and control channels that never stop. It needs rules for those (leave alone what
+   never stops or is over in a moment, prefer what is bookmarked, a limit to how many at once) and
+   a way to lock a frequency out from the page.
+3. **What kind of signal it is.** DSD-FME recognises P25 phase 1, DMR, D-STAR, YSF and X2-TDMA by
+   itself (`-fa`); NXDN, M17 and P25 phase 2 it has to be told. A demodulator could run FM and
+   DSD-FME side by side and take whichever makes sense of the signal; the fifth of a second that
+   the mixer holds back anyway is enough to decide before anything is heard. AM or FM follows from
+   the band.
+
+Suggested order: 1, then 2 with its rules, then 3. Each is useful without the next.
 
 ## Next
 
-1. **Channels that share a slice of the band, and FM channels with squelch.** Cutting each channel
-   out of the full band is what costs. Shifting and decimating the band once to a narrow slice, and
-   cutting the channels out of that, was measured (`devtools/lab/slice_cost.py`): 22 FM channels in
-   two slices cost 63 % of a core, where 22 on their own would cost 374 %. That is all of a band of
-   handheld radios at once. The receiver already has such slices for its background decoders
-   (`owrx/source/resampler.py`).
+1. **An automatic mode**, as above.
 2. **One stream of audio per channel to the page**, mixed there: mute, volume, left or right, hold.
 3. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
    discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow

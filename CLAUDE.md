@@ -38,6 +38,9 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/dsdfme.py` | DSD-FME: its modes, reading what it prints, and the connection it tunes its receiver over. |
 | `owrx/scanner.py` | Taking a listener to whichever of a profile's channels has a call: the rules, and reading a spectrum. |
 | `owrx/mixer.py` | One stream of audio out of several decoders that come and go. |
+| `csdr/chain/bank.py` | Several channels listened to at once: what every such bank is made of, and the one for FM. |
+| `owrx/slices.py` | Which channels are cut out of a slice of the band that they share, so that many are affordable. |
+| `owrx/squelch.py` | Finding the level a channel has to reach to be heard, among many. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings. |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -155,9 +158,19 @@ the air, what is not done. In short:
   rules for where to be.
 - **All channels at once.** A profile can ask for a decoder on every listed channel instead
   (`DsdFmeBank`), so that no call is missed while another is listened to. Their voice is mixed into
-  the one stream of audio (`owrx/mixer.py`), and the page shows a line per channel. Each channel
-  costs about as much as one more listener, because each is cut out of the full band; the plan says
-  what was measured and how that gets cheaper.
+  the one stream of audio (`owrx/mixer.py`), and the page shows a line per channel.
+- **Slices.** Cutting a channel out of the band costs the same however narrow it is, so channels that
+  are close to each other are cut out of a slice of the band that they share (`owrx/slices.py`
+  decides which; `ChannelBank` in `csdr/chain/bank.py` builds it). Every bank of channels is made of
+  `ChannelBank`: a new kind of channel says what a channel is cut down to, what turns it into audio,
+  and what the page is told.
+- **FM Channels** (`FmBank`). The mode listens to every channel a profile lists with the receiver's
+  own FM demodulator: a band of handheld radios, weather radio. A channel is heard while somebody is
+  on it, and the level for that is found, not set (`owrx/squelch.py`): what half of the channels are
+  below is the noise. The listener's squelch can ask for more, never for less. Channels can have
+  names in the list. This needs no external program.
+- An automatic mode (channels from the bookmarks, demodulators only for what is on the air, the kind
+  of signal recognised) has been looked into and not built; the plan has what was found.
 
 ### Gain while listening (`owrx/gain.py`, `htdocs/lib/Gain.js`)
 
@@ -188,6 +201,8 @@ the air, what is not done. In short:
   of it, and a touch on a panel never reaches the waterfall, see-through or not.
 - The lists that open on a phone are drawn by the system and cannot be themed.
 - Screenshots from `devtools/screenshot.js` are Chromium. They say nothing about Safari.
+- CSS columns that are limited in height do not scroll: they grow more columns to the side. For a
+  list in columns that scrolls downwards, use a grid and set its number of rows.
 
 **About the server**
 
@@ -224,6 +239,21 @@ the air, what is not done. In short:
   change and every few seconds, and let the page show what it is sent.
 - What this does has to work with any SDR. What a particular SDR can do better belongs behind its
   source (`owrx/source/`), where the rest does not see it.
+
+**About the DSP library (csdr, pycsdr)**
+
+- Every stage that cuts something out costs in proportion to the samples per second that go into it,
+  not to what comes out. The filter is the larger part, and it is the longer, the narrower its
+  transition. Measure before assuming (`devtools/lab/stage_cost.py`).
+- `Squelch` passes an eighth of a second as it starts, whatever its level, and then a third of a
+  second of silence: it treats its start like the end of a signal. It reports the power of every
+  block, open or closed. A level of exactly 0 means open.
+- `NfmDeemphasis(8000)` has coefficients of 1e11 and puts out garbage. 12000 and up are fine.
+- A `Selector` takes a sample rate that is not a whole number, which a slice of the band usually has.
+- A profile's own squelch level ("initial squelch level") is sent by the page in whatever mode it
+  starts. A demodulator that does something else with squelch has to expect a level that was meant
+  for one FM channel.
+- After the service is restarted, the SDR is on its first profile again, not on the one it was on.
 
 **About the tools**
 
