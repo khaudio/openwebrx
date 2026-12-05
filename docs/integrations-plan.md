@@ -158,8 +158,9 @@ took the place of FM Channels and of the profile's switch for a decoder on every
 - **How much at once.** Counted by what a channel costs, not by channels: an analog channel is one,
   a digital one six, and 48 is the most. What is left out is said on the page. Of the zones that are
   switched on, the first has a frequency that two of them want.
-- **Squelch** for the analog channels as before: found, not set (`owrx/squelch.py`), among the
-  analog channels of the bank whatever their mode.
+- **Squelch** for the analog channels is found, not set, among the analog channels of the bank
+  whatever their mode: see "Picking channels, and a mixer" below for how, and for what a listener
+  can do about what they hear.
 - **The receiver page** (`htdocs/lib/Zones.js`) shows the zones that have channels where the receiver
   is, with how many; a touch switches one on or off; the choice is kept by the browser and holds on
   every band. Below them a line per channel: filled while somebody is on it, with the level for an
@@ -213,68 +214,61 @@ There are three things it could work out, and they build on each other.
 
 Suggested order: 1, then 2 with its rules, then 3. Each is useful without the next.
 
-## A mixer for the channels: looked into, not built
+## Picking channels, and a mixer
 
-The question was what it would take to give the listener control over each channel of a bank, in a
-panel of its own, and whether that means a stream of audio per channel.
+Zones were heard whole or not at all, every channel as loud as it came, and the sum was cut off at
+full scale. What a listener can do about that now is theirs alone: every listener has a bank and a
+mixer of their own on the receiver, and what they set is kept by their browser and sent along with
+the zones they have switched on (`owrx.zones.parseMix`). The mix is still made on the receiver and
+still comes as one stream; what is set is heard when the audio that is on its way has been played.
 
-It does not have to. Where the mix is made and where it is controlled are two questions.
-
-What there is now, per listener: channel, squelch, FM demodulator, a gain control that levels each
-channel by itself, then the mixer (`owrx/mixer.py`), which adds up whoever is talking and cuts off
-what goes over full scale, then one stream to the page. Every listener has a bank and a mixer of
-their own already, so one listener's mix is nobody else's.
-
-**The mix stays on the receiver, the page controls it.** The page gets a panel with a row per channel
-and sends what is set there; the mixer applies it as it adds up. One stream, as now.
-
-- Level, mute and solo are a multiplication in a loop that runs anyway. Solo is "hold" by another name.
-- Priority: a channel that is marked takes the others down by so many dB while somebody is on it.
-- Meters: the receiver knows the level of each channel before the mix and can send it along with the
-  list of channels, a few bytes ten times a second.
-- Left and right need a stream with two channels. The page plays one only for wide audio (48 kHz,
-  as for broadcast FM); the narrow path that the banks use would have to learn it. Twice the audio
-  (96 instead of 48 kbit/s), and still one stream. Worth it: two voices that come from different
-  sides can be told apart where two from the same place cannot, which is what the mix lacks most.
-- What a control does is heard when the audio that is already on its way has been played: the page
-  keeps up to a second of it, and without a secure context it plays in blocks of 0.1 to 0.3 s. So
-  a quarter of a second at best, and to be measured. Fine for setting up a mix and for muting,
-  not for riding a fader.
-- The sum should go through a limiter. Two channels at full level are cut off as it is.
-
-**A stream per channel, mixed in the page.** Not more connections: the frames of every channel would
-go down the one WebSocket, marked with their channel, and only channels with somebody on them send
-anything (48 kbit/s each). The browser then has what a mixer is made of: gain, pan, filters, a
-compressor, a meter per channel, all acting at once, and each channel could be recorded by itself.
-
-What it costs is on the page. Its audio is built around one stream: one decoder, one buffer, one
-clock. Each stream would need its own, and each buffer can run dry by itself. Without a secure
-context there is no audio thread in the page at all (see `CLAUDE.md`), and that is how this receiver
-is reached, also by the phones on which audio was hardest to keep going. And the receiver would have
-to keep the mix of its own as well, for pages that do not take streams.
-
-**Suggested:** the first. It does what a mix for listening needs with nothing new between receiver
-and page but a few numbers, and the panel is the same either way: what it sets is data (per channel:
-level, mute, solo, side, priority), kept by the page per profile. If acting at once turns out to
-matter, streams can be put underneath the same panel later. In this order:
-
-1. A panel with a row per channel: meter, mute, solo, level. Rows, not strips side by side: thirty
-   channels have to fit a phone. A limiter on the sum.
-2. Priority.
-3. Left and right.
-4. One at a time: a transmission that starts while another is heard waits and is played after it,
-   and the pauses in between are skipped to catch up. Nothing is lost and nothing lies on top of
-   anything, which no mixer can do and a receiver can.
-5. What belongs before the mix in any case: a high-pass for the tone under the voice, tone squelch.
-
-The same mixer serves the bank of digital decoders. Open, for somebody who mixes for a living:
-whether the gain control in front of the fader should be something one can switch off per channel,
-and whether a mix belongs to the listener only or a profile should be able to bring one.
+- **Picking.** A touch on a channel picks it, and its zone is heard on what is picked only. A long
+  touch, or the other button of a mouse, mutes a channel. The heading of a zone says how many are
+  picked and muted and has an "All" while there is something to undo. Picks are remembered, mutes
+  are forgotten with the page, as the scanners do it: a mute that is forgotten about is traffic
+  that is missed.
+- An analog channel that is not heard still runs, so that the list shows when somebody is on it:
+  the zones are a look at the band as well as something to listen to. A digital channel that is
+  not picked has no decoder. That is what makes a system of many channels affordable when two of
+  them are wanted.
+- **The gate.** What opens a channel is a gate that is keyed by how much there is on the channel,
+  not by its audio (an FM channel that is open with nobody on it is noise at full level, louder
+  than anybody speaks, so "all open" is not something to mix). Its threshold is so many dB over
+  the noise, which the listener sets: with the squelch slider, which means that in this mode, or
+  at the mixer. Where few channels can be heard less is asked by itself. A channel has a share of
+  its own on top, can be held open, and all of them can stay open for a while after what was on
+  them has gone.
+- **The noise** is what the quietest channel is at right now, and what a channel always has more
+  of than that, up to 3 dB, is that channel's own (`owrx/squelch.py`). It was what half of the
+  channels are below, which failed where most channels of a bank carry something: with four of
+  seven weather channels on the air only the strongest was heard, and more of them once a zone of
+  idle channels was switched on as well. That was found by the owner, by ear.
+- **The sum** (`owrx/mixer.py`). A channel has a level. The sum is turned down by 3 dB for every
+  doubling of the channels that are talking at the moment, as a mixer for many microphones does
+  it: by how many talk, not by how many could. A limiter keeps it below a ceiling; it holds 20 ms
+  back to see what is coming and lets go over half a second. Both can be switched off.
+- **The mixer** (`htdocs/lib/Mixer.js`) is behind a button at the top that is there while the mode
+  is Zones. For all of it: what goes out and how far the limiter has it down, the threshold and
+  the hold of the gate, the limiter, turning down. For each channel of each zone, in sections that
+  fold: its level, a meter of how far it stands out of its noise against where it opens and of how
+  loud it is in the mix, and behind a button its share of the squelch, holding it open, and going
+  back to what its zone gives it. The receiver says what the meters show five times a second while
+  the mixer is open, and the page shows it when what it is of is heard.
+- **Where a channel starts** is in its zone: a level and a share of the squelch can be written
+  into the zone, on the page where zones are made, for what a channel always needs.
+- Shown by: 420 tests; `devtools/zones_check.js`; and in a browser on the air, on weather radio:
+  five stations open at once where one was, a channel picked and the others stepping back, one
+  muted and heard again, the threshold raised until only the strongest was left, a level taken
+  down by 12 dB and its meter with it, a channel held open on noise.
+- Not there yet: left and right (it takes a stream of two channels); playing what overlaps one
+  after the other; a tone or code that a channel has to carry; a noise reference that does not
+  need one channel to be free (all channels of a bank busy at once is taken for the weakest of them
+  being the noise).
 
 ## Next
 
 1. **An automatic mode**, as above.
-2. A mixer for the channels of a bank, as above, is not next: the owner has set it aside for now.
+2. Left and right for the channels of a zone, and playing what overlaps one after the other.
 3. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
    discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow
    when a call is followed from one to the other.

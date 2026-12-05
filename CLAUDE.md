@@ -166,18 +166,24 @@ the air, what is not done. In short:
   belong to no profile; the channels that lie in what the SDR receives are the ones that are heard.
   What a channel of a mode is made of is its `Kind`. The voice of all of them is mixed into the one
   stream of audio (`owrx/mixer.py`), and the page shows the zones and a line per channel.
-- An analog channel is heard while somebody is on it, and the level for that is found, not set
-  (`owrx/squelch.py`): what half of the channels are below is the noise. The listener's squelch can
-  ask for more, never for less.
+- An analog channel is heard while somebody is on it: it has a gate that is keyed by how much there
+  is on the channel, with a threshold in dB over the noise (`owrx/squelch.py`). The noise is what
+  the quietest channel is at. The threshold is the listener's: the squelch slider means that in
+  this mode.
+- **What a listener makes of the zones** is theirs alone and kept by their browser
+  (`htdocs/lib/Zones.js`, `owrx.zones.parseMix`): a touch picks a channel, and its zone is heard on
+  what is picked only; a long touch mutes one; and a mixer (`htdocs/lib/Mixer.js`, behind a button
+  at the top while the mode is Zones) has a level and a share of the squelch for every channel,
+  and for the sum turning down by how many are talking and a limiter (`owrx/mixer.py`). The mix is
+  made on the receiver and comes as the one stream; most of what is set the bank is told while it
+  runs (`ZoneBank.update`), and only other channels or another decoder take another bank.
 - **Slices.** Cutting a channel out of the band costs the same however narrow it is, so channels that
   are close to each other are cut out of a slice of the band that they share (`owrx/slices.py`
   decides which, among channels that are cut down to the same).
 - How much is listened to at once is counted by cost: an analog channel is one, a decoder six, 48
   is the most (`owrx.zones.afford`).
 - An automatic mode (channels from the bookmarks, demodulators only for what is on the air, the kind
-  of signal recognised) has been looked into and not built; the plan has what was found. So has a
-  mixer for the channels of a bank: the mix made on the receiver and controlled from the page,
-  against a stream per channel.
+  of signal recognised) has been looked into and not built; the plan has what was found.
 - **Buttons, and the list next to DIG** (`button` of a mode in `owrx/modes.py`, `DemodulatorPanel.js`).
   A mode has a button if it does its work wherever one tunes to a signal of its kind. A mode that
   works in one place only, which one gets to by a profile or a bookmark, says `button=False` and is
@@ -270,6 +276,10 @@ the air, what is not done. In short:
   reach it, which with many channels on a busy machine is well after it was set up: count from
   what comes out of it.
 - `NfmDeemphasis(8000)` has coefficients of 1e11 and puts out garbage. 12000 and up are fine.
+- An FM channel that is open with nobody on it is noise at full level, louder than speech. What
+  opens it has to be keyed by what is on the channel, not by its audio.
+- "What half of the channels are below" is not the noise where most channels of a bank carry
+  something. Take the quietest, and try a bank that is mostly busy: weather radio is one.
 - A `Selector` takes a sample rate that is not a whole number, which a slice of the band usually has.
 - A profile's own squelch level ("initial squelch level") is sent by the page in whatever mode it
   starts. A demodulator that does something else with squelch has to expect a level that was meant
@@ -296,6 +306,8 @@ the air, what is not done. In short:
   on the way. Put anything of that kind into a script file. `MSYS_NO_PATHCONV=1` keeps `/mnt/…` paths
   from being rewritten.
 - Backslashes do not survive several layers of quoting either. Use forward slashes in Windows paths.
+  A script that is handed to an interpreter through the shell loses one of every two: keep them
+  out of such scripts, or write the file with a tool that takes it as it is.
 - `tar -cf C:/...` takes `C:` for another machine. Write to standard output and redirect.
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 - `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
