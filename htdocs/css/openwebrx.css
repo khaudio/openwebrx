@@ -1463,7 +1463,12 @@ img.openwebrx-mirror-img
 
 /* with the mixer open there are two lists of the channels, and the page has to hold both */
 body.openwebrx-mixer-shown .openwebrx-zone-sections {
-    max-height: 18vh;
+    max-height: 13vh;
+}
+
+body.openwebrx-mixer-shown .openwebrx-zones {
+    /* two rows of them */
+    max-height: 56px;
 }
 
 #openwebrx-panel-mixer .openwebrx-section {
@@ -1475,7 +1480,7 @@ body.openwebrx-mixer-shown .openwebrx-zone-sections {
 }
 
 .openwebrx-mixer-zones {
-    max-height: 22vh;
+    max-height: 18vh;
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
