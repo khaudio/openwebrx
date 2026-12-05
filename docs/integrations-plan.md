@@ -247,7 +247,7 @@ and whether a mix belongs to the listener only or a profile should be able to br
 ## Next
 
 1. **An automatic mode**, as above.
-2. **A mixer for the channels of a bank**, as above.
+2. A mixer for the channels of a bank, as above, is not next: the owner has set it aside for now.
 3. **The other P25 modes on the change of phase.** P25 Trunk QPSK still feeds DSD-FME an FM
    discriminator. Phase 1 has 4800 symbols per second, phase 2 has 6000, and the step has to follow
    when a call is followed from one to the other.
