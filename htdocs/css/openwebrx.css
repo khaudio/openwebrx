@@ -1308,6 +1308,17 @@ img.openwebrx-mirror-img
     padding: 2px 6px;
 }
 
+/* on a phone the receiver panel covers what would be the second column: one, and scroll */
+@media (max-width: 600px) {
+    .openwebrx-channels, .openwebrx-channels.many {
+        columns: 1;
+        min-width: 150px;
+        max-height: 45vh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
 .openwebrx-channel {
     display: flex;
     gap: 10px;

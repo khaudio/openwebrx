@@ -277,21 +277,25 @@ class FmBankTest(TestCase):
         self.assertGreater(loudest, 3000)
         self.assertLess(loudest, 32000)
 
-    def testTheListenerCanSetTheLevelThemselves(self):
+    def testTheListenerCanAskForMoreThanIsFoundToBeEnough(self):
         self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)
         self.receive()
         self.assertTrue(self.waitFor(lambda: self.tables and self.line(F1)["active"]))
         # higher than anything gets
         self.bank.setSquelchLevel(10)
         self.assertTrue(self.waitFor(lambda: not self.line(F1)["active"]))
-        # lower than the noise: all of them are open
+        # between the noise and what is on the channel: as before
+        self.bank.setSquelchLevel(-30)
+        self.assertTrue(self.waitFor(lambda: self.line(F1)["active"]))
+        # lower than the noise, as a level that was set for one channel may well be: this does
+        # not open the channels nobody is on
         self.bank.setSquelchLevel(-100)
-        self.assertTrue(self.waitFor(lambda: all(line["active"] for line in self.tables[-1]["channels"])))
-        # and back to finding it by itself
+        time.sleep(1.5)
+        self.assertEqual([line["active"] for line in self.tables[-1]["channels"]], [True, False, False])
+        self.assertFalse(any(line["active"] for table in self.tables for line in table["channels"][1:]))
         self.bank.setSquelchLevel(-150)
-        self.assertTrue(self.waitFor(
-            lambda: [line["active"] for line in self.tables[-1]["channels"]] == [True, False, False]
-        ), self.tables[-1])
+        time.sleep(0.6)
+        self.assertEqual([line["active"] for line in self.tables[-1]["channels"]], [True, False, False])
 
     def testTheMeterShowsTheStrongestChannel(self):
         import math

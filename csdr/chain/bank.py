@@ -254,7 +254,7 @@ class FmBank(ChannelBank):
     """
     Narrow FM on every channel of a list at once: all the channels of a band of handheld radios,
     say. A channel is heard while somebody is on it. How much there has to be on a channel for that
-    is found without the listener having to set it (owrx.squelch), unless they do.
+    is found without the listener having to set it (owrx.squelch); they can ask for more.
     """
 
     # A channel is demodulated the way the receiver's FM mode does it, at the samples per second a
@@ -280,7 +280,7 @@ class FmBank(ChannelBank):
                  agcProfile: AgcProfile = AgcProfile.SLOW):
         super().__init__(channels, bandpass, names, most)
         self.agcProfile = agcProfile
-        # the level a channel has to reach as the listener has set it, in dB. None: found here.
+        # the least a channel has to reach, as the listener has set it, in dB. None: none set.
         self.squelchLevel = None
         self.auto = None
         self.applied = {}
@@ -309,13 +309,14 @@ class FmBank(ChannelBank):
         return [NFm(self.AUDIO_RATE, self.agcProfile), Convert(Format.FLOAT, Format.SHORT)]
 
     def setSquelchLevel(self, level) -> None:
-        """The level the listener has set, in dB. With none set, it is found here."""
-        level = None if level is None or level <= self.UNSET else level
-        with self.lock:
-            self.squelchLevel = level
-            for channel, selector in self.selectors.items():
-                # found anew with the next look at the levels
-                self._apply(channel, selector, self.CLOSED if level is None else level)
+        """
+        The level the listener has set, in dB. It does not replace the one that is found here: a
+        level that suits one channel, as a profile may bring one along, is rarely right for all
+        of them, and too low a level means noise from every channel. It can ask for more than
+        what is found here: only what is strong, then.
+        """
+        # takes effect with the next look at the levels
+        self.squelchLevel = None if level is None or level <= self.UNSET else level
 
     def setPowerWriter(self, writer: Writer) -> None:
         self.powerWriter = writer
@@ -326,7 +327,7 @@ class FmBank(ChannelBank):
 
     def _prepare(self, channel: int, selector: Selector) -> None:
         # closed until it is known what the noise is like
-        self._apply(channel, selector, self.CLOSED if self.squelchLevel is None else self.squelchLevel)
+        self._apply(channel, selector, self.CLOSED)
         power = Buffer(Format.FLOAT)
         reader = power.getReader()
         self.powerReaders.append(reader)
@@ -375,12 +376,16 @@ class FmBank(ChannelBank):
             if auto is not self.auto:
                 return
             heard = frozenset(c for c in self.listening if now - self.heard.get(c, float("-inf")) < self.HEARD)
-            if self.squelchLevel is None:
-                for channel, selector in self.selectors.items():
-                    # a channel that is being heard has less to reach to go on being heard
-                    level = auto.threshold(channel, channel in heard)
-                    if level is not None and abs(level - self.applied.get(channel, self.CLOSED)) >= self.STEP:
-                        self._apply(channel, selector, level)
+            least = self.squelchLevel
+            for channel, selector in self.selectors.items():
+                # a channel that is being heard has less to reach to go on being heard
+                level = auto.threshold(channel, channel in heard)
+                if level is None:
+                    continue
+                if least is not None and least > level:
+                    level = least
+                if abs(level - self.applied.get(channel, self.CLOSED)) >= self.STEP:
+                    self._apply(channel, selector, level)
         for channel in heard:
             self.lastHeard[channel] = time.time()
         # the listener's meter shows the strongest of the channels
