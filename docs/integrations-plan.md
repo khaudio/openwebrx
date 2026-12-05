@@ -92,10 +92,11 @@ when a carrier appears anew; leave a listener alone who tunes to a frequency tha
 
 The scanner has one decoder and takes it to where a call is. While it is on one call it misses the
 start of the next, and on a channel with a carrier it has to wait and see whether a call shows up. A
-profile can now ask for a decoder on every channel it lists instead ("Decode all of these channels at
-once"). Then no call is missed and nothing is guessed.
+profile could ask for a decoder on every channel it lists instead. Then no call is missed and nothing
+is guessed. (That switch is gone: the channels of a system go into a zone now, see "Zones" below.
+What is said here about the decoders, the mixing and the cost still holds.)
 
-- `DsdFmeBank` (`csdr/chain/dsdfme.py`) runs one decoder per channel, each fed from all that the SDR
+- The bank (`csdr/chain/bank.py`) runs one decoder per channel, each fed from all that the SDR
   receives. The listener's own chain, which would cut out a channel nobody listens to, is given
   nothing to do (`DspManager._feedChain`).
 - `AudioMixer` (`owrx/mixer.py`) makes one stream of audio out of what the decoders put out, at the
@@ -126,36 +127,62 @@ of the samples per second, and each channel is cut out of that for a fraction of
   (`devtools/lab/stage_cost.py`), at 8 MS/s, in percent of one core: moving in frequency 3.4;
   filtering with a transition of 0.15 of the output rate 11.7, with 0.3 of it 6.7, with 0.5 of it
   4.8. Only the proportions are used.
-- `ChannelBank` (`csdr/chain/bank.py`) is what any bank of channels is made of now: it plans the
+- The bank (`csdr/chain/bank.py`) plans the
   slices, cuts the channels out of them, mixes what they put out and tells the page.
 - Shown by: 14 tests of the planning; the bank's tests, which send a band with a tone on one channel
   through a slice and get the tone out; and the P25 bank on the local system, which decodes as
   before with four channels in two slices. Its receiver went from 73 % of a core to 49 %.
 
-## FM on every channel of a list
+## Zones
 
-The mode FM Channels listens to all the channels a profile lists at once, with the receiver's own FM
-demodulator (`FmBank`): every channel of a band of handheld radios, say.
+What is listened to at once was a line of text in a profile, all of it in one mode. It is now what
+two-way radios call zones: lists of channels that the receiver keeps, each channel with the mode
+it is listened to in, switched on and off from the receiver page. The mode is called Zones, and it
+took the place of FM Channels and of the profile's switch for a decoder on every channel.
 
-- A channel is heard while somebody is on it. The level for that is found (`owrx/squelch.py`): most
-  channels are free most of the time, so what half of them are below is the noise. A channel is
-  heard from 8 dB over it and for as long as it stays 4 over it. This follows a change of gain at
-  once. What the listener sets with the squelch slider can ask for more, and never for less: a
-  level that suits one channel, as a profile may bring one along, is noise from thirty.
-- Channels can have names in the profile's list ("462.5625 Ch 1, 462.5875 Ch 2"). The page shows a
-  line per channel, in the order of the list: filled while somebody is on it, with how far they
-  stand out of the noise, and afterwards when it was last heard.
-- The listener's meter shows the strongest channel; the width they set is that of all channels.
-- Shown by: tests with a made-up band; and on the air. Thirty channels of the handheld radio bands at
-  10 MS/s, in two slices: the receiver at 65 % of a core, the machine 36 % busy, silent while
-  nobody transmitted. Weather radio, which never stops, on seven channels at 4 MS/s: two stations
-  heard at once, the other five channels closed, 10 % of a core.
-- Found on the way: the squelch of the DSP library lets an eighth of a second through as it starts,
-  whatever its level, which was a burst of noise from every channel at once; nothing is heard for
-  the first three quarters of a second. Its filter for the treble of FM at 8000 samples per second
-  has coefficients of 1e11; the channels run at 12000, as the FM mode does.
-- Not there yet: AM channels (airband), a tone or code that a channel has to carry to be heard
-  (CTCSS, DCS), and what is said above about muting and hearing channels apart.
+- **What a zone is** (`owrx/zones.py`). A name, channels (name, frequency, mode, and a tone and a
+  comment that are kept and not used yet), whether it is on for a listener who has not chosen, and
+  for P25 phase 2 the numbers of the system. A channel can be in several zones; a zone has a
+  frequency once, because how strong a signal is cannot tell two modes on it apart. Zones are kept
+  in `zones.json` next to the settings, and belong to no profile: wherever the receiver is, the
+  channels that are there are the ones that are heard. That is what makes them survive a receiver
+  that is no longer tuned by profile.
+- **Modes.** FM and AM by the receiver's own demodulators; P25, P25 QPSK, P25 Phase 2, DMR, NXDN48
+  and NXDN96 by a decoder of DSD-FME per channel. The names are of their own, not the receiver's
+  modulations: what decodes a mode may change.
+- **The bank** (`ZoneBank` in `csdr/chain/bank.py`) is one for all of them. What a channel is cut
+  down to, how wide it is, whether it is closed while nobody is on it and what turns it into audio
+  are a matter of its mode (`Kind`). Channels that are cut down to the same share their slices;
+  where analog and digital channels are mixed, the voice of a decoder is brought from 8000 to 12000
+  samples per second. A bank of decoders only runs at 8000 and converts nothing.
+- **How much at once.** Counted by what a channel costs, not by channels: an analog channel is one,
+  a digital one six, and 48 is the most. What is left out is said on the page. Of the zones that are
+  switched on, the first has a frequency that two of them want.
+- **Squelch** for the analog channels as before: found, not set (`owrx/squelch.py`), among the
+  analog channels of the bank whatever their mode.
+- **The receiver page** (`htdocs/lib/Zones.js`) shows the zones that have channels where the receiver
+  is, with how many; a touch switches one on or off; the choice is kept by the browser and holds on
+  every band. Below them a line per channel: filled while somebody is on it, with the level for an
+  analog channel and who is calling whom for a digital one, and afterwards when it was last heard.
+- **Making zones** (settings, "Zones"; `owrx/controllers/settings/zones.py`,
+  `htdocs/lib/settings/ZoneEditor.js`). Zones on the left, the channels of one on the right as a
+  table that is written into: every cell a field, an empty line at the end to go on in, in the mode
+  of the line before. Import from a file or from what is pasted, read by the names of its columns
+  (CHIRP, RadioReference, others) or as a list the way people type one; what was found is shown
+  before it is added, with every line that was left out and why. Nothing is stored until Save is
+  pressed. Zones can be written out as a table that is read back.
+- Shown by: 393 tests; `devtools/zones_check.js`, which goes through the page in a real browser
+  (35 checks); and on the air. Weather radio in FM, one station open, the others closed. The handheld
+  radio bands, 30 channels of two zones that share 22 of them. A P25 phase 2 site, four decoders that
+  find its signals. The airband in AM, 48 channels at 14 MS/s: approach and center controllers
+  heard as they spoke.
+- Found on the way: with 48 channels on a busy machine, the burst of noise a channel lets through as
+  it starts came later than the silence that was to cover it; the silence is counted per channel
+  now. And a mode that had never met the page's noise reduction (see `CLAUDE.md`).
+- Not there yet: adding a channel to a zone from the receiver page; zones from the bookmarks; a tone
+  or code that a channel has to carry to be heard (CTCSS, DCS; they are kept with the channel
+  already); the digital modes the receiver decodes without DSD-FME (D-STAR, YSF) as channels of a
+  zone; and telling apart what is on a frequency that two zones want in different modes.
 
 ## An automatic mode: looked into, not built
 

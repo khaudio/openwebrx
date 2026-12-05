@@ -18,11 +18,12 @@ frequency, and need nothing but Python 3.
 | `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
 | `ws_gain_probe.py HOST PORT [--key KEY] [STAGE=VALUE ...]` | Reports what the receiver tells pages about the gain of its SDR. With stages, asks for that gain, which changes it for every listener. | Whether gain can be set from the page, what the device's stages are, and what the receiver answers to a request. |
 
-`ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB] [--restore]`
+`ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB] [--zones IDS] [--restore]`
 listens in a mode the way a page would and prints what the server reports about it: what is decoded,
 where the server moves the listener to follow a call, errors, how much audio arrives and what the meter
-shows. In a mode that listens to many channels at once (`fmchannels`, or P25 Phase 2 in a profile that
-asks for it) it says which channels are in use whenever that changes. With `--profile` it switches the
+shows. In the mode `zones` it says which zones the receiver has and how much of each is in the band,
+listens to the ones given with `--zones` (or the ones that are on by themselves), and says which
+channels are in use whenever that changes. With `--profile` it switches the
 SDR, which changes what every listener hears. Look at who is listening first.
 
 ## Running the code of the page without a browser
@@ -54,6 +55,11 @@ next to "DIG", then picks from the list, presses buttons and follows a link, and
 It changes the mode of its own session only.
 
     node devtools/screenshot.js http://receiver:8073/ out.jpg --wait 11000 --eval "$(cat devtools/modes_check.js)"
+
+`--eval` can be given several times; the scripts run one after the other, and one of them may take the
+browser to another page. That is how to get to a settings page, which wants a login first.
+`zones_check.js` goes through the page on which zones are made: it makes zones, writes channels, imports
+a list and a table, saves, and removes what it made. How to run it is at its top.
 
 The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
 on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.

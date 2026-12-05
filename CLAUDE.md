@@ -38,13 +38,14 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/dsdfme.py` | DSD-FME: its modes, reading what it prints, and the connection it tunes its receiver over. |
 | `owrx/scanner.py` | Taking a listener to whichever of a profile's channels has a call: the rules, and reading a spectrum. |
 | `owrx/mixer.py` | One stream of audio out of several decoders that come and go. |
-| `csdr/chain/bank.py` | Several channels listened to at once: what every such bank is made of, and the one for FM. |
+| `csdr/chain/bank.py` | Several channels listened to at once, each by its mode: the bank behind the mode Zones. |
+| `owrx/zones.py` | Zones: lists of channels with a mode each. What one is, storing, importing, which are listened to. |
 | `owrx/slices.py` | Which channels are cut out of a slice of the band that they share, so that many are affordable. |
 | `owrx/squelch.py` | Finding the level a channel has to reach to be heard, among many. |
-| `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings. |
+| `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings (`settings/zones.py`: the page for zones). |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
-| `htdocs/lib/` | The rest of the page: `AudioEngine.js`, `UI.js` (settings, themes), `ClientLog.js`, panels. |
+| `htdocs/lib/` | The rest of the page: `AudioEngine.js`, `UI.js` (settings, themes), `ClientLog.js`, `Zones.js`, panels. `settings/` has the scripts of the settings pages (`ZoneEditor.js`). |
 | `htdocs/css/themes.css` | Themes. |
 | `test/` | Unit tests (`unittest`). |
 | `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
@@ -156,19 +157,22 @@ the air, what is not done. In short:
   to scan"), and the receiver takes the listener to whichever has a call. It does not step through
   them: it sees all of them in the spectrum at once (`SpectrumWatch`), and `ChannelScanner` has the
   rules for where to be.
-- **All channels at once.** A profile can ask for a decoder on every listed channel instead
-  (`DsdFmeBank`), so that no call is missed while another is listened to. Their voice is mixed into
-  the one stream of audio (`owrx/mixer.py`), and the page shows a line per channel.
+- **Zones** (`owrx/zones.py`, `ZoneBank` in `csdr/chain/bank.py`). The mode Zones listens to every
+  channel of the zones a listener has switched on, all at once, so that nothing is missed while
+  something else is listened to. A zone is a list of channels that the receiver keeps
+  (`zones.json` next to the settings), made in the settings ("Zones") by hand or by import, and
+  every channel has a mode: FM, AM, or digital voice by a decoder of DSD-FME per channel. Zones
+  belong to no profile; the channels that lie in what the SDR receives are the ones that are heard.
+  What a channel of a mode is made of is its `Kind`. The voice of all of them is mixed into the one
+  stream of audio (`owrx/mixer.py`), and the page shows the zones and a line per channel.
+- An analog channel is heard while somebody is on it, and the level for that is found, not set
+  (`owrx/squelch.py`): what half of the channels are below is the noise. The listener's squelch can
+  ask for more, never for less.
 - **Slices.** Cutting a channel out of the band costs the same however narrow it is, so channels that
   are close to each other are cut out of a slice of the band that they share (`owrx/slices.py`
-  decides which; `ChannelBank` in `csdr/chain/bank.py` builds it). Every bank of channels is made of
-  `ChannelBank`: a new kind of channel says what a channel is cut down to, what turns it into audio,
-  and what the page is told.
-- **FM Channels** (`FmBank`). The mode listens to every channel a profile lists with the receiver's
-  own FM demodulator: a band of handheld radios, weather radio. A channel is heard while somebody is
-  on it, and the level for that is found, not set (`owrx/squelch.py`): what half of the channels are
-  below is the noise. The listener's squelch can ask for more, never for less. Channels can have
-  names in the list. This needs no external program.
+  decides which, among channels that are cut down to the same).
+- How much is listened to at once is counted by cost: an analog channel is one, a decoder six, 48
+  is the most (`owrx.zones.afford`).
 - An automatic mode (channels from the bookmarks, demodulators only for what is on the air, the kind
   of signal recognised) has been looked into and not built; the plan has what was found. So has a
   mixer for the channels of a bank: the mix made on the receiver and controlled from the page,
@@ -255,7 +259,9 @@ the air, what is not done. In short:
   transition. Measure before assuming (`devtools/lab/stage_cost.py`).
 - `Squelch` passes an eighth of a second as it starts, whatever its level, and then a third of a
   second of silence: it treats its start like the end of a signal. It reports the power of every
-  block, open or closed. A level of exactly 0 means open.
+  block, open or closed. A level of exactly 0 means open. When it starts is when the first samples
+  reach it, which with many channels on a busy machine is well after it was set up: count from
+  what comes out of it.
 - `NfmDeemphasis(8000)` has coefficients of 1e11 and puts out garbage. 12000 and up are fine.
 - A `Selector` takes a sample rate that is not a whole number, which a slice of the band usually has.
 - A profile's own squelch level ("initial squelch level") is sent by the page in whatever mode it
@@ -263,10 +269,19 @@ the air, what is not done. In short:
   for one FM channel.
 - After the service is restarted, the SDR is on its first profile again, not on the one it was on.
 - What a mode puts out decides which parts of the chain behind it are there at all
-  (`csdr/chain/clientaudio.py`). A mode that puts out something no other mode does (FM Channels:
+  (`csdr/chain/clientaudio.py`). A mode that puts out something no other mode does (analog channels in Zones:
   whole numbers at the rate the page takes) runs through code that nothing has run through before.
   Noise reduction ended its audio. Try the controls of the panel on a new mode, not only the mode.
 - The service takes the time zone of the machine when it starts. Its log has the old one until then.
+
+**About the machine a receiver runs on**
+
+- A deployment by `git fetch` from a bundle leaves a pack in the checkout every time. On a small
+  disk that fills it: `git gc --prune=now` after fetching. With no room left to do that, copy
+  `.git` to memory (`/tmp`), collect there, copy back.
+- A settings page can be tried without touching the receiver that runs: a second one on another
+  port, with a configuration file of its own (`openwebrx.py -c FILE`: data directory, port) and no
+  SDR in its settings. A file `./openwebrx.conf` does not do it: `/etc/openwebrx` is read after it.
 
 **About the tools**
 
@@ -274,6 +289,7 @@ the air, what is not done. In short:
   on the way. Put anything of that kind into a script file. `MSYS_NO_PATHCONV=1` keeps `/mnt/…` paths
   from being rewritten.
 - Backslashes do not survive several layers of quoting either. Use forward slashes in Windows paths.
+- `tar -cf C:/...` takes `C:` for another machine. Write to standard output and redirect.
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 - `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
   log that ends early may not have ended: `grep -a`.
