@@ -140,8 +140,12 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     HEARD = 0.4
     # What decides whether a channel is passed on lets a moment of it through as it starts, as it
     # does when a signal has just gone, whatever level is set: a burst of noise from every
-    # channel at once. Nothing of those is heard for this many seconds after the channels are started.
+    # channel at once. Nothing of a channel is heard for this many seconds after the first that
+    # comes out of it. Counted from there, not from when the channels are started: with many of
+    # them on a busy machine, the first comes out later than this.
     SETTLE = 0.75
+    # how long after the channels are started the first that comes out of one is taken for that burst
+    STARTING = 10.0
     # what of a call the page is told
     CALL_KEYS = ("target", "source", "type", "encrypted", "emergency", "targetname", "sourcename")
 
@@ -179,7 +183,8 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         self.powerReaders = []
         self.tickLock = Lock()
         self.lastTick = 0.0
-        self.settled = 0.0
+        # when the channels were started
+        self.began = 0.0
         # the channels that were being heard when the page was last told
         self.shown = None
         # the digital channels: whether there is a signal, and the calls by time slot
@@ -225,6 +230,7 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             if self.leftOut:
                 logger.warning("%i channels are more than can be listened to at once; left out", self.leftOut)
             self.mixer = mixer = AudioMixer(self.audioRate)
+            self.began = time.monotonic()
             # Channels that are cut down to the same can share a slice. All that a channel is cut down
             # to has to come through a slice undisturbed.
             slices = []
@@ -254,7 +260,6 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
                 self.auto = AutoSquelch(squelched) if squelched else None
                 self.state = {f: {"signal": False, "calls": {}} for f in self.listening if not self._kind(f).squelched}
                 self.shown = None
-                self.settled = time.monotonic() + self.SETTLE
             except Exception:
                 # not half a bank
                 self._stopBranches()
@@ -305,12 +310,18 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         Thread(target=self._pump, args=(frequency, kind, reader, mixer), name="bank-voice", daemon=True).start()
 
     def _pump(self, frequency, kind, reader, mixer):
+        began = self.began
+        first = None
         while True:
             data = reader.read()
             if data is None:
                 break
-            if kind.squelched and time.monotonic() < self.settled:
-                continue
+            if kind.squelched:
+                now = time.monotonic()
+                if first is None:
+                    first = now if now - began < self.STARTING else float("-inf")
+                if now - first < self.SETTLE:
+                    continue
             self.heard[frequency] = time.monotonic()
             self.lastHeard[frequency] = time.time()
             mixer.feed(frequency, data.tobytes())
