@@ -24,7 +24,8 @@ installation. The page is plain JavaScript and CSS without a build step.
   plausible guesses about an iPhone were wrong; one look at what it reported was enough.
 - Names are plain and consistent: "Phosphor Green", not "Matrix".
 - What somebody reads on the page is short: a word or two on a label, and the explanation in its
-  tooltip. "Automix", not "Turn down by how many are talking".
+  tooltip. "Scale", not "Turn down by how many are talking". What is seldom set goes behind the
+  dots ("…") of its line, where a sentence on what it does has room.
 - Say what has been verified and how, and what has not. If what was built is not what was said
   beforehand, say that first, with what it means.
 

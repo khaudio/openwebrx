@@ -448,7 +448,7 @@ DemodulatorPanel.prototype.showSquelch = function() {
     this.el.find('.openwebrx-squelch-slider')
         .attr({min: 0, max: 30})
         .val(margin)
-        .attr('title', 'A channel opens ' + margin + ' dB over the noise');
+        .attr('title', 'Threshold: a channel opens ' + margin + ' dB over the noise');
 };
 
 DemodulatorPanel.prototype.updateSquelch = function() {

@@ -225,13 +225,18 @@
                 <div class="openwebrx-panel" id="openwebrx-panel-mixer" data-panel-name="mixer" style="display: none;">
                     <div class="openwebrx-section-divider openwebrx-zone-divider" data-section="mixer:all"><span class="arrow">&blacktriangledown;</span><span class="name">Mixer</span><span class="what"></span></div>
                     <div class="openwebrx-section">
-                        <div class="openwebrx-mixer-line" title="What goes out to you, below full scale, and by how much the limiter has it down">
-                            <span class="label">Out</span>
-                            <span class="openwebrx-mixer-meter openwebrx-mixer-out"><span class="audio"></span></span>
-                            <span class="value openwebrx-mixer-reduction"></span>
+                        <div class="openwebrx-mixer-line">
+                            <span class="label" title="What goes out to you, below full scale, and by how much the limiter has it down">Out</span>
+                            <span class="openwebrx-mixer-meter openwebrx-mixer-out" title="What goes out to you, below full scale"><span class="audio"></span></span>
+                            <span class="value openwebrx-mixer-reduction" title="By how much the limiter has it down"></span>
+                            <span class="openwebrx-button openwebrx-mixer-more" title="More about what goes out">&hellip;</span>
+                            <div class="openwebrx-mixer-extra">
+                                <label class="label" title="Each channel is 3 dB down for every doubling of how many talk at once"><input type="checkbox" data-mix="auto"> Scale</label>
+                                <span class="openwebrx-mixer-says">Turns channels down while several talk at once, so that together they are as loud as one.</span>
+                            </div>
                         </div>
                         <div class="openwebrx-mixer-line" title="How far a channel has to stand out of the noise to open. Where few channels can be heard, less is asked.">
-                            <span class="label">Opens at</span>
+                            <span class="label">Threshold</span>
                             <input type="range" class="openwebrx-panel-slider" data-mix="margin" min="0" max="30" step="1">
                             <span class="value"></span>
                         </div>
@@ -244,9 +249,6 @@
                             <label class="label"><input type="checkbox" data-mix="limiter"> Limiter</label>
                             <input type="range" class="openwebrx-panel-slider" data-mix="limit" min="-24" max="0" step="1">
                             <span class="value"></span>
-                        </div>
-                        <div class="openwebrx-mixer-line" title="Turns the sum down by how many are talking: two at once are 3 dB down each, so that it stays as loud as one">
-                            <label><input type="checkbox" data-mix="auto"> Automix</label>
                         </div>
                     </div>
                     <div class="openwebrx-mixer-zones"></div>

@@ -1624,8 +1624,18 @@ body.openwebrx-mixer-shown .openwebrx-zones {
     min-width: 0;
 }
 
-.openwebrx-mixer-channel.open .openwebrx-mixer-extra {
+.openwebrx-mixer-channel.open .openwebrx-mixer-extra,
+.openwebrx-mixer-line.open .openwebrx-mixer-extra {
     display: flex;
+}
+
+/* a few words on what a switch does, where there is no pointer to hover with */
+.openwebrx-mixer-says {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 15px;
+    opacity: 0.75;
 }
 
 .openwebrx-mixer-channel.digital .openwebrx-mixer-extra .label,

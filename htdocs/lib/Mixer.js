@@ -2,11 +2,12 @@
 //
 // The mix is made on the receiver, for every listener their own, and comes as the one stream of
 // audio that there has always been. This panel is what it is set with: for all of it, how far a
-// channel has to stand out of the noise to open and how long it stays open, whether the sum is
-// turned down by how many are talking, and where the limiter keeps it; for each channel, how loud
-// it is in the mix, how much further than the others it has to stand out, and whether it is held
-// open. What is set here is heard when the audio that is on its way has been played: a moment
-// later, not at once.
+// channel has to stand out of the noise to open ("Threshold") and how long it stays open, where
+// the limiter keeps the sum, and, behind the dots of what goes out, whether the channels are
+// turned down by how many are talking ("Scale", which is on unless somebody switches it off); for
+// each channel, how loud it is in the mix, how much further than the others it has to stand out,
+// and whether it is held open. What is set here is heard when the audio that is on its way has
+// been played: a moment later, not at once.
 //
 // What a zone gives its channels (settings, "Zones") is where they start. What is changed here is
 // kept by this browser, and goes before it.
@@ -104,7 +105,8 @@ var Mixer = {
             var $input = $panel.find('[data-mix=' + name + ']');
             if ($input.is(':checkbox')) $input.prop('checked', !!value);
             else if (!busy($input[0])) $input.val(value);
-            $input.closest('.openwebrx-mixer-line').find('.value').text(says || '');
+            // a switch says nothing next to itself, and what stands in its line is somebody else's
+            if (typeof(says) !== 'undefined') $input.closest('.openwebrx-mixer-line').find('.value').text(says);
         };
         var opens = table.margin ? table.margin[0] : mix.margin;
         set('margin', mix.margin, mix.margin + ' dB' + (opens !== mix.margin ? ' (' + opens + ' now)' : ''));
@@ -227,8 +229,9 @@ var Mixer = {
             var frequency = parseInt($input.closest('.openwebrx-mixer-channel').attr('data-frequency'));
             self.changeChannel(frequency, $input.attr('data-channel'), parseFloat($input.val()));
         });
+        // what is seldom set is behind the dots: of a channel, and of what goes out
         $panel.on('click', '.openwebrx-mixer-more', function() {
-            $(this).closest('.openwebrx-mixer-channel').toggleClass('open');
+            $(this).closest('.openwebrx-mixer-channel, .openwebrx-mixer-line').toggleClass('open');
         });
         $panel.on('click', '.openwebrx-mixer-open', function() {
             var frequency = parseInt($(this).closest('.openwebrx-mixer-channel').attr('data-frequency'));
