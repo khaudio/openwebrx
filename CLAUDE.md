@@ -53,6 +53,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `htdocs/css/themes.css` | Themes. |
 | `test/` | Unit tests (`unittest`). |
 | `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
+| `docs/roadmap.md` | What has been asked for and is not built yet, in order, with what is known about each. |
 
 ## Testing
 

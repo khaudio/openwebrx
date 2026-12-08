@@ -1,0 +1,132 @@
+# What is next
+
+What the owner has asked for and has not been built, in the order it is meant to be done, with what
+is known about each. `CLAUDE.md` says what has been built and why; this says what comes next. What is
+measured says so, and what is not known says that. Dates are 2026-12-08.
+
+## 1. A layout for phones
+
+Upstream does not support phones, and the page shows it: it is the page for a desk, shrunk.
+
+**Measured** on the receiver page at the size of a phone (a headless Chromium, 390 points wide, with
+made-up channels; not Safari):
+
+- The page is fitted to the screen at nine tenths of its size with zooming switched off, so everything
+  is a tenth smaller than its stylesheet says.
+- 108 of 115 things to touch are under 44 pixels on their shorter side, 75 under 24. The usual one is 22.
+  The lines of the channels are 22 pixels tall, the thumb of a slider is 15 on a track of 5.
+- A fader of the mixer has 94 pixels of travel for 42 dB.
+- The receiver panel covers 65% of the width and 76% of the height, and lies over the list of the zones.
+- On a tablet everything has the same size, with room to spare.
+- Starting the scanner, searching and editing bookmarks and shifting the passband take a right button,
+  a pointer that hovers or a keyboard. A finger cannot do them at all.
+
+**What is wanted**, as the owner put it: adjusting squelch and gain, looking at the channels, moving the
+waterfall and touching bookmarks are what a phone is used for. Chat and status are in the way there.
+The receiver panel is several pages. Faders are large. Nothing looks like a piece of equipment: no
+knobs, no bezels, no gradients that pretend to be metal.
+
+**A prototype** has been built to find out what the layout should be before it is built here. It is
+not in this repository: it is three files that are laid over the receiver's own page, served by a
+second receiver without a radio, and it changes nothing in the receiver. What it does:
+
+- What the receiver is on is a bar at the top: frequency (a touch brings up keys to enter one), mode,
+  profile, level.
+- Under the waterfall, the controls, one page at a time: Tune (modes, squelch, volume, step, noise
+  reduction), Channels (the bookmarks of the band as a list, and the zones or what a decoder shows),
+  Gain, Mixer (while the mode is Zones), Display (the waterfall and how the page looks). What is not
+  set while listening is behind dots at the top.
+- The controls are as tall as they are wanted: folded away, half of the page, or all of it. A bar at
+  their top is dragged.
+- A fader of our own in place of the browser's slider. It moves by as much as the finger moves, from
+  where it was, so that putting a finger on it changes nothing; buttons at its ends go one step; two
+  taps put it back where it usually is. The slider stays in the page, hidden, and stays what the rest
+  of the code reads and sets, so nothing else has to know that there is a fader.
+- A theme is a handful of colours, and the themes of one colour are that colour in a few strengths,
+  not a layer over the page.
+
+It has been looked at in a headless Chromium at the size of a phone and of a tablet. In Safari on an
+iPhone it has not been seen yet; that is what it is for.
+
+**How it gets into the receiver**, once the owner has tried it and said what to change:
+
+1. *The fader* (`htdocs/lib/Fader.js`), with a harness in `devtools/` the way touch and audio have
+   one. It is the part that every later step uses, and it makes the mixer usable on its own.
+2. *The layout*, as a stylesheet and a script of the receiver page that apply on a phone and can be
+   chosen or refused on anything else. Where the prototype runs after functions of the page to learn
+   what they did, the page says so itself: which panels are shown, what is tuned to, what the level is.
+3. *What a finger cannot do* gets a way: the scanner, searching and editing bookmarks, moving the band.
+4. *A phone on its side and a tablet.* The page takes the waterfall to be as wide as the window in a
+   dozen places (`waterfallWidth()`, `window.innerWidth` in the scale). Controls next to the waterfall
+   need that to be asked of the waterfall itself.
+5. *The other pages.* Most of the settings pages and the files page do not say how to be fitted to a
+   narrow screen.
+6. *A secure connection*, described in `docs/install.md`: without one a browser gives the page no
+   audio thread of its own and does not keep the screen awake, and both matter most on a phone.
+
+**Not decided:** whether the layout is the same page on a phone or a page of its own; whether a tablet
+gets the phone's layout with more room or the desk's with larger controls; how dense the mixer is (a
+channel is 124 pixels tall in the prototype, which is 30 channels in 3700).
+
+## 2. The waterfall, per listener
+
+The waterfall is nearly all of what the receiver sends. On the receiver this is developed on (8192
+points, 30 lines a second, compressed) the page counts between 1.2 and 1.7 Mbit/s coming in, of which
+the audio is about 50 kbit/s. The waterfall is made once for every SDR (`SpectrumThread` in
+`owrx/fft.py`) and handed to every listener of that SDR as it is (`SdrSource.writeSpectrumData`),
+whatever they see of it.
+
+- **Off.** A listener who does not look at the waterfall should not be sent it. The page says so in
+  its connection properties, and the connection takes itself off the list of those the spectrum is
+  written to (`addSpectrumClient`, `removeSpectrumClient`). The spectrum of an SDR stops when nobody
+  is on that list, so one listener with the waterfall off costs the receiver nothing for it.
+  The scanner of the page and tuning to the next signal read the waterfall: they say that they cannot
+  work without it. The prototype has the switch; it stops the drawing, and saves nothing yet.
+- **Resolution.** Asked for, and of low priority. A phone is sent 8192 points for a screen that is
+  1200 pixels wide. The points cannot be thinned out per listener without unpacking and packing them
+  again, but a second spectrum of a quarter of the size, shared by everybody who asks for less, costs
+  one more transform per SDR. Fewer lines a second is the other half, and the cheaper one: the
+  connection passes on every second or third line.
+
+## 3. Making all of it fast
+
+The owner wants the receiver to feel the way PhantomSDR does, and has said that this can come after
+the layout. Nothing below has been measured yet, and the first step is to measure: this is where to
+look, not what to do.
+
+**The page**
+
+- Every line of the waterfall is unpacked, coloured point by point in script (`Waterfall.drawLine`),
+  written to a canvas and every canvas is moved, 30 times a second, on the thread that also plays the
+  audio where there is no secure connection.
+- The script of the page is 709 kB (198 kB as it is sent), read and run before anything shows.
+- A listener is sent the whole band at full resolution however far they are zoomed in or out.
+
+**The receiver**
+
+- A thread per connection, in Python, for everything that is sent.
+- What a listener costs in the DSP is known for the channels of the zones (`owrx/slices.py`,
+  `devtools/lab/stage_cost.py`) and for nothing else.
+
+**What PhantomSDR's own documents say** (its README, and the README and user guide of
+PhantomSDR-Plus; read, not measured). In their words: "many users (>100 on a good setup)"; "optional
+dependencies such as cuFFT or clFFT", which are transforms on a graphics card; and of a waterfall,
+"about 10 KB/s". As their settings are described: a waterfall 1024 points wide, packed with zstd, and
+audio as FLAC or Opus. Ten kilobytes a second is a fifteenth of what this receiver sends for its
+waterfall, and that may be most of what is felt on a phone. How they make the audio of each listener
+their documents do not say.
+
+**In what order:** what a listener is sent (section 2 is the start of it), then how the page draws it,
+then the receiver. Each with a number before and after: bytes a second, frames a second and time on
+the main thread on a phone, CPU per listener on the receiver.
+
+## 4. Asked for, and waiting
+
+- **MeshCore.** More of it, on a branch of its own. Which features has not been said.
+- **A handheld radio as the loudspeaker.** Looked into, not built: the audio of the zones out of a
+  handheld that takes audio over Bluetooth from the phone, so that one listens through the receiver's
+  antenna and answers on the handheld. A page can do the audio if the radio behaves as a Bluetooth
+  loudspeaker to the phone. That the handheld is transmitting is best seen by the receiver itself,
+  on the air; no radio that was looked at says so over Bluetooth.
+- **An app for the iPhone.** Only for what a page cannot do there: audio while the phone is locked,
+  and Bluetooth. Not before the layout has shown what a page can do.
