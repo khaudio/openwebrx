@@ -132,8 +132,13 @@ installation. The page is plain JavaScript and CSS without a build step.
 
 ### Themes (`htdocs/css/themes.css`, `UI.js`, `owrx/waterfall.py`)
 
+- A new receiver starts out with the theme Black and the waterfall Eclipse (`ui_theme`,
+  `waterfall_scheme` in `defaults.py`). Both come from upstream.
+- The theme of a receiver is where a browser starts, no more: the page stores it as that browser's
+  own on its first visit (upstream does). A browser that has been there keeps what it had when the
+  theme of the receiver changes. The waterfall is not stored like that, and follows the receiver.
 - The phosphor themes show everything in one colour on black: Phosphor Green, Red, Yellow, Blue, White.
-  Phosphor Green is the default theme and the default waterfall of a new receiver.
+  They are there to be picked, in the receiver panel or as the default in the settings.
 - A theme is defined by `--phosphor` alone. A layer of that colour lies over each part of the page
   (`mix-blend-mode: multiply`), and everything under it loses its own colours first
   (`filter: grayscale(1)` on the children). So rules for what is under the layer are written in white

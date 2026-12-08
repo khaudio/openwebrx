@@ -657,9 +657,9 @@ UI.setDefaultWfTheme = function(colors) {
 // From nothing to a strong signal, they go from black through the color
 // of the theme to a lighter shade of it.
 //
-// The same colors are in owrx/waterfall.py, for the waterfall theme
-// that a receiver uses by default. test/test_themes.py checks that
-// the two agree.
+// The same colors are in owrx/waterfall.py, for the waterfall themes
+// of the same names that a receiver can be given in its settings.
+// test/test_themes.py checks that the two agree.
 UI.themeWfColors = {
     'phosphor-green'  : [0x000000, 0x002B0B, 0x006B1B, 0x00B830, 0x00FF41, 0xC4FFCE],
     'phosphor-red'    : [0x000000, 0x2E0300, 0x6E0A04, 0xC01A10, 0xFF3B30, 0xFFA595],

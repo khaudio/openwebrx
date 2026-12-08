@@ -97,10 +97,30 @@ class PhosphorThemesTest(unittest.TestCase):
                 "waterfall colors of {0} on the page and on the server".format(theme),
             )
 
-    @unittest.skipIf(WaterfallOptions is None, "owrx.waterfall needs modules that are not installed here")
-    def testDefaultsOfAReceiver(self):
+    def testDefaultThemeOfAReceiver(self):
         theme = re.search(r'ui_theme="([^"]*)"', self.defaults).group(1)
+        self.assertEqual("black", theme)
+        # a receiver can only start out with a theme that its page has, and that its settings can show
+        self.assertEqual("Black", self.themeList.get(theme), "{0} in the list of themes of the page".format(theme))
+        self.assertIn("body.theme-{0} ".format(theme), read("htdocs", "css", "themes.css"))
+        self.assertIn(
+            'Option("{0}", "Black")'.format(theme),
+            read("owrx", "controllers", "settings", "general.py"),
+            "{0} among the themes in the settings".format(theme),
+        )
+
+    @unittest.skipIf(WaterfallOptions is None, "owrx.waterfall needs modules that are not installed here")
+    def testDefaultWaterfallOfAReceiver(self):
         scheme = re.search(r'waterfall_scheme="([^"]*)"', self.defaults).group(1)
-        self.assertEqual("phosphor-green", theme)
         # this fails if there is no such waterfall
-        self.assertEqual("Phosphor Green", str(WaterfallOptions(scheme)))
+        self.assertIs(WaterfallOptions.ECLIPSE, WaterfallOptions(scheme))
+        # the default theme has no waterfall colours of its own, so what the receiver sends is what is seen:
+        # the same colours that the page has under the name
+        theme = re.search(r'ui_theme="([^"]*)"', self.defaults).group(1)
+        self.assertNotIn(theme, self.pageColors)
+        eclipse = re.search(r"'eclipse'\s*:\s*\[([^\]]*)\]", self.waterfallThemes).group(1)
+        self.assertEqual(
+            [int(c, 16) for c in re.findall(r"0x([0-9A-Fa-f]{6})", eclipse)],
+            WaterfallOptions(scheme).instantiate().getColors(),
+            "colours of the default waterfall on the page and on the server",
+        )
