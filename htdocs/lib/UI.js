@@ -20,6 +20,7 @@ UI.bandplan = false;
 UI.cwOffset = null;
 UI.opacityBump = false;
 UI.opBumped = null;
+UI.waterfall = true;
 
 // Foldable UI sections and their initial states
 UI.sections = {
@@ -40,6 +41,7 @@ UI.loadSettings = function() {
     this.toggleWheelSwap(LS.has('ui_wheel')? LS.loadBool('ui_wheel') : false);
     this.toggleSpectrum(LS.has('ui_spectrum')? LS.loadBool('ui_spectrum') : false);
     this.toggleBandplan(LS.has('ui_bandplan')? LS.loadBool('ui_bandplan') : false);
+    this.toggleWaterfall(this.wantsWaterfall());
     this.setWfTheme(LS.has('wf_theme')? LS.loadStr('wf_theme') : 'default');
     this.setNR(LS.has('nr_threshold')? LS.loadInt('nr_threshold') : 0);
     this.toggleNR(LS.has('nr_enabled')? LS.loadBool('nr_enabled') : false);
@@ -379,6 +381,12 @@ UI.toggleScanner = function(on) {
     // Do not change scanner state if not needed
     if (scanner.isRunning() == on) return;
 
+    // The scanner finds signals in what the waterfall is drawn from
+    if (on && !this.waterfall) {
+        this.showBubble('The scanner looks for signals in the waterfall, which is switched off.');
+        return;
+    }
+
     // Start or stop scanner as needed
     if (on) scanner.start(); else scanner.stop();
 
@@ -415,6 +423,47 @@ UI.toggleSection = function(el, on) {
             LS.save(el.id, false);
         }
     }
+};
+
+// Whether this browser has the waterfall switched on. It has, unless somebody switched it off.
+UI.wantsWaterfall = function() {
+    return LS.has('ui_waterfall')? LS.loadBool('ui_waterfall') : true;
+};
+
+// Show the waterfall, or do without it. The waterfall is nearly all of
+// what a listener is sent, so without it the receiver sends a fraction:
+// that is the point of this on a phone, and on a slow line. What reads
+// the waterfall besides the eye goes with it: the scanner, and tuning
+// to the next signal.
+UI.toggleWaterfall = function(on) {
+    // If no argument given, toggle waterfall
+    if (typeof(on) === 'undefined') on = !this.waterfall;
+    on = !!on;
+
+    var changed = this.waterfall !== on;
+    this.waterfall = on;
+    LS.save('ui_waterfall', on);
+    $('#openwebrx-waterfall-checkbox').prop('checked', on);
+    $('body').toggleClass('openwebrx-waterfall-off', !on);
+
+    if (changed && !on) {
+        // What is on the page is of a moment that is over
+        if (scanner && scanner.isRunning()) this.toggleScanner(false);
+        waterfall_clear();
+        wf_data = null;
+    }
+
+    if (changed) this.sendWaterfall();
+};
+
+// Tell the receiver whether this listener looks at the waterfall. Every
+// connection is told anew: a receiver takes a new one to want it.
+UI.sendWaterfall = function() {
+    if (typeof(ws) === 'undefined' || !ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({
+        'type': 'waterfall',
+        'params': { 'on': this.wantsWaterfall() }
+    }));
 };
 
 // Show or hide spectrum display

@@ -254,6 +254,8 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         self.configSubs = []
         self.bookmarkSub = None
         self.connectionProperties = {}
+        # whether this listener looks at the waterfall: one who does not is not sent it
+        self.waterfall = True
 
         # Get initial robot score based on the number of recent connections
         self.lastProfileChange = time.time()
@@ -468,6 +470,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 elif message["type"] == "setgain":
                     self.handleSetGain(message["params"] if "params" in message else None)
 
+                elif message["type"] == "waterfall":
+                    self.handleWaterfall(message["params"] if "params" in message else None)
+
                 elif message["type"] == "connectionproperties":
                     if "params" in message:
                         self.connectionProperties.update(message["params"])
@@ -602,7 +607,40 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             self.stack.replaceLayer(0, sdr.getProps())
             if self.sdr is not sdr:
                 return
-            sdr.addSpectrumClient(self)
+            if self.waterfall:
+                sdr.addSpectrumClient(self)
+
+    def handleWaterfall(self, params):
+        if not isinstance(params, dict) or not isinstance(params.get("on"), bool):
+            logger.warning("client %s: a message about the waterfall that says neither on nor off", self.conn.client)
+            return
+        self.setWaterfall(params["on"])
+
+    def setWaterfall(self, on: bool):
+        """
+        The page says whether its listener looks at the waterfall.
+
+        The waterfall is nearly all of what a listener is sent: with 8192 points 30 times a second, more than
+        a megabit a second next to 50 kilobits of audio. So a listener who does not look at it is not sent it.
+        The spectrum of an SDR is only worked out while somebody is sent it, so when nobody looks, that work
+        is not done either.
+
+        What is lost with it is what the page does with the waterfall besides drawing it: its scanner, and
+        tuning to the next signal. The page knows that, and says so.
+        """
+        with self.dspLock:
+            if on == self.waterfall:
+                return
+            self.waterfall = on
+            logger.debug("client %s: waterfall %s", self.conn.client, "on" if on else "off")
+            sdr = self.sdr
+            if sdr is None:
+                return
+            if not on:
+                sdr.removeSpectrumClient(self)
+            elif self.dsp is not None and sdr.isAvailable():
+                # an SDR that is still on its way takes us on when it has arrived, in handleSdrAvailable()
+                sdr.addSpectrumClient(self)
 
     def handleNoSdrsAvailable(self):
         self.write_sdr_error("No SDR Devices available")

@@ -117,6 +117,14 @@ installation. The page is plain JavaScript and CSS without a build step.
   to the audio, which is small and cannot be skipped.
 - A client that disconnects while the SDR is starting no longer raises an exception that kept the other
   clients of that SDR from being told that it runs (`handleSdrAvailable`, `SdrSource.setState`).
+- **A listener can do without the waterfall** ("Show waterfall" in the receiver panel, "Waterfall" on the
+  page Display of a phone; `UI.toggleWaterfall`). The waterfall is nearly all of what a listener is
+  sent, so the page says that it is not looked at (a message `waterfall` with `on`), and the connection
+  takes itself off the list of those the spectrum of its SDR is written to (`setWaterfall`). The
+  spectrum of an SDR is only worked out while somebody is on that list. A page says it to every new
+  connection, since a receiver takes a new one to want the waterfall, and drops lines that still
+  arrive. What reads the waterfall besides the eye goes with it and says so: the scanner of the page,
+  and tuning to the next signal. `devtools/ws_waterfall_probe.py` measures what is sent with and without.
 
 ### The page
 

@@ -16,6 +16,7 @@ frequency, and need nothing but Python 3.
 | `ws_stall_probe.py HOST PORT SECONDS [BYTES_PER_SECOND]` | Reads normally for a few seconds, then not at all for `SECONDS` (a phone whose browser is suspended), or no faster than `BYTES_PER_SECOND` (a slow link). | Whether the server keeps a client that falls behind. The server log tells why it dropped one. |
 | `ws_hangup_probe.py HOST PORT` | Connects and resets the connection a quarter of a second later, while the server is still starting the SDR. Use it when nobody is listening: it only shows something if the SDR has to start. | Whether a client that leaves during start-up causes exceptions in the server log. |
 | `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
+| `ws_waterfall_probe.py HOST PORT [SECONDS]` | Listens the way a page does, and tells the receiver that it does not look at the waterfall, then that it does again. | How much is sent as waterfall, as audio and as everything else, with the waterfall on, off and on again. |
 | `ws_gain_probe.py HOST PORT [--key KEY] [STAGE=VALUE ...]` | Reports what the receiver tells pages about the gain of its SDR. With stages, asks for that gain, which changes it for every listener. | Whether gain can be set from the page, what the device's stages are, and what the receiver answers to a request. |
 
 `ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB] [--zones IDS] [--restore]`
@@ -62,8 +63,8 @@ browser to another page. That is how to get to a settings page, which wants a lo
 a list and a table, saves, and removes what it made. How to run it is at its top.
 `phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
 a fader (sideways, at an angle, up and down, after resting), the buttons at its ends, the keys for a
-frequency, the bookmarks, and how large what is touched is. It tunes and sets the squelch of its own
-session and puts both back.
+frequency, the bookmarks, the switch for the waterfall, and how large what is touched is. It tunes and
+sets the squelch of its own session and puts both back.
 
     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval "$(cat devtools/phone_check.js)"
 

@@ -425,6 +425,12 @@
                             </select>
                         </div>
                         <div class="openwebrx-panel-line">
+                            <label class="openwebrx-checkbox" title="Without it, the receiver sends a fraction of the data. The scanner needs it.">
+                                <input id="openwebrx-waterfall-checkbox" type="checkbox" checked onchange="UI.toggleWaterfall(this.checked);" />
+                                Show waterfall
+                            </label>
+                        </div>
+                        <div class="openwebrx-panel-line">
                             <label class="openwebrx-checkbox">
                                 <input id="openwebrx-frame-checkbox" type="checkbox" onchange="UI.toggleFrame(this.checked);" />
                                 Draw white frame around panels

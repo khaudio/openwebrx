@@ -178,6 +178,42 @@
         check('its name is shown under the scale, not over the bookmarks there', bubble.top >= scale.bottom, [bubble.top, scale.bottom]);
     }
 
+    // ---- the waterfall, switched off and on
+    var said = [];
+    var realSend = ws.send.bind(ws);
+    ws.send = function(m) {
+        if (typeof(m) === 'string' && m.indexOf('"waterfall"') >= 0) said.push(JSON.parse(m));
+        return realSend(m);
+    };
+    var wanted = UI.waterfall;
+    var lines = function() { return document.querySelectorAll('#webrx-canvas-container canvas').length; };
+    var tall = function(id) { return Math.round(document.getElementById(id).getBoundingClientRect().height); };
+    $('.ph-tabs [data-page=display]').click();
+    var sw = document.getElementById('openwebrx-waterfall-checkbox');
+    check('Display has the switch for the waterfall', $(sw).is(':visible') && sw.checked === UI.waterfall);
+    if (!sw.checked) sw.click();
+    await sleep(1500);
+    var drawn = lines();
+    var deckBefore = tall('openwebrx-panels-container');
+    said.length = 0;
+    sw.click();
+    check('switched off, the receiver is told', said.length === 1 && said[0].type === 'waterfall' && said[0].params.on === false, said);
+    await sleep(1200);
+    check('nothing of it is drawn any more', drawn > 0 && lines() === 0, [drawn, lines()]);
+    check('its room goes to the controls, and the scale stays',
+        tall('webrx-canvas-background') === 0 && tall('openwebrx-frequency-container') > 40 && tall('openwebrx-panels-container') > deckBefore,
+        [tall('webrx-canvas-background'), tall('openwebrx-frequency-container'), deckBefore, tall('openwebrx-panels-container')]);
+    UI.toggleScanner(true);
+    check('the scanner says that it needs the waterfall, and does not start', !scanner.isRunning() && /waterfall/.test($('#openwebrx-message-bubble').text()), $('#openwebrx-message-bubble').text());
+    check('what is chosen is kept by this browser', UI.wantsWaterfall() === false);
+    said.length = 0;
+    sw.click();
+    check('switched on, the receiver is told', said.length === 1 && said[0].params.on === true, said);
+    await sleep(1500);
+    check('and it is drawn again', lines() > 0, lines());
+    if (!wanted) sw.click();
+    ws.send = realSend;
+
     // as it was
     UI.setFrequency(frequency, false);
     $(input).val(squelch).trigger('change');

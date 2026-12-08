@@ -1267,6 +1267,9 @@ function on_ws_recv(evt) {
         switch (type) {
             case 1:
                 // FFT data
+                // A few lines may still be on their way after the waterfall has
+                // been switched off, and a receiver may not know the switch
+                if (!UI.waterfall) break;
                 if (fft_compression === "none") {
                     waterfall_f32 = new Float32Array(data);
                 } else if (fft_compression === "adpcm") {
@@ -1337,6 +1340,8 @@ function on_ws_opened() {
             "hd_output_rate": audioEngine.getHdOutputRate()
         }
     }));
+    // A receiver takes a new connection to want the waterfall
+    UI.sendWaterfall();
 }
 
 var was_error = 0;

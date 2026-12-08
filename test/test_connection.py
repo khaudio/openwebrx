@@ -1,14 +1,17 @@
+import json
 import logging
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 try:
-    from owrx.connection import Client, PERISHABLE_QUEUE_LIMIT, SEND_QUEUE_SIZE
+    from owrx.connection import Client, OpenWebRxReceiverClient, PERISHABLE_QUEUE_LIMIT, SEND_QUEUE_SIZE
 except ImportError:
     # owrx.connection pulls in the dsp modules, and those need the csdr bindings
     Client = None
+    OpenWebRxReceiverClient = None
 
 
 @unittest.skipIf(Client is None, "owrx.connection needs the csdr bindings, which are not installed here")
@@ -167,3 +170,76 @@ class ClientSendQueueTest(unittest.TestCase):
         self.waitForSent(2)
         self.assertEqual([b"line 1", b"line 2"], self.sent())
         self.assertEqual(0, self.client.dropped)
+
+
+@unittest.skipIf(OpenWebRxReceiverClient is None, "owrx.connection needs the csdr bindings, which are not installed here")
+class WaterfallSwitchTest(unittest.TestCase):
+    """
+    A listener who does not look at the waterfall is not sent it: the page says so, and the connection takes
+    itself off the list of those the spectrum of its SDR is written to.
+    """
+
+    def setUp(self):
+        self.sdr = Mock()
+        self.sdr.isAvailable.return_value = True
+        self.dsp = Mock()
+        self.client = SimpleNamespace(
+            waterfall=True,
+            sdr=self.sdr,
+            dsp=self.dsp,
+            dspLock=threading.RLock(),
+            connectionProperties={},
+            stack=Mock(),
+            conn=SimpleNamespace(client="192.0.2.1:54321"),
+            getDsp=lambda: self.dsp,
+        )
+        self.client.setWaterfall = lambda on: OpenWebRxReceiverClient.setWaterfall(self.client, on)
+        self.client.handleWaterfall = lambda params: OpenWebRxReceiverClient.handleWaterfall(self.client, params)
+
+    def say(self, message):
+        OpenWebRxReceiverClient.handleTextMessage(self.client, None, json.dumps(message))
+
+    def testOffTakesTheListenerOffTheSpectrum(self):
+        self.say({"type": "waterfall", "params": {"on": False}})
+        self.assertFalse(self.client.waterfall)
+        self.sdr.removeSpectrumClient.assert_called_once_with(self.client)
+        self.sdr.addSpectrumClient.assert_not_called()
+
+    def testOnPutsTheListenerBack(self):
+        self.say({"type": "waterfall", "params": {"on": False}})
+        self.say({"type": "waterfall", "params": {"on": True}})
+        self.assertTrue(self.client.waterfall)
+        self.sdr.addSpectrumClient.assert_called_once_with(self.client)
+
+    def testSayingWhatIsTheCaseDoesNothing(self):
+        # a page says it to every new connection, and most of them want the waterfall
+        self.say({"type": "waterfall", "params": {"on": True}})
+        self.sdr.addSpectrumClient.assert_not_called()
+        self.sdr.removeSpectrumClient.assert_not_called()
+
+    def testAnSdrThatIsOnItsWayTakesTheListenerOnWhenItHasArrived(self):
+        self.say({"type": "waterfall", "params": {"on": False}})
+        self.sdr.isAvailable.return_value = False
+        self.say({"type": "waterfall", "params": {"on": True}})
+        self.sdr.addSpectrumClient.assert_not_called()
+        # it has arrived
+        OpenWebRxReceiverClient.handleSdrAvailable(self.client)
+        self.sdr.addSpectrumClient.assert_called_once_with(self.client)
+
+    def testAnSdrThatArrivesDoesNotSendTheWaterfallToWhoeverSwitchedItOff(self):
+        # a change of profile, or another SDR: the wish of the listener goes before it
+        self.say({"type": "waterfall", "params": {"on": False}})
+        OpenWebRxReceiverClient.handleSdrAvailable(self.client)
+        self.sdr.addSpectrumClient.assert_not_called()
+
+    def testWithoutAnSdrItIsRememberedOnly(self):
+        self.client.sdr = None
+        self.say({"type": "waterfall", "params": {"on": False}})
+        self.assertFalse(self.client.waterfall)
+
+    def testWhatSaysNeitherOnNorOffIsIgnored(self):
+        for params in (None, "off", {}, {"on": "no"}, {"on": 0}, {"off": True}, [False]):
+            with self.assertLogs("owrx.connection", level="WARNING"):
+                self.say({"type": "waterfall", "params": params})
+            self.assertTrue(self.client.waterfall, params)
+        self.sdr.removeSpectrumClient.assert_not_called()

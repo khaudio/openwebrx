@@ -355,7 +355,10 @@ Phone.receiverPanel = function() {
     $gain.attr('data-allowed', '0');
 
     // ---- Display: the waterfall and how the page looks
+    $display.append(Phone.switchRow('Waterfall', $('#openwebrx-waterfall-checkbox')));
     $display.append(
+        '<p class="ph-hint">Off, the receiver stops sending it, which is nearly all of the data, and the controls ' +
+        'get its room. The scanner needs it.</p>' +
         '<div class="ph-row">' +
             '<span class="ph-row-label">Zoom</span>' +
             '<button type="button" class="ph-key" data-zoom="out" aria-label="Zoom out">−</button>' +
@@ -945,6 +948,8 @@ $(function() {
         Phone.follow();
         Phone.touches();
 
+        // without the waterfall its room is the controls': from the start, not once the receiver has spoken
+        UI.toggleWaterfall(UI.wantsWaterfall());
         Phone.setDetent(Phone.store.get('detent', 'half'), false);
         Phone.setList('now');
         Phone.nowChanged();

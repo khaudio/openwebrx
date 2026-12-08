@@ -71,12 +71,12 @@ the audio is about 50 kbit/s. The waterfall is made once for every SDR (`Spectru
 `owrx/fft.py`) and handed to every listener of that SDR as it is (`SdrSource.writeSpectrumData`),
 whatever they see of it.
 
-- **Off.** A listener who does not look at the waterfall should not be sent it. The page says so in
-  its connection properties, and the connection takes itself off the list of those the spectrum is
-  written to (`addSpectrumClient`, `removeSpectrumClient`). The spectrum of an SDR stops when nobody
-  is on that list, so one listener with the waterfall off costs the receiver nothing for it.
-  The scanner of the page and tuning to the next signal read the waterfall: they say that they cannot
-  work without it. The prototype has the switch; it stops the drawing, and saves nothing yet.
+- **Off: built.** A listener who does not look at the waterfall says so and is not sent it
+  ("Show waterfall" in the receiver panel, "Waterfall" on the page Display of a phone). The connection
+  takes itself off the list of those the spectrum is written to, and the spectrum of an SDR stops when
+  nobody is on that list, so a receiver whose only listener has the waterfall off does not work it out
+  at all. The scanner of the page and tuning to the next signal read the waterfall: they say that
+  they cannot work without it. `devtools/ws_waterfall_probe.py` measures what is sent.
 - **Resolution.** Asked for, and of low priority. A phone is sent 8192 points for a screen that is
   1200 pixels wide. The points cannot be thinned out per listener without unpacking and packing them
   again, but a second spectrum of a quarter of the size, shared by everybody who asks for less, costs
