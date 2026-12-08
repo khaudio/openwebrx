@@ -1,0 +1,130 @@
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(*path):
+    with open(os.path.join(ROOT, *path), encoding="utf-8") as f:
+        return f.read()
+
+
+def bundle(name):
+    """
+    The files a bundle of scripts is made of, in their order (owrx/controllers/assets.py).
+    """
+    source = read("owrx", "controllers", "assets.py")
+    files = re.search(r'"{0}":\s*\[(.*?)\]'.format(re.escape(name)), source, re.S).group(1)
+    return re.findall(r'"([^"]+)"', files)
+
+
+class PhoneLayoutTest(unittest.TestCase):
+    """
+    The layout for phones (htdocs/lib/Phone.js, Fader.js, htdocs/css/phone.css) lays the receiver's own page
+    out anew. It leans on that page in ways nothing else would notice when they break: on functions it runs
+    after, on elements it moves, on the colours of the themes. This checks those. What the layout does in
+    a page is checked by devtools/phone_check.js.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.phone = read("htdocs", "lib", "Phone.js")
+        cls.css = read("htdocs", "css", "phone.css")
+        cls.html = read("htdocs", "index.html")
+        cls.scripts = bundle("receiver.js")
+        cls.page = "\n".join(read("htdocs", f) for f in cls.scripts if f not in ("lib/Phone.js", "lib/Fader.js"))
+
+    def testItIsPartOfThePage(self):
+        self.assertIn("lib/Fader.js", self.scripts)
+        # after the others: they say what they do when the page is ready, and the layout comes after that
+        self.assertEqual("lib/Phone.js", self.scripts[-1])
+        self.assertIn('href="static/css/phone.css"', self.html)
+
+    def testThePageAsksItWhatAPhoneChanges(self):
+        # after the stylesheets and what the page says about the screen, which is what it changes
+        head = self.html[: self.html.index("</head>")]
+        ask = head.index("Phone.head()")
+        for before in ['id="openwebrx-css-themes"', 'name="viewport"', 'name="theme-color"']:
+            self.assertIn(before, head)
+            self.assertLess(head.index(before), ask, "{0} has to come before Phone.head()".format(before))
+        # an older bundle, as a browser may still have it, has no layout: the page must not stop at that
+        self.assertIn("if (window.Phone) Phone.head();", head)
+
+    def testEveryFunctionItFollowsIsThere(self):
+        followed = re.findall(r"after\(([\w.]+), '(\w+)'", self.phone)
+        self.assertGreater(len(followed), 10)
+        for owner, name in followed:
+            if owner == "window":
+                defined = re.search(r"^function {0}\(".format(name), self.page, re.M)
+            elif owner.endswith(".prototype"):
+                defined = re.search(r"{0}\.{1}\s*=\s*function".format(re.escape(owner), name), self.page)
+            else:
+                # UI.toggleNR = function, or Mixer = { available: function
+                defined = re.search(
+                    r"{0}\.{1}\s*=\s*function|\b{1}\s*:\s*function".format(re.escape(owner), name), self.page
+                )
+            self.assertIsNotNone(defined, "Phone.js runs after {0}.{1}, which is not in the page".format(owner, name))
+
+    def testEveryFunctionItReplacesIsThere(self):
+        for name in re.findall(r"window\.(\w+) = function", self.phone):
+            self.assertRegex(self.page, r"(?m)^function {0}\(".format(name))
+
+    def testWhatItMovesIsOnThePage(self):
+        # found by their names, wherever on the page they are
+        moved = set(re.findall(r"\$\('#(openwebrx-[\w-]+)'\)", self.phone))
+        moved |= set(re.findall(r"getElementById\('(openwebrx-[\w-]+)'\)", self.phone))
+        self.assertGreater(len(moved), 15)
+        made_by_script = {"openwebrx-message-bubble"}
+        for name in sorted(moved - made_by_script):
+            self.assertIn('id="{0}"'.format(name), self.html, "Phone.js looks for #{0}".format(name))
+
+    def testNothingOfItReachesThePageOfADesk(self):
+        # every rule hangs on html.ph, which is set on a phone and nowhere else
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        css = re.sub(r"@(media|supports)[^{]*\{", "", css)
+        for selectors in re.findall(r"(?:^|\})\s*([^{}@]+?)\s*\{", css):
+            for selector in selectors.split(","):
+                selector = selector.strip()
+                if not selector:
+                    continue
+                self.assertTrue(selector.startswith("html.ph"), "a rule for everybody in phone.css: {0}".format(selector))
+
+    def testEveryThemeIsOneHere(self):
+        # themes.css is out of the way in this layout, so what a theme is has to be said twice
+        themes = re.findall(r'<option value="([a-z-]+)">', self.html[self.html.index('id="openwebrx-themes-listbox"'):].split("</select>")[0])
+        for theme in themes:
+            if theme == "default":
+                # no theme at all, which is the grey the page has without one
+                self.assertIn("body:not(.has-theme)", self.css)
+            else:
+                self.assertIn("body.theme-{0} ".format(theme), self.css, "the theme {0} is not in phone.css".format(theme))
+
+    def testTheColoursOfTheThemesAgree(self):
+        themes = read("htdocs", "css", "themes.css")
+        phosphor = dict(re.findall(r"body\.theme-(phosphor-[a-z]+)\s*\{[^}]*--phosphor:\s*(#[0-9A-Fa-f]{6})", themes))
+        here = dict(re.findall(r"body\.theme-(phosphor-[a-z]+)\s*\{[^}]*--phosphor:\s*(#[0-9A-Fa-f]{6})", self.css))
+        self.assertEqual({k: v.upper() for k, v in phosphor.items()}, {k: v.upper() for k, v in here.items()})
+        # the themes of one hue: the two colours each is made of
+        plain = {
+            name: (one.upper(), two.upper())
+            for name, one, two in re.findall(
+                r"body\.theme-([a-z]+)\s*\{\s*--theme-color1:\s*(#[0-9A-Fa-f]{6});\s*--theme-color2:\s*(#[0-9A-Fa-f]{6})", themes
+            )
+        }
+        ours = {
+            name: (one.upper(), two.upper())
+            for name, one, two in re.findall(r"body\.theme-([a-z]+)\s*\{\s*--t1:\s*(#[0-9A-Fa-f]{6});\s*--t2:\s*(#[0-9A-Fa-f]{6})", self.css)
+        }
+        self.assertGreater(len(ours), 5)
+        for name, colours in ours.items():
+            if name == "night":
+                # its first colour is a bright one, which is no ground to read on: here it starts from its dark one
+                self.assertEqual(plain[name][1], colours[0])
+                continue
+            self.assertEqual(plain[name], colours, "the theme {0} has other colours in phone.css".format(name))
+
+    def testTheLayoutCanBeChosen(self):
+        options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
+        self.assertEqual(["auto", "phone", "desk"], options)
+        self.assertIn('onchange="Phone.choose(this.value);"', self.html)

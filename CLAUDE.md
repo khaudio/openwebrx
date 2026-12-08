@@ -51,6 +51,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
 | `htdocs/lib/` | The rest of the page: `AudioEngine.js`, `UI.js` (settings, themes), `ClientLog.js`, `Zones.js`, panels. `settings/` has the scripts of the settings pages (`ZoneEditor.js`). |
 | `htdocs/css/themes.css` | Themes. |
+| `htdocs/lib/Phone.js`, `htdocs/css/phone.css` | The same page laid out for a phone. `Fader.js` is the fader that stands in for a slider there. |
 | `test/` | Unit tests (`unittest`). |
 | `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
 | `docs/roadmap.md` | What has been asked for and is not built yet, in order, with what is known about each. |
@@ -67,6 +68,8 @@ installation. The page is plain JavaScript and CSS without a build step.
   touching `owrx/websocket.py`.
 - There is no test framework for the page. `devtools/*_harness.js` run its own code under Node against
   scripted input. Extend them when touching touch handling or the audio engine.
+- `devtools/phone_check.js` goes through the layout for phones in a real page, with scripted fingers. Run
+  it after touching `Phone.js`, `Fader.js`, `phone.css`, or anything of the page that they move or follow.
 - A change is not done when its tests pass. Check it against a running receiver with the probes in
   `devtools/`, and read the server log.
 
@@ -130,6 +133,29 @@ installation. The page is plain JavaScript and CSS without a build step.
   server, pages report to the server log: the layout of the screen, every touch gesture and what came of
   it, what the browser does to the audio, reconnects. This is how to see what happens on a device that
   one cannot look into. Turn it on before theorizing, and off again afterwards.
+- **A layout for phones** (`Phone.js`, `Fader.js`, `phone.css`). On a phone the page is laid out anew
+  before the receiver's code starts: what the receiver is on at the top (frequency with keys to enter
+  one, mode, level, profile), the waterfall, and under it the controls a page at a time: Tune,
+  Channels, Gain, Mixer (while the mode is Zones), Display, and behind the dots what is not set while
+  listening. A bar at their top is dragged to fold them away, to half, or to all of the page.
+  - It is chosen by itself where the screen is small and touched (`Phone.isPhone`), by anybody in the
+    list "Layout" (kept by their browser), and for a look by `?layout=phone` or `?layout=desk`.
+  - The controls are the receiver's own, moved, not copied, and they stay inside the panels they were
+    in: the code of those panels listens for them there. Where the layout has to know what that code
+    has done, it runs after the function that did it (`Phone.after`). The rest of the page knows
+    nothing of the layout, which keeps what upstream changes apart from it. `test/test_phone.py`
+    fails if a function that is followed or an element that is moved is gone.
+  - A fader stands in for every slider. The slider stays, hidden, and stays what is read and set; the
+    fader takes over its `value` and `disabled` to see what others do to it. It moves by as much as the
+    finger moves and never jumps to it. What a finger means is judged once per touch by our own rule
+    (`Fader.judge`: sideways and up to 60 degrees off it moves the fader, steeper scrolls, and a finger
+    that has rested has hold of it), and the browser is told not to scroll in the one place it asks,
+    the first `touchmove`. Left to the browser (`touch-action: pan-y`), anything past the diagonal
+    scrolled, which is what a thumb does when it starts to push.
+  - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
+    A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
+    too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.
+    The tests check both.
 - **Panels at the start** (`index.html`). Chat and Status are closed until somebody opens them with
   their buttons at the top: on a phone they covered a good part of the waterfall. The chat, which is
   also the log, still opens by itself for an error or a chat message. Which panels are open is not
@@ -236,8 +262,15 @@ the air, what is not done. In short:
   gesture of its own may end without `touchend` or `touchcancel`.
 - Over plain HTTP there is no `AudioWorklet` (it needs a secure context). The page falls back to
   `ScriptProcessorNode`, which runs on the main thread.
-- The page has no layout for phones. On a screen 433 pixels wide, the receiver panel covers two thirds
-  of it, and a touch on a panel never reaches the waterfall, see-through or not.
+- The page of a desk on a phone: on a screen 433 pixels wide, the receiver panel covers two thirds of
+  it, and a touch on a panel never reaches the waterfall, see-through or not. That is why a phone gets
+  a layout of its own. A tablet still gets the page of a desk unless somebody chooses otherwise.
+- A browser asks whether it may scroll once per touch, with the first `touchmove` after the finger has
+  left the spot. Saying no there (`preventDefault` in a listener that is not passive) is the only way
+  to decide it oneself; later it is too late, and `touch-action` leaves the judging to the browser.
+- What does something when a finger comes down on it (`pointerdown`) does it to a finger that only
+  came down to scroll. A button acts when it is let go.
+- An iPhone zooms the page in when a field with text smaller than 16 pixels is touched.
 - The lists that open on a phone are drawn by the system and cannot be themed.
 - Screenshots from `devtools/screenshot.js` are Chromium. They say nothing about Safari.
 - CSS columns that are limited in height do not scroll: they grow more columns to the side. For a
@@ -259,6 +292,13 @@ the air, what is not done. In short:
 - Two panels that each fit do not fit together. Look at the page with everything open that can be.
 - Characters outside of ASCII in a script are written by their codes. How they arrive in the file
   depends on what wrote it.
+- The page of a desk gives many things their size by their id (`#openwebrx-sdr-profiles-listbox`). A
+  rule without an id loses to that whatever else it names: look at what a thing measures in the page,
+  not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is
+  how this was learned.
+- A function that is declared at the top of a script belongs to `window`, and whoever calls it by
+  name gets what is there at that moment. That is what lets `Phone.js` run after such a function, or
+  stand in for it, without the script it is in being touched.
 
 **About the server**
 

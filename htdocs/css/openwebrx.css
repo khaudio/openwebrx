@@ -1033,6 +1033,12 @@ img.openwebrx-mirror-img
     width: 138px;
 }
 
+/* which layout the page has: a line of its own */
+#openwebrx-layout-listbox {
+    font-size: 10pt;
+    width: 100%;
+}
+
 /* shares its line with the list of themes, and gets what that leaves */
 #openwebrx-opacity-slider {
     width: 58px;

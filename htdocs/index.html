@@ -36,10 +36,13 @@
         <link rel="stylesheet" type="text/css" href="static/lib/nanoscroller.css" />
         <link rel="stylesheet" type="text/css" href="static/css/openwebrx.css" />
         <link rel="stylesheet" type="text/css" href="static/css/shortcuts.css" />
-        <link rel="stylesheet" type="text/css" href="static/css/themes.css" />
+        <link rel="stylesheet" type="text/css" href="static/css/themes.css" id="openwebrx-css-themes" />
+        <link rel="stylesheet" type="text/css" href="static/css/phone.css" />
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=0.9, maximum-scale=0.9, minimum-scale=0.9, shrink-to-fit=no, user-scalable=no, interactive-widget=overlays-content" />
         <meta name="theme-color" content="#222" />
+        <!-- on a phone the page is laid out anew: which of the above that changes, before anything is drawn -->
+        <script>if (window.Phone) Phone.head();</script>
         <script src="static/plugins.js"></script>
     </head>
     <body onload="openwebrx_init();">
@@ -412,6 +415,13 @@
                                 <option value="phosphor-yellow">Phosphor Yellow</option>
                                 <option value="phosphor-blue">Phosphor Blue</option>
                                 <option value="phosphor-white">Phosphor White</option>
+                            </select>
+                        </div>
+                        <div class="openwebrx-panel-line">
+                            <select title="The page laid out for a phone, or for a desk. Automatic takes the one that fits what this is." id="openwebrx-layout-listbox" class="openwebrx-panel-listbox" onchange="Phone.choose(this.value);">
+                                <option value="auto" data-short="Automatic">Layout: automatic</option>
+                                <option value="phone" data-short="Phone">Layout: phone</option>
+                                <option value="desk" data-short="Desk">Layout: desk</option>
                             </select>
                         </div>
                         <div class="openwebrx-panel-line">

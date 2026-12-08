@@ -1,0 +1,1933 @@
+/*
+    The receiver page, laid out for a phone. See lib/Phone.js, which lays it out.
+
+    What the receiver is on at the top, the waterfall under it, and under that the controls, a
+    page of them at a time, as tall as they are wanted. Nothing here looks like a piece of
+    equipment: flat areas, one colour that says "this is on" or "this is yours to move", and one
+    that says "somebody is on this".
+
+    Every rule hangs on html.ph, which Phone.js sets on a phone and nowhere else, so that none
+    of this reaches the page of a desk. The stylesheet of the themes (themes.css) is not there
+    in this layout: here a theme is the handful of colours at the top of this file, and a theme
+    that is added there has to be added here (test/test_phone.py says so if it is not).
+*/
+
+/* ---------------------------------------------------------------- colours and measures */
+
+/* the theme Black is what every other theme starts from */
+html.ph body.theme-black {
+    --theme-chrome: #101113;
+}
+
+html.ph body {
+    --ph-bg: #000000;
+    --ph-surface: #101113;
+    --ph-raised: #1d1e22;
+    --ph-raised-2: #2c2e34;
+    --ph-line: #2a2b30;
+    --ph-text: #f2f2f3;
+    --ph-muted: #9a9ca4;
+    /* yours to move, and switched on: the blue of the waterfall Eclipse */
+    --ph-accent: #4aa3ff;
+    --ph-on-accent: #00172c;
+    /* somebody is on it: the colour a strong signal has there */
+    --ph-hot: #ffb637;
+    --ph-on-hot: #201500;
+    --ph-danger: #ff6257;
+    /* the colour of the browser's own bars, which the page reads from here */
+    --theme-chrome: #101113;
+
+    --ph-radius: 10px;
+    --ph-tap: 44px;
+    --ph-gutter: 16px;
+    --ph-top-h: 62px;
+    --ph-tabs-h: 52px;
+    --ph-handle-h: 30px;
+    --ph-half: clamp(250px, 44vh, 440px);
+    --ph-half: clamp(250px, 44dvh, 440px);
+}
+
+/* a phone on its side: there is little height, and the waterfall wants some of it */
+@media (max-height: 520px) {
+    html.ph body {
+        --ph-half: 42vh;
+        --ph-half: 42dvh;
+        --ph-top-h: 56px;
+        --ph-tabs-h: 46px;
+    }
+}
+
+/* no theme at all is the grey that the receiver has always had */
+html.ph body:not(.has-theme) {
+    --ph-bg: #26272a;
+    --ph-surface: #303136;
+    --ph-raised: #3d3f45;
+    --ph-raised-2: #4c4e56;
+    --ph-line: #474950;
+    --theme-chrome: #303136;
+}
+
+/* the themes of one hue: their two colours, as the receiver has them */
+html.ph body.theme-brown { --t1: #270700; --t2: #472700; }
+html.ph body.theme-red   { --t1: #270000; --t2: #470000; }
+html.ph body.theme-green { --t1: #001700; --t2: #003700; }
+html.ph body.theme-khaki { --t1: #171F07; --t2: #373F17; }
+html.ph body.theme-blue  { --t1: #000027; --t2: #000047; }
+html.ph body.theme-navy  { --t1: #001727; --t2: #003747; }
+html.ph body.theme-night { --t1: #1a1f73; --t2: #3355e5; }
+
+html.ph body.theme-brown, html.ph body.theme-red, html.ph body.theme-green, html.ph body.theme-khaki,
+html.ph body.theme-blue, html.ph body.theme-navy, html.ph body.theme-night {
+    --ph-bg: color-mix(in srgb, var(--t1) 70%, #000);
+    --ph-surface: var(--t1);
+    --ph-raised: var(--t2);
+    --ph-raised-2: color-mix(in srgb, var(--t2) 82%, #fff);
+    --ph-line: color-mix(in srgb, var(--t2) 88%, #fff);
+    --ph-muted: color-mix(in srgb, var(--t2) 35%, #fff);
+    --theme-chrome: var(--t1);
+}
+
+/* one colour on black: everything is that colour, in a few strengths */
+html.ph body.theme-phosphor-green  { --phosphor: #00FF41; }
+html.ph body.theme-phosphor-red    { --phosphor: #FF3B30; }
+html.ph body.theme-phosphor-yellow { --phosphor: #FFD21F; }
+html.ph body.theme-phosphor-blue   { --phosphor: #4DA6FF; }
+html.ph body.theme-phosphor-white  { --phosphor: #E6E6E6; }
+
+html.ph body[class*="theme-phosphor-"] {
+    --ph-bg: #000000;
+    --ph-surface: #000000;
+    --ph-raised: color-mix(in srgb, var(--phosphor) 13%, #000);
+    --ph-raised-2: color-mix(in srgb, var(--phosphor) 24%, #000);
+    --ph-line: color-mix(in srgb, var(--phosphor) 28%, #000);
+    --ph-text: var(--phosphor);
+    --ph-muted: color-mix(in srgb, var(--phosphor) 62%, #000);
+    --ph-accent: var(--phosphor);
+    --ph-on-accent: #000000;
+    --ph-hot: color-mix(in srgb, var(--phosphor) 55%, #fff);
+    --ph-on-hot: #000000;
+    --ph-danger: var(--phosphor);
+    --theme-chrome: #000000;
+}
+
+/* ---------------------------------------------------------------- the page as a whole */
+
+html.ph, html.ph body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--ph-bg);
+}
+
+html.ph body {
+    color: var(--ph-text);
+    font: 400 16px/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+}
+
+/* A finger that rests on something is holding it, not picking out its words: a phone would bring
+   up its glass for selecting text, and its menu. What is there to be read and copied is left alone. */
+html.ph body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+html.ph input,
+html.ph textarea,
+html.ph #openwebrx-panel-log,
+html.ph .openwebrx-message-panel {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+html.ph button, html.ph select, html.ph input {
+    font: inherit;
+    color: inherit;
+}
+
+html.ph button {
+    -webkit-appearance: none;
+    appearance: none;
+    background: none;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+html.ph :focus-visible {
+    outline: 2px solid var(--ph-accent);
+    outline-offset: 2px;
+}
+
+html.ph [hidden] {
+    display: none !important;
+}
+
+html.ph #webrx-page-container {
+    height: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* the header of the receiver: its buttons and its picture have other places here */
+html.ph .webrx-top-container {
+    display: none !important;
+}
+
+/* ---------------------------------------------------------------- what the receiver is on */
+
+html.ph .ph-top {
+    position: relative;
+    z-index: 120;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--ph-top-h);
+    padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(var(--ph-gutter), env(safe-area-inset-left));
+    background: var(--ph-surface);
+}
+
+html.ph .ph-now {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-self: stretch;
+    cursor: pointer;
+}
+
+html.ph .ph-freq {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 31px;
+    font-size: 27px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+    color: var(--ph-text);
+}
+
+html.ph .ph-freq-u {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-sub {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    min-height: 20px;
+    font-size: 13px;
+    color: var(--ph-muted);
+    white-space: nowrap;
+}
+
+html.ph .ph-mode {
+    flex: 0 0 auto;
+    font-weight: 600;
+    color: var(--ph-accent);
+}
+
+html.ph .ph-mode:empty {
+    display: none;
+}
+
+html.ph #openwebrx-smeter-db {
+    display: block;
+    float: none;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+}
+
+/* Which profile the receiver is on, and the way to another: something to touch, and as large
+   as that. */
+html.ph .ph-profile {
+    position: relative;
+    flex: 0 1 auto;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 72px;
+    max-width: 46%;
+    height: 40px;
+    padding: 0 30px 0 14px;
+    border-radius: 20px;
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+html.ph .ph-profile-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The list of the profiles lies over all of that, unseen, and a little beyond it: a list is as
+   wide as its longest line, and the name of the profile that is on should not stand in that
+   much room. */
+html.ph #openwebrx-sdr-profiles-listbox {
+    position: absolute;
+    left: 0;
+    top: -6px;
+    width: 100%;
+    height: calc(100% + 12px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    font-size: 16px;
+}
+
+/* a small arrow that says "there is more to choose from" */
+html.ph .ph-profile::after,
+html.ph .ph-select::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+
+html.ph .ph-more-button {
+    position: relative;
+    flex: 0 0 var(--ph-tap);
+    height: var(--ph-tap);
+    border-radius: 50%;
+}
+
+/* three dots, drawn: a character for them sits at a different height in every font */
+html.ph .ph-more-button::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin: -2px 0 0 -2px;
+    border-radius: 50%;
+    background: var(--ph-text);
+    box-shadow: -8px 0 0 var(--ph-text), 8px 0 0 var(--ph-text);
+}
+
+html.ph .ph-more-button.active {
+    background: var(--ph-raised-2);
+}
+
+html.ph .ph-badge {
+    display: none;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ph-danger);
+}
+
+html.ph .ph-more-button.alert .ph-badge {
+    display: block;
+}
+
+/* how strong what is tuned to is, as a line along the bottom of all this */
+html.ph .ph-smeter {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--ph-line);
+    overflow: hidden;
+}
+
+html.ph .ph-smeter i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--ph-accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 0.12s linear;
+}
+
+/* ---------------------------------------------------------------- scale and waterfall */
+
+html.ph .openwebrx-waterfall-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+html.ph #openwebrx-frequency-container {
+    flex: 0 0 auto;
+    background-image: none;
+    background-color: var(--ph-surface);
+}
+
+html.ph #openwebrx-bookmarks-container {
+    height: 42px;
+}
+
+/* tuning by a step has buttons among the controls */
+html.ph .openwebrx-tune-button {
+    display: none;
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark {
+    bottom: 5px;
+    max-width: 70px;
+    max-height: none;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ph-raised-2);
+    color: var(--ph-text);
+    font-size: 13px;
+    line-height: 16px;
+}
+
+/* more to touch than there is to see */
+html.ph #openwebrx-bookmarks-container .bookmark::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    right: -3px;
+    top: -5px;
+    bottom: -8px;
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark::after {
+    left: 50%;
+    bottom: -5px;
+    width: 1px;
+    height: 5px;
+    margin: 0;
+    border: 0;
+    background: var(--ph-muted);
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark[data-source=local] {
+    background: var(--ph-raised-2);
+    box-shadow: inset 0 0 0 1px var(--ph-accent);
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark[data-source=dial_frequencies] {
+    background: var(--ph-raised);
+    color: var(--ph-muted);
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark.selected {
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark:hover {
+    max-width: 70px;
+}
+
+html.ph #openwebrx-bookmarks-container .bookmark .bookmark-actions {
+    display: none !important;
+}
+
+html.ph .openwebrx-spectrum-container.expanded {
+    border-bottom: 1px solid var(--ph-line);
+}
+
+html.ph #webrx-canvas-background {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    background-image: none;
+    background-color: #000;
+}
+
+/* The scale is drawn in white and the bookmarks have colours of their own. Under a theme of
+   one colour they are shown through that colour, the way the receiver's own stylesheet does it. */
+html.ph body[class*="theme-phosphor-"] #openwebrx-frequency-container {
+    position: relative;
+    isolation: isolate;
+}
+
+html.ph body[class*="theme-phosphor-"] #openwebrx-frequency-container::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--phosphor);
+    mix-blend-mode: multiply;
+    pointer-events: none;
+    z-index: 10000;
+}
+
+html.ph body[class*="theme-phosphor-"] #openwebrx-frequency-container > * {
+    filter: grayscale(1);
+}
+
+html.ph body[class*="theme-phosphor-"] #openwebrx-bookmarks-container .bookmark {
+    background: #3a3a3a;
+    color: #fff;
+}
+
+html.ph body[class*="theme-phosphor-"] #openwebrx-bookmarks-container .bookmark.selected {
+    background: #fff;
+    color: #000;
+}
+
+/* ---------------------------------------------------------------- the controls: one page at a time */
+
+html.ph #openwebrx-panels-container {
+    position: relative;
+    z-index: 110;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: var(--ph-half);
+    margin-top: -14px;
+    border-top: 1px solid var(--ph-line);
+    border-radius: 14px 14px 0 0;
+    background: var(--ph-surface);
+    overflow: hidden;
+    transition: height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html.ph body[data-ph-detent=peek] #openwebrx-panels-container {
+    height: var(--ph-handle-h);
+}
+
+/* a finger has hold of it */
+html.ph body[data-ph-detent=free] #openwebrx-panels-container {
+    transition: none;
+}
+
+/* all of the page below what the receiver is on */
+html.ph body[data-ph-detent=full] #openwebrx-panels-container {
+    flex: 1 1 auto;
+    height: auto;
+    margin-top: 0;
+    border-radius: 0;
+}
+
+html.ph body[data-ph-detent=full] #openwebrx-frequency-container {
+    display: none;
+}
+
+/* Not "display: none": the page asks the waterfall how wide it is whenever something is
+   tuned by where it was touched, and something that is not displayed has no width. */
+html.ph body[data-ph-detent=full] #webrx-canvas-background {
+    flex: 0 0 0px;
+    height: 0;
+}
+
+html.ph .ph-handle {
+    flex: 0 0 var(--ph-handle-h);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    cursor: ns-resize;
+}
+
+html.ph .ph-handle i {
+    display: block;
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--ph-raised-2);
+}
+
+html.ph #openwebrx-panels-container > #openwebrx-panels-container-left,
+html.ph #openwebrx-panels-container > #openwebrx-panels-container-right,
+html.ph #openwebrx-panels-container > .ph-box {
+    display: none;
+    position: static;
+    flex: 1 1 0;
+    min-height: 0;
+    width: auto;
+    height: auto;
+    box-sizing: border-box;
+    padding: 0 max(var(--ph-gutter), calc((100% - 720px) / 2)) 24px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+html.ph body[data-ph-page=channels] #openwebrx-panels-container > #openwebrx-panels-container-left,
+html.ph body[data-ph-page=tune] #openwebrx-panels-container > #openwebrx-panels-container-right,
+html.ph body[data-ph-page=gain] #openwebrx-panels-container > #openwebrx-panels-container-right,
+html.ph body[data-ph-page=display] #openwebrx-panels-container > #openwebrx-panels-container-right,
+html.ph body[data-ph-page=mixer] #openwebrx-panels-container > .ph-mixer-box,
+html.ph body[data-ph-page=more] #openwebrx-panels-container > .ph-more-box {
+    display: block;
+}
+
+/* what the receiver's panels are when they float over the waterfall is not what they are here */
+html.ph .openwebrx-panel {
+    transform: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0;
+    padding: 0;
+    border: 0 !important;
+    border-radius: 0;
+    background: none;
+    box-sizing: border-box;
+    color: inherit;
+    font-size: inherit;
+}
+
+html.ph .openwebrx-panel a {
+    color: var(--ph-accent);
+}
+
+/* the receiver panel is three of the pages; what it was made of before stays where it was, unseen */
+html.ph #openwebrx-panel-receiver > :not(.ph-page) {
+    display: none !important;
+}
+
+html.ph .ph-page {
+    display: none;
+}
+
+html.ph body[data-ph-page=tune] .ph-page[data-page=tune],
+html.ph body[data-ph-page=gain] .ph-page[data-page=gain],
+html.ph body[data-ph-page=display] .ph-page[data-page=display] {
+    display: block;
+}
+
+/* ---------------------------------------------------------------- the pages to choose from */
+
+html.ph .ph-tabs {
+    position: relative;
+    z-index: 120;
+    flex: 0 0 auto;
+    display: flex;
+    height: var(--ph-tabs-h);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-top: 1px solid var(--ph-line);
+    background: var(--ph-surface);
+}
+
+html.ph .ph-tabs button {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-tabs button.active {
+    color: var(--ph-text);
+}
+
+html.ph .ph-tabs button.active::after {
+    content: "";
+    position: absolute;
+    left: 24%;
+    right: 24%;
+    top: -1px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--ph-accent);
+}
+
+/* ---------------------------------------------------------------- what the pages are made of */
+
+html.ph .ph-control,
+html.ph .ph-row {
+    margin-top: 12px;
+}
+
+html.ph .ph-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ph-tap);
+}
+
+html.ph .ph-row-label {
+    flex: 0 0 76px;
+    font-size: 14px;
+    color: var(--ph-muted);
+}
+
+html.ph label.ph-row .ph-row-label {
+    flex: 1 1 auto;
+}
+
+/* lists under each other are of one width, whatever is in them */
+html.ph label.ph-row .ph-select {
+    flex: 0 0 62%;
+}
+
+html.ph .ph-key {
+    flex: 0 0 56px;
+    height: var(--ph-tap);
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    font-size: 22px;
+    line-height: 1;
+}
+
+html.ph .ph-key:active,
+html.ph .ph-nudge:active {
+    background: var(--ph-raised-2);
+}
+
+html.ph .ph-hint {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-empty {
+    margin: 24px 8px;
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--ph-muted);
+    text-align: center;
+}
+
+html.ph .ph-heading {
+    margin: 22px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ph-muted);
+}
+
+html.ph select {
+    -webkit-appearance: none;
+    appearance: none;
+    height: var(--ph-tap);
+    margin: 0;
+    padding: 0 30px 0 12px;
+    border: 0;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-size: 15px;
+    text-overflow: ellipsis;
+}
+
+html.ph .ph-select {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* by where they are, which goes before what the lists are given by their own names on the
+   page of a desk */
+html.ph #openwebrx-panels-container .ph-select select {
+    width: 100%;
+    font-size: 16px;
+}
+
+/* something that is either on or off */
+html.ph input.ph-switch {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    flex: 0 0 auto;
+    width: 52px;
+    height: 32px;
+    margin: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--ph-raised-2);
+    cursor: pointer;
+    transition: background-color 0.15s;
+    vertical-align: middle;
+}
+
+html.ph input.ph-switch::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--ph-muted);
+    transition: transform 0.15s;
+}
+
+html.ph input.ph-switch:checked {
+    background: var(--ph-accent);
+}
+
+html.ph input.ph-switch:checked::after {
+    transform: translateX(20px);
+    background: var(--ph-on-accent);
+}
+
+/* something to touch that is small because it stands next to something else */
+html.ph .ph-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    min-width: 50px;
+    height: 32px;
+    margin: 0;
+    padding: 0 13px;
+    border-radius: 16px;
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+html.ph .ph-chip::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    right: -3px;
+    top: -6px;
+    bottom: -6px;
+}
+
+html.ph .ph-chip svg {
+    display: none !important;
+}
+
+html.ph .ph-chip[data-ph-label]::after {
+    content: attr(data-ph-label);
+}
+
+/* the receiver's own buttons, wherever they still are */
+html.ph .openwebrx-button {
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-weight: 500;
+    border-radius: var(--ph-radius);
+    margin: 0;
+}
+
+html.ph .openwebrx-button:hover {
+    background: var(--ph-raised);
+    color: var(--ph-text);
+}
+
+html.ph .openwebrx-button:active,
+html.ph .ph-chip:active {
+    background: var(--ph-raised-2);
+}
+
+html.ph .openwebrx-button.highlighted,
+html.ph .openwebrx-demodulator-button.highlighted,
+html.ph .ph-chip.on,
+html.ph .ph-chip.muted {
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+}
+
+html.ph .openwebrx-button.disabled,
+html.ph .ph-chip.disabled,
+html.ph .ph-chip:disabled {
+    opacity: 0.4;
+}
+
+/* that the scanner runs is said by the button that starts it */
+html.ph .openwebrx-squelch-auto,
+html.ph .openwebrx-squelch-auto.highlighted {
+    animation: none !important;
+    background: var(--ph-raised);
+    color: var(--ph-text);
+}
+
+/* ---------------------------------------------------------------- the fader */
+
+html.ph input.ph-faded {
+    display: none !important;
+}
+
+html.ph .ph-fader-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+}
+
+html.ph .ph-fader--bare .ph-fader-head {
+    display: none;
+}
+
+html.ph .ph-fader-label {
+    flex: 0 0 auto;
+    font-size: 14px;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-fader-tools {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+}
+
+html.ph .ph-fader-value {
+    flex: 0 0 auto;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+html.ph .ph-fader--held .ph-fader-value {
+    color: var(--ph-accent);
+}
+
+html.ph .ph-fader-row {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    height: var(--ph-tap);
+}
+
+html.ph .ph-nudge {
+    flex: 0 0 40px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    font-size: 22px;
+    line-height: 1;
+}
+
+html.ph .ph-fader-bar {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    overflow: hidden;
+    /* sideways is ours, up and down is the page's, which scrolls */
+    touch-action: pan-y;
+    cursor: ew-resize;
+    --at: 0%;
+    --usual: 0%;
+}
+
+html.ph .ph-fader--held .ph-fader-bar,
+html.ph .ph-fader--grip .ph-fader-bar {
+    background: var(--ph-raised-2);
+}
+
+html.ph .ph-fader-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--at);
+    background: color-mix(in srgb, var(--ph-accent) 32%, var(--ph-raised));
+}
+
+html.ph .ph-fader-thumb {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: clamp(2px, var(--at), calc(100% - 2px));
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--ph-accent);
+}
+
+/* where it is if nobody sets it */
+html.ph .ph-fader-mark {
+    position: absolute;
+    top: 0;
+    left: var(--usual);
+    width: 2px;
+    height: 9px;
+    margin-left: -1px;
+    background: var(--ph-muted);
+}
+
+/* how much there is of what the fader is a threshold for */
+html.ph .ph-fader-meter {
+    display: none;
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 6px;
+    background: var(--ph-muted);
+    transition: width 0.12s linear;
+}
+
+html.ph .ph-fader-meter.over {
+    background: var(--ph-hot);
+}
+
+/* What it sets is switched off, or cannot be set right now. What stands in its heading
+   stays as it is: that is where it is switched on again. */
+html.ph .ph-fader--off .ph-fader-row,
+html.ph .ph-fader--off .ph-fader-label,
+html.ph .ph-fader--off .ph-fader-value {
+    opacity: 0.42;
+}
+
+html.ph .ph-fader--off .ph-fader-bar {
+    cursor: default;
+}
+
+/* ---------------------------------------------------------------- Tune */
+
+html.ph .openwebrx-modes {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 calc(-1 * var(--ph-gutter));
+    padding: 2px var(--ph-gutter) 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+html.ph .openwebrx-modes::-webkit-scrollbar {
+    display: none;
+}
+
+html.ph .openwebrx-modes-grid {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    margin: 0;
+}
+
+html.ph .openwebrx-modes .openwebrx-panel-flex-line {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    padding: 0;
+}
+
+html.ph .openwebrx-demodulator-button,
+html.ph .openwebrx-modes-grid .openwebrx-demodulator-button {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: auto;
+    min-width: 54px;
+    height: 40px;
+    margin: 0;
+    padding: 0 14px;
+    border-radius: 20px;
+    font-size: 15px;
+    line-height: 40px;
+}
+
+html.ph .openwebrx-secondary-demod-listbox {
+    width: auto;
+    min-width: 130px;
+    max-width: 220px;
+    height: 40px;
+    border-radius: 20px;
+    padding: 0 16px;
+}
+
+/* ---------------------------------------------------------------- Gain */
+
+html.ph .ph-page[data-page=gain][data-allowed="0"] .ph-gain-hint,
+html.ph .ph-page[data-page=gain]:not([data-allowed="0"]) .ph-gain-none {
+    display: none;
+}
+
+html.ph #openwebrx-gain > .openwebrx-section-divider {
+    display: none;
+}
+
+html.ph #openwebrx-gain-stages {
+    max-height: none !important;
+    overflow: visible;
+}
+
+html.ph .openwebrx-gain-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ph-tap);
+    margin-top: 12px;
+    padding: 0;
+}
+
+html.ph .openwebrx-gain-line .ph-fader {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+html.ph .openwebrx-gain-line.ph-has-fader > label,
+html.ph .openwebrx-gain-line.ph-has-fader > .openwebrx-gain-value {
+    display: none;
+}
+
+html.ph .openwebrx-gain-name {
+    flex: 1 1 auto;
+    font-size: 14px;
+    color: var(--ph-muted);
+}
+
+html.ph .openwebrx-gain-value {
+    flex: 0 0 auto;
+    order: 2;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+html.ph .openwebrx-gain-line input.ph-switch {
+    order: 3;
+}
+
+/* ---------------------------------------------------------------- Channels: zones, what is decoded, bookmarks */
+
+html.ph .ph-seg {
+    display: flex;
+    margin: 0 0 10px;
+    padding: 3px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+}
+
+html.ph .ph-seg button {
+    flex: 1 1 0;
+    height: 34px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-seg button.active {
+    background: var(--ph-raised-2);
+    color: var(--ph-text);
+}
+
+html.ph body[data-ph-now="0"] .ph-seg,
+html.ph body[data-ph-now="1"][data-ph-list=now] .ph-bookmarks,
+html.ph body[data-ph-now="1"][data-ph-list=bookmarks] #openwebrx-panels-container-left > .openwebrx-panel {
+    display: none !important;
+}
+
+html.ph #openwebrx-panel-metadata-channels {
+    display: block;
+    max-width: none;
+}
+
+html.ph .openwebrx-section {
+    max-height: none;
+    overflow: visible;
+    transition: none;
+}
+
+html.ph .openwebrx-section.closed {
+    max-height: 0;
+    overflow: hidden;
+}
+
+html.ph .openwebrx-section-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    margin: 4px 0;
+    border: 0;
+    border-bottom: 1px solid var(--ph-line);
+    font-size: 14px;
+    color: var(--ph-muted);
+    white-space: nowrap;
+}
+
+html.ph .openwebrx-zone-divider .name {
+    font-weight: 600;
+    color: var(--ph-text);
+}
+
+html.ph .openwebrx-zone-divider .arrow {
+    width: 12px;
+}
+
+html.ph .openwebrx-zone-divider.active .what {
+    color: var(--ph-hot);
+    opacity: 1;
+}
+
+html.ph .openwebrx-zone-all {
+    padding: 5px 12px;
+    border: 1px solid var(--ph-line);
+    border-radius: 14px;
+    color: var(--ph-text);
+    font-size: 13px;
+}
+
+/* The zones to choose from are one row that is pushed sideways, like the modes: under each
+   other they took the room the channels are looked at in. Which are on is said by the row
+   itself, so its heading, which folds it away on the big page, has nothing left to do. */
+html.ph #openwebrx-panel-metadata-channels > .openwebrx-zone-divider[data-section=zones] {
+    display: none;
+}
+
+html.ph #openwebrx-panel-metadata-channels > .openwebrx-section {
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+html.ph .openwebrx-zones {
+    flex-wrap: nowrap;
+    gap: 8px;
+    max-height: none !important;
+    margin: 0 calc(-1 * var(--ph-gutter));
+    padding: 2px var(--ph-gutter) 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+html.ph .openwebrx-zones::-webkit-scrollbar {
+    display: none;
+}
+
+html.ph .openwebrx-zone {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 20px;
+    font-size: 15px;
+    line-height: 40px;
+}
+
+html.ph .openwebrx-zones-hint,
+html.ph .openwebrx-channels-more {
+    max-width: none;
+    padding: 6px 0;
+    font-size: 14px;
+    color: var(--ph-muted);
+    opacity: 1;
+}
+
+html.ph .openwebrx-zone-sections {
+    max-height: none !important;
+    overflow: visible;
+}
+
+html.ph .openwebrx-channels,
+html.ph .openwebrx-channels.many {
+    min-width: 0;
+    font-size: 15px;
+}
+
+html.ph .openwebrx-channels.many {
+    display: grid;
+    column-gap: 8px;
+}
+
+html.ph .openwebrx-channel,
+html.ph .openwebrx-channels.many .openwebrx-channel {
+    box-sizing: border-box;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--ph-tap);
+    margin: 0 0 6px;
+    padding: 0 12px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+}
+
+html.ph .openwebrx-channel-name {
+    font-weight: 500;
+}
+
+html.ph .openwebrx-channel-what {
+    font-size: 14px;
+    color: var(--ph-muted);
+}
+
+/* heard a moment ago, or there and not let through */
+html.ph .openwebrx-channel.signal {
+    background: var(--ph-raised-2);
+}
+
+html.ph .openwebrx-channel.signal .openwebrx-channel-what {
+    color: var(--ph-hot);
+}
+
+/* somebody is on it */
+html.ph .openwebrx-channel.active {
+    background: var(--ph-hot);
+    color: var(--ph-on-hot);
+}
+
+html.ph .openwebrx-channel.active .openwebrx-channel-name {
+    font-weight: 600;
+}
+
+html.ph .openwebrx-channel.active .openwebrx-channel-what {
+    color: inherit;
+}
+
+html.ph .openwebrx-channel.picked {
+    padding-left: 16px;
+    box-shadow: inset 4px 0 0 0 var(--ph-accent);
+}
+
+html.ph .openwebrx-meta-slot {
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+}
+
+html.ph .openwebrx-message-panel {
+    font-size: 13px;
+}
+
+/* the bookmarks of the band, as a list: the flags over the scale are small and lie over each other */
+html.ph .ph-bm-tools {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 8px;
+    background: var(--ph-surface);
+}
+
+html.ph .ph-bm-filter {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 40px;
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    /* no smaller: an iPhone zooms the page in on a field with smaller text when it is touched */
+    font-size: 16px;
+}
+
+html.ph .ph-bm-filter::placeholder {
+    color: var(--ph-muted);
+}
+
+html.ph .ph-bm-tools .ph-chip {
+    height: 40px;
+    border-radius: 20px;
+}
+
+html.ph .ph-bm {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 52px;
+    margin: 0 0 6px;
+    padding: 0 12px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    text-align: left;
+}
+
+html.ph .ph-bm:active {
+    background: var(--ph-raised-2);
+}
+
+html.ph .ph-bm-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html.ph .ph-bm-what {
+    flex: 0 0 auto;
+    font-size: 13px;
+    color: var(--ph-muted);
+    text-align: right;
+    white-space: nowrap;
+}
+
+html.ph .ph-bm.current {
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+}
+
+html.ph .ph-bm.current .ph-bm-what {
+    color: inherit;
+}
+
+html.ph .ph-bm-row {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+}
+
+html.ph .ph-bm-row .ph-bm {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+html.ph .ph-bm-row .ph-chip {
+    height: 52px;
+    border-radius: var(--ph-radius);
+}
+
+/* ---------------------------------------------------------------- Mixer */
+
+html.ph #openwebrx-panel-mixer {
+    display: block !important;
+}
+
+html.ph .openwebrx-mixer-zones {
+    max-height: none;
+    overflow: visible;
+}
+
+html.ph .openwebrx-mixer-line,
+html.ph .openwebrx-mixer-channel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 0;
+    padding: 8px 0 10px;
+    font-size: 15px;
+}
+
+html.ph .openwebrx-mixer-channel {
+    grid-template-areas: "name value more" "fader fader fader" "meter meter meter" "extra extra extra";
+    border-bottom: 1px solid var(--ph-line);
+}
+
+html.ph .openwebrx-mixer-line {
+    grid-template-areas: "label value more" "fader fader fader" "extra extra extra";
+}
+
+html.ph .openwebrx-mixer-channel > .name {
+    grid-area: name;
+    font-weight: 500;
+}
+
+html.ph .openwebrx-mixer-line > .label {
+    grid-area: label;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    font-size: 14px;
+    color: var(--ph-muted);
+}
+
+html.ph .openwebrx-mixer-line > .value,
+html.ph .openwebrx-mixer-channel > .value {
+    grid-area: value;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: right;
+}
+
+/* a line that has nothing behind dots has what it is at up to its end */
+html.ph .openwebrx-mixer-line > .value:last-child {
+    grid-column: 2 / 4;
+}
+
+html.ph .openwebrx-mixer-line > .ph-fader,
+html.ph .openwebrx-mixer-channel > .ph-fader {
+    grid-area: fader;
+}
+
+html.ph .openwebrx-mixer-channel > .openwebrx-mixer-meter {
+    grid-area: meter;
+}
+
+html.ph .openwebrx-mixer-line > .openwebrx-mixer-meter {
+    grid-area: fader;
+}
+
+html.ph .openwebrx-mixer-more {
+    grid-area: more;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 48px;
+    height: 32px;
+    padding: 0;
+    border-radius: 16px;
+    line-height: 1;
+}
+
+html.ph .openwebrx-mixer-extra {
+    grid-area: extra;
+    padding: 4px 0 0;
+}
+
+html.ph .openwebrx-mixer-channel.open .openwebrx-mixer-extra {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "label value" "fader fader" "open reset";
+    gap: 6px 8px;
+}
+
+html.ph .openwebrx-mixer-channel .openwebrx-mixer-extra .label {
+    grid-area: label;
+    font-size: 14px;
+    color: var(--ph-muted);
+}
+
+html.ph .openwebrx-mixer-channel .openwebrx-mixer-extra .value {
+    grid-area: value;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: right;
+}
+
+html.ph .openwebrx-mixer-channel .openwebrx-mixer-extra .ph-fader {
+    grid-area: fader;
+}
+
+html.ph .openwebrx-mixer-open {
+    grid-area: open;
+}
+
+html.ph .openwebrx-mixer-reset {
+    grid-area: reset;
+}
+
+html.ph .openwebrx-mixer-channel.digital .openwebrx-mixer-extra .ph-fader {
+    display: none;
+}
+
+html.ph .openwebrx-mixer-extra .openwebrx-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 12px;
+    line-height: 1;
+}
+
+html.ph .openwebrx-mixer-says {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ph-muted);
+    opacity: 1;
+}
+
+/* two bars, one over the other: how far the channel stands out of its noise, with a mark
+   where it opens, and how loud it is in the mix */
+html.ph .openwebrx-mixer-meter {
+    height: 11px;
+    border-radius: 3px;
+    background: var(--ph-raised);
+}
+
+html.ph .openwebrx-mixer-meter .key {
+    height: 5px;
+    background: var(--ph-muted);
+}
+
+html.ph .openwebrx-mixer-meter .key.open {
+    background: var(--ph-hot);
+}
+
+html.ph .openwebrx-mixer-meter .audio {
+    height: 5px;
+    background: var(--ph-accent);
+}
+
+html.ph .openwebrx-mixer-meter .mark {
+    height: 6px;
+    background: var(--ph-text);
+}
+
+html.ph .openwebrx-mixer-out {
+    height: 14px;
+}
+
+html.ph .openwebrx-mixer-out .audio {
+    height: 100%;
+}
+
+/* ---------------------------------------------------------------- More */
+
+html.ph .ph-rx-name {
+    margin-top: 4px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+html.ph .ph-rx-desc {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin-top: 14px;
+}
+
+html.ph .ph-links a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--ph-tap);
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+html.ph .openwebrx-record-button {
+    float: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 84px;
+    height: var(--ph-tap);
+    margin: 0;
+    padding: 0 16px;
+    color: var(--ph-danger);
+}
+
+html.ph #openwebrx-panel-status {
+    display: block !important;
+    margin: 0;
+}
+
+html.ph #openwebrx-panel-status div.openwebrx-progressbar {
+    display: block;
+    width: auto;
+    height: 30px;
+    margin: 0 0 6px;
+    border-radius: 8px;
+    background: var(--ph-raised);
+    font-size: 13px;
+    font-weight: 500;
+    text-shadow: none;
+}
+
+html.ph .openwebrx-progressbar-bar {
+    border-radius: 0;
+    background: color-mix(in srgb, var(--ph-accent) 36%, var(--ph-raised));
+}
+
+html.ph .openwebrx-progressbar--over .openwebrx-progressbar-bar {
+    background: color-mix(in srgb, var(--ph-danger) 55%, var(--ph-raised));
+}
+
+html.ph #openwebrx-panel-log {
+    display: block !important;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ph-muted);
+}
+
+html.ph #openwebrx-log-scroll {
+    height: 190px;
+}
+
+/* as tall as what is in it: given a height of its own, it lay over what came after it */
+html.ph #openwebrx-chat-inputs {
+    width: auto;
+    height: auto;
+    margin-top: 8px;
+}
+
+html.ph #openwebrx-chat-inputs input {
+    box-sizing: border-box;
+    font-size: 16px;
+    height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+}
+
+/* room for a name to be read in */
+html.ph #openwebrx-chat-name {
+    flex: 0 0 92px;
+    width: 92px !important;
+}
+
+html.ph #openwebrx-chat-inputs .openwebrx-button {
+    display: flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 14px;
+}
+
+html.ph #openwebrx-clock-utc {
+    margin-top: 14px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ph-muted);
+}
+
+/* ---------------------------------------------------------------- what lies over the page */
+
+/* entering a frequency: keys of our own, which do not cover the page the way a keyboard does */
+html.ph .ph-keypad {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 400;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+html.ph .ph-keypad-sheet {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 16px var(--ph-gutter) calc(16px + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+    background: var(--ph-surface);
+}
+
+html.ph .ph-keypad-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 40px;
+    font-size: 32px;
+    font-weight: 600;
+}
+
+html.ph .ph-keypad-entry.was {
+    color: var(--ph-muted);
+}
+
+html.ph .ph-keypad-says {
+    min-height: 20px;
+    font-size: 13px;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-keypad-says.wrong {
+    color: var(--ph-danger);
+}
+
+html.ph .ph-keypad-keys,
+html.ph .ph-keypad-go {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+}
+
+html.ph .ph-keypad button {
+    height: 54px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    font-size: 24px;
+    font-weight: 500;
+}
+
+html.ph .ph-keypad button:active {
+    background: var(--ph-raised-2);
+}
+
+html.ph .ph-keypad-go button {
+    font-size: 17px;
+}
+
+html.ph .ph-keypad-go button.go {
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+    font-weight: 600;
+}
+
+/* what the receiver has to say for a moment: at the top, where a thumb does not cover it */
+/* Where it stands is worked out when it is shown (Phone.placeBubble): under the scale and its
+   bookmarks, which the next touch may be meant for. */
+html.ph .openwebrx-bubble {
+    left: 50%;
+    top: calc(var(--ph-top-h) + env(safe-area-inset-top) + 100px);
+    box-sizing: border-box;
+    max-width: 88vw;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--ph-raised-2);
+    color: var(--ph-text);
+    font-size: 15px;
+    transform: translate(-50%, 0);
+    z-index: 350;
+    pointer-events: none;
+}
+
+html.ph .openwebrx-bubble.shown {
+    opacity: 1;
+}
+
+html.ph .openwebrx-overlay {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: auto;
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.84);
+    color: var(--ph-text);
+    font-size: 16px;
+    font-weight: 500;
+    z-index: 300;
+}
+
+html.ph #openwebrx-autoplay-overlay svg,
+html.ph #openwebrx-get-android-app {
+    display: none !important;
+}
+
+html.ph #openwebrx-autoplay-overlay .overlay-content > div {
+    display: inline-block;
+    padding: 17px 30px;
+    border-radius: 28px;
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+    font-size: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+html.ph #openwebrx-error-overlay .overlay-content {
+    box-sizing: border-box;
+    width: 86vw;
+    max-width: 420px;
+    padding: 20px;
+    border: 1px solid var(--ph-line);
+    border-radius: 14px;
+    background: var(--ph-surface);
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+html.ph .openwebrx-dialog {
+    box-sizing: border-box;
+    width: min(92vw, 420px);
+    padding: 16px;
+    border: 1px solid var(--ph-line);
+    border-radius: 14px;
+    background: var(--ph-surface);
+    color: var(--ph-text);
+    font-size: 15px;
+    z-index: 380;
+}
+
+html.ph .openwebrx-dialog h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+}
+
+html.ph .openwebrx-dialog .form-field {
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 0;
+}
+
+html.ph .openwebrx-dialog label {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--ph-muted);
+}
+
+html.ph .openwebrx-dialog .form-field input:not([type=checkbox]),
+html.ph .openwebrx-dialog .form-field select {
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--ph-tap);
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-size: 16px;
+}
+
+html.ph .openwebrx-dialog .buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--ph-line);
+}
+
+html.ph .openwebrx-dialog .buttons .openwebrx-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 84px;
+    height: var(--ph-tap);
+    padding: 0 16px;
+    font-size: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.ph #openwebrx-panels-container,
+    html.ph input.ph-switch,
+    html.ph input.ph-switch::after,
+    html.ph .ph-smeter i,
+    html.ph .ph-fader-meter {
+        transition: none;
+    }
+}

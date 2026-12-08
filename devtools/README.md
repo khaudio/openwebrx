@@ -60,6 +60,12 @@ It changes the mode of its own session only.
 browser to another page. That is how to get to a settings page, which wants a login first.
 `zones_check.js` goes through the page on which zones are made: it makes zones, writes channels, imports
 a list and a table, saves, and removes what it made. How to run it is at its top.
+`phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
+a fader (sideways, at an angle, up and down, after resting), the buttons at its ends, the keys for a
+frequency, the bookmarks, and how large what is touched is. It tunes and sets the squelch of its own
+session and puts both back.
+
+    node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval "$(cat devtools/phone_check.js)"
 
 The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
 on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.

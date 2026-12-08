@@ -153,6 +153,9 @@ class CompiledAssetsController(GzipMixin, ModificationAwareController):
             "lib/UI.js",
             "lib/ClientLog.js",
             "lib/Gain.js",
+            "lib/Fader.js",
+            # last: it lays the page out after all of the above have said what they do when the page is ready
+            "lib/Phone.js",
         ],
         "map-google.js": [
             "lib/jquery-3.7.1.min.js",

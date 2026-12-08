@@ -26,47 +26,42 @@ waterfall and touching bookmarks are what a phone is used for. Chat and status a
 The receiver panel is several pages. Faders are large. Nothing looks like a piece of equipment: no
 knobs, no bezels, no gradients that pretend to be metal.
 
-**A prototype** has been built to find out what the layout should be before it is built here. It is
-not in this repository: it is three files that are laid over the receiver's own page, served by a
-second receiver without a radio, and it changes nothing in the receiver. What it does:
+**Built** (`htdocs/lib/Phone.js`, `Fader.js`, `htdocs/css/phone.css`; `CLAUDE.md` says how it works).
+A prototype outside of this repository came first; the owner tried it on an iPhone, said what to
+change, and it was brought in with those changes:
 
 - What the receiver is on is a bar at the top: frequency (a touch brings up keys to enter one), mode,
-  profile, level.
+  level, and the profile as something large enough to touch.
 - Under the waterfall, the controls, one page at a time: Tune (modes, squelch, volume, step, noise
   reduction), Channels (the bookmarks of the band as a list, and the zones or what a decoder shows),
-  Gain, Mixer (while the mode is Zones), Display (the waterfall and how the page looks). What is not
-  set while listening is behind dots at the top.
-- The controls are as tall as they are wanted: folded away, half of the page, or all of it. A bar at
-  their top is dragged.
-- A fader of our own in place of the browser's slider. It moves by as much as the finger moves, from
-  where it was, so that putting a finger on it changes nothing; buttons at its ends go one step; two
-  taps put it back where it usually is. The slider stays in the page, hidden, and stays what the rest
-  of the code reads and sets, so nothing else has to know that there is a fader.
-- A theme is a handful of colours, and the themes of one colour are that colour in a few strengths,
-  not a layer over the page.
+  Gain, Mixer (while the mode is Zones), Display. What is not set while listening is behind dots.
+- The controls are as tall as they are wanted: folded away, half of the page, or all of it.
+- A fader of our own in place of the browser's slider, which judges by itself whether a finger means
+  to move it or to scroll the page.
+- A theme is a handful of colours, and the themes of one colour are that colour in a few strengths.
+- A phone gets this layout by itself, a tablet and a desk the page they had. Anybody can choose.
 
-It has been looked at in a headless Chromium at the size of a phone and of a tablet. In Safari on an
-iPhone it has not been seen yet; that is what it is for.
+Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
+on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.
 
-**How it gets into the receiver**, once the owner has tried it and said what to change:
+**Still to do:**
 
-1. *The fader* (`htdocs/lib/Fader.js`), with a harness in `devtools/` the way touch and audio have
-   one. It is the part that every later step uses, and it makes the mixer usable on its own.
-2. *The layout*, as a stylesheet and a script of the receiver page that apply on a phone and can be
-   chosen or refused on anything else. Where the prototype runs after functions of the page to learn
-   what they did, the page says so itself: which panels are shown, what is tuned to, what the level is.
-3. *What a finger cannot do* gets a way: the scanner, searching and editing bookmarks, moving the band.
-4. *A phone on its side and a tablet.* The page takes the waterfall to be as wide as the window in a
+1. *What a finger cannot do* on either layout gets a way: searching bookmarks from the page of a desk,
+   shifting the passband. (The scanner and moving the band have buttons in the layout for phones.)
+2. *A phone on its side and a tablet.* The page takes the waterfall to be as wide as the window in a
    dozen places (`waterfallWidth()`, `window.innerWidth` in the scale). Controls next to the waterfall
    need that to be asked of the waterfall itself.
-5. *The other pages.* Most of the settings pages and the files page do not say how to be fitted to a
+3. *The panels of the decoders* (FT8, APRS and the like) are shown as they are, not laid out anew.
+4. *The other pages.* Most of the settings pages and the files page do not say how to be fitted to a
    narrow screen.
-6. *A secure connection*, described in `docs/install.md`: without one a browser gives the page no
+5. *A secure connection*, described in `docs/install.md`: without one a browser gives the page no
    audio thread of its own and does not keep the screen awake, and both matter most on a phone.
+6. *Bookmarks that lie over each other* on the scale. Of twenty in a few pixels one can be touched;
+   the list is the way around it, not a cure.
 
-**Not decided:** whether the layout is the same page on a phone or a page of its own; whether a tablet
-gets the phone's layout with more room or the desk's with larger controls; how dense the mixer is (a
-channel is 124 pixels tall in the prototype, which is 30 channels in 3700).
+**Not decided:** whether a tablet gets the phone's layout with more room or the desk's with larger
+controls (today: the desk's, unless chosen); how dense the mixer is (a channel is 124 pixels tall,
+which is 30 channels in 3700).
 
 ## 2. The waterfall, per listener
 

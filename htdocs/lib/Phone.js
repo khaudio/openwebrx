@@ -1,0 +1,958 @@
+// The receiver page, laid out for a phone.
+//
+// On a desk the page shows everything at once, on panels that float over the waterfall. On a
+// phone that is small type and controls no finger can get hold of. This lays the same page out
+// anew before the receiver's code starts: what the receiver is on at the top, the waterfall, and
+// under it the controls, one page of them at a time (Tune, Channels, Gain, Mixer, Display), as
+// tall as they are wanted. The stylesheet is css/phone.css, and all of it hangs on the class
+// "ph" of the document, which is set here or not.
+//
+// The controls are the ones the receiver's code knows, moved to where a finger gets to them.
+// None is copied, so what they do is what they did. They stay inside the panels they were in:
+// the code of those panels listens for them there.
+//
+// Where the layout has to know what the receiver's code has just done, it runs after the
+// function that did it ("after" below), and the rest of the code knows nothing of the layout.
+// A function that is followed and is no longer there is said in Phone.problems, which
+// devtools/phone_check.js and test/test_phone.py look at.
+//
+// What is the layout's own is kept under names that start with "ph-".
+var Phone = {
+    // which layout this browser has chosen: 'auto', 'phone' or 'desk'
+    KEY: 'ui_layout',
+    active: false,
+    problems: [],
+
+    page: 'tune',
+    back: 'tune',
+    detent: 'half',
+    detentBack: 'half',
+    list: 'now',
+    mixer: false,
+    now: false,
+
+    PAGES: ['tune', 'channels', 'gain', 'mixer', 'display', 'more'],
+    DETENTS: ['peek', 'half', 'full'],
+
+    choice: function() {
+        try {
+            var choice = localStorage.getItem(Phone.KEY);
+            return choice === 'phone' || choice === 'desk' ? choice : 'auto';
+        } catch (e) {
+            return 'auto';
+        }
+    },
+
+    // A phone is something that is touched and is small. A tablet is touched too, and has room
+    // for the page of a desk: it gets that unless somebody chooses otherwise.
+    isPhone: function() {
+        var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        return coarse && Math.min(screen.width, screen.height) <= 600;
+    },
+
+    wanted: function() {
+        // for a look at the other one without choosing it: ?layout=phone, ?layout=desk
+        var asked = /[?&]layout=(phone|desk)\b/.exec(location.search);
+        var choice = asked ? asked[1] : Phone.choice();
+        return choice === 'auto' ? Phone.isPhone() : choice === 'phone';
+    },
+
+    // somebody picks a layout: it is what the page is built as, so the page is loaded anew
+    choose: function(choice) {
+        try {
+            if (choice === 'phone' || choice === 'desk') localStorage.setItem(Phone.KEY, choice);
+            else localStorage.removeItem(Phone.KEY);
+        } catch (e) { /* not kept, then */ }
+        // without what may have asked for one of the two in the address, which would go before this
+        if (/[?&]layout=/.test(location.search)) location.replace(location.pathname + location.hash);
+        else location.reload();
+    },
+
+    // Called from the head of the page, after its stylesheets and what it says about the screen:
+    // what of that is different on a phone. Before anything is drawn, so that nothing flickers.
+    head: function() {
+        if (!Phone.active) return;
+        // What a theme is, is said in css/phone.css for this layout. The stylesheet of the
+        // themes paints the page of the desk, and a good part of it is in the way here.
+        var themes = document.getElementById('openwebrx-css-themes');
+        if (themes && themes.parentNode) themes.parentNode.removeChild(themes);
+        // drawn at its own size, up to the edges of the screen, and nothing zooms the page as a whole
+        var viewport = document.querySelector('meta[name=viewport]');
+        if (viewport) {
+            viewport.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, '
+                + 'user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content');
+        }
+        // added to the Home Screen of an iPhone, it opens without the bars of the browser
+        [['apple-mobile-web-app-capable', 'yes'], ['mobile-web-app-capable', 'yes'],
+            ['apple-mobile-web-app-status-bar-style', 'black-translucent']].forEach(function(pair) {
+            var meta = document.createElement('meta');
+            meta.setAttribute('name', pair[0]);
+            meta.setAttribute('content', pair[1]);
+            document.head.appendChild(meta);
+        });
+    },
+
+    store: {
+        get: function(key, fallback) {
+            try {
+                var value = localStorage.getItem('ph-' + key);
+                return value === null ? fallback : JSON.parse(value);
+            } catch (e) {
+                return fallback;
+            }
+        },
+        set: function(key, value) {
+            try { localStorage.setItem('ph-' + key, JSON.stringify(value)); } catch (e) { /* not kept, then */ }
+        }
+    },
+
+    problem: function(text) {
+        Phone.problems.push(text);
+        console.warn('phone: ' + text);
+    },
+
+    // runs something of ours after a function of the page has run
+    after: function(object, name, then) {
+        var original = object && object[name];
+        if (typeof(original) !== 'function') {
+            Phone.problem('the page has no ' + name + ' to follow');
+            return;
+        }
+        object[name] = function() {
+            var result = original.apply(this, arguments);
+            try {
+                then.apply(this, arguments);
+            } catch (e) {
+                Phone.problem('after ' + name + ': ' + e);
+            }
+            return result;
+        };
+    },
+
+    inZones: function() {
+        try {
+            var panel = UI.getDemodulatorPanel();
+            return !!panel && panel.inZones();
+        } catch (e) {
+            return false;
+        }
+    },
+
+    // -72 dB, with a minus that is one
+    dB: function(value) {
+        return (value < 0 ? '−' + Math.abs(value) : String(value)) + ' dB';
+    },
+
+    say: function(text) {
+        UI.showBubble($('<div>').text(text).html());
+    }
+};
+
+Phone.active = Phone.wanted();
+if (Phone.active) document.documentElement.classList.add('ph');
+
+// ------------------------------------------------------------------ pages, and how tall they are
+
+Phone.setDetent = function(name, keep) {
+    if (Phone.DETENTS.indexOf(name) < 0) name = 'half';
+    Phone.detent = name;
+    document.body.setAttribute('data-ph-detent', name);
+    var deck = document.getElementById('openwebrx-panels-container');
+    if (deck) deck.style.height = '';
+    if (keep !== false) Phone.store.set('detent', name);
+};
+
+Phone.setPage = function(name) {
+    if (Phone.PAGES.indexOf(name) < 0 || (name === 'mixer' && !Phone.mixer)) name = 'tune';
+    if (name !== 'more' && Phone.page === 'more') {
+        // back from More, which is as tall as the page: as tall as it was before
+        Phone.setDetent(Phone.detentBack, false);
+    }
+    if (name === 'more' && Phone.page !== 'more') {
+        Phone.back = Phone.page;
+        Phone.detentBack = Phone.detent;
+        Phone.setDetent('full', false);
+        $('.ph-more-button').removeClass('alert');
+    }
+    Phone.page = name;
+    document.body.setAttribute('data-ph-page', name);
+    $('.ph-tabs button').each(function() {
+        $(this).toggleClass('active', this.getAttribute('data-page') === name);
+    });
+    $('.ph-more-button').toggleClass('active', name === 'more');
+    // the receiver says what the meters of the mixer show only while somebody looks at them
+    Mixer.show(name === 'mixer');
+    if (name !== 'more') Phone.store.set('page', name);
+    if (name === 'tune') Phone.showModeInView();
+};
+
+Phone.setList = function(name) {
+    Phone.list = name === 'bookmarks' ? 'bookmarks' : 'now';
+    document.body.setAttribute('data-ph-list', Phone.list);
+    $('.ph-seg button').each(function() {
+        $(this).toggleClass('active', this.getAttribute('data-list') === Phone.list);
+    });
+};
+
+// Which of the receiver's panels are shown is the receiver's to say: the zones while the mode is
+// Zones, who is talking while a decoder runs, what a decoder has read. Next to the bookmarks,
+// that is what the page Channels has.
+Phone.nowChanged = function() {
+    var has = $('#openwebrx-panels-container-left > .openwebrx-panel').filter(function() {
+        return this.style.display !== 'none';
+    }).length > 0;
+    if (has && !Phone.now) Phone.setList('now');
+    Phone.now = has;
+    document.body.setAttribute('data-ph-now', has ? '1' : '0');
+    $('.ph-seg [data-list=now]').text(Phone.inZones() ? 'Zones' : 'Decoded');
+};
+
+// ------------------------------------------------------------------ the shell
+
+Phone.shell = function() {
+    var $page = $('#webrx-page-container');
+    var $deck = $('#openwebrx-panels-container');
+    var $left = $('#openwebrx-panels-container-left');
+
+    // What the receiver is on. What is touched is large: the frequency, the profile, the dots.
+    // What is only read is small, and stands under the frequency.
+    $page.prepend(
+        '<div class="ph-top">' +
+            '<div class="ph-now">' +
+                '<button type="button" class="ph-freq" aria-label="Frequency. Touch to enter one.">' +
+                    '<span class="ph-freq-n">–</span><span class="ph-freq-u">MHz</span>' +
+                '</button>' +
+                '<div class="ph-sub"><span class="ph-mode"></span><span class="ph-level"></span></div>' +
+            '</div>' +
+            '<label class="ph-profile"><span class="ph-profile-name"></span></label>' +
+            '<button type="button" class="ph-more-button" aria-label="More"><i class="ph-badge"></i></button>' +
+            '<div class="ph-smeter"><i></i></div>' +
+        '</div>');
+    $('.ph-profile').append($('#openwebrx-sdr-profiles-listbox').attr('aria-label', 'Profile'));
+    $('.ph-level').append($('#openwebrx-smeter-db'));
+
+    $deck.prepend('<div class="ph-handle" role="button" tabindex="0" aria-label="Make the controls taller or shorter"><i></i></div>');
+    $deck.append('<div class="ph-box ph-mixer-box"></div><div class="ph-box ph-more-box"></div>');
+    $('.ph-mixer-box').append($('#openwebrx-panel-mixer'));
+
+    $page.append(
+        '<nav class="ph-tabs">' +
+            '<button type="button" data-page="tune">Tune</button>' +
+            '<button type="button" data-page="channels">Channels</button>' +
+            '<button type="button" data-page="gain">Gain</button>' +
+            '<button type="button" data-page="mixer" hidden>Mixer</button>' +
+            '<button type="button" data-page="display">Display</button>' +
+        '</nav>');
+
+    // ---- Channels: what the mode shows, and the bookmarks
+    $left.prepend(
+        '<div class="ph-seg">' +
+            '<button type="button" data-list="now">Zones</button>' +
+            '<button type="button" data-list="bookmarks">Bookmarks</button>' +
+        '</div>');
+    $left.append(
+        '<div class="ph-bookmarks">' +
+            '<div class="ph-bm-tools">' +
+                '<input type="search" class="ph-bm-filter" placeholder="Find a bookmark" aria-label="Find a bookmark" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+                '<button type="button" class="ph-chip ph-bm-add">Add</button>' +
+            '</div>' +
+            '<div class="ph-bm-list"></div>' +
+            '<p class="ph-empty ph-bm-none" hidden></p>' +
+        '</div>');
+
+    // ---- More: what is not set while listening. The links are those of the header.
+    var link = function(target, fallback) {
+        return $('.openwebrx-main-buttons a[target=' + target + ']').attr('href') || fallback;
+    };
+    var $more = $('.ph-more-box');
+    $more.append(
+        '<div class="ph-rx-name"></div><div class="ph-rx-desc"></div>' +
+        '<div class="ph-links">' +
+            '<a data-link="openwebrx-map" target="openwebrx-map">Map</a>' +
+            '<a data-link="openwebrx-files" target="openwebrx-files">Files</a>' +
+            '<a data-link="openwebrx-settings" target="openwebrx-settings">Settings</a>' +
+            '<a data-link="openwebrx-help" target="openwebrx-help" rel="noopener">Help</a>' +
+        '</div>' +
+        '<div class="ph-row ph-record-row"><span class="ph-row-label">Recording</span></div>' +
+        '<div class="ph-heading">Status</div>');
+    $more.find('[data-link]').each(function() {
+        var target = this.getAttribute('data-link');
+        this.setAttribute('href', link(target, target.replace('openwebrx-', '')));
+    });
+    $more.find('.ph-record-row').append($('.openwebrx-record-button'));
+    $more.append($('#openwebrx-panel-status'));
+    $more.append('<div class="ph-heading">Log</div>');
+    $more.append($('#openwebrx-panel-log'));
+    $more.append($('#openwebrx-clock-utc'));
+    // the panels that have a place of their own here are always there
+    ['openwebrx-panel-mixer', 'openwebrx-panel-status', 'openwebrx-panel-log'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.style.display = '';
+    });
+};
+
+// ------------------------------------------------------------------ the receiver panel, in pages
+
+Phone.control = function($input) {
+    return $('<div class="ph-control"></div>').append($input);
+};
+
+// one of the receiver's own buttons, as a small button with a word on it
+Phone.chip = function($button, label) {
+    return $button.addClass('ph-chip').attr('data-ph-label', label);
+};
+
+Phone.selectRow = function(label, $select) {
+    var $row = $('<label class="ph-row"><span class="ph-row-label"></span><span class="ph-select"></span></label>');
+    $row.find('.ph-row-label').text(label);
+    $row.find('.ph-select').append($select);
+    return $row;
+};
+
+Phone.switchRow = function(label, $input) {
+    var $row = $('<label class="ph-row"><span class="ph-row-label"></span></label>');
+    $row.find('.ph-row-label').text(label);
+    return $row.append($input.addClass('ph-switch'));
+};
+
+Phone.receiverPanel = function() {
+    var $rx = $('#openwebrx-panel-receiver');
+    var page = function(name) {
+        return $('<div class="ph-page" data-page="' + name + '"></div>').appendTo($rx);
+    };
+    var $tune = page('tune');
+    var $gain = page('gain');
+    var $display = page('display');
+
+    // ---- Tune: the mode, and what is set most while listening
+    $tune.append($rx.find('.openwebrx-modes'));
+    $tune.append(Phone.control($rx.find('.openwebrx-squelch-slider')));
+    $tune.append(Phone.control($('#openwebrx-panel-volume')));
+    $tune.append(
+        '<div class="ph-row ph-step-row">' +
+            '<span class="ph-row-label">Step</span>' +
+            '<button type="button" class="ph-key" data-steps="-1" aria-label="One step down">−</button>' +
+            '<span class="ph-select ph-step-select"></span>' +
+            '<button type="button" class="ph-key" data-steps="1" aria-label="One step up">+</button>' +
+        '</div>');
+    $tune.find('.ph-step-select').append($('#openwebrx-tuning-step-listbox').attr('aria-label', 'Tuning step'));
+    $tune.append(Phone.control($('#openwebrx-panel-nr')));
+    $tune.append(
+        '<div class="ph-row ph-band-row" hidden>' +
+            '<span class="ph-row-label">Band</span>' +
+            '<button type="button" class="ph-key" data-jump="-1" aria-label="Move the band down">−</button>' +
+            '<button type="button" class="ph-key" data-jump="1" aria-label="Move the band up">+</button>' +
+        '</div>' +
+        '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens.</p>');
+
+    // ---- Gain
+    $gain.append(
+        '<p class="ph-hint ph-gain-hint">The gain is the receiver’s: what is set here is set for everybody who listens.</p>');
+    $gain.append($('#openwebrx-gain'));
+    $gain.append(
+        '<p class="ph-empty ph-gain-none">This receiver does not let listeners set its gain. ' +
+        'Whoever runs it can allow that in the settings, under General.</p>');
+    $gain.attr('data-allowed', '0');
+
+    // ---- Display: the waterfall and how the page looks
+    $display.append(
+        '<div class="ph-row">' +
+            '<span class="ph-row-label">Zoom</span>' +
+            '<button type="button" class="ph-key" data-zoom="out" aria-label="Zoom out">−</button>' +
+            '<button type="button" class="ph-key" data-zoom="in" aria-label="Zoom in">+</button>' +
+            '<button type="button" class="ph-chip" data-zoom="all">All</button>' +
+            '<button type="button" class="ph-chip" data-zoom="max">Max</button>' +
+        '</div>' +
+        '<div class="ph-row">' +
+            '<span class="ph-row-label">Levels</span>' +
+            '<button type="button" class="ph-chip" data-levels="auto" title="Fits the colours to what is there now">Auto</button>' +
+            '<button type="button" class="ph-chip ph-levels-follow" data-levels="follow" title="Keeps fitting the colours to what is there">Follow</button>' +
+            '<button type="button" class="ph-chip" data-levels="usual" title="Back to what the receiver is set up with">Reset</button>' +
+        '</div>');
+    $display.append(Phone.control($('#openwebrx-waterfall-color-min')));
+    $display.append(Phone.control($('#openwebrx-waterfall-color-max')));
+    $display.append(Phone.selectRow('Colours', $('#openwebrx-wf-themes-listbox')));
+    $display.append(Phone.selectRow('Theme', $('#openwebrx-themes-listbox')));
+    $display.append(Phone.switchRow('Spectrum', $('<input type="checkbox" class="ph-spectrum-switch">')));
+    $display.append(Phone.switchRow('Band plan', $('#openwebrx-bandplan-checkbox')));
+    // which layout: said in a word here, where the line it stands in says what it is
+    var $layout = $('#openwebrx-layout-listbox');
+    $layout.find('option').each(function() {
+        $(this).text($(this).attr('data-short') || $(this).text());
+    });
+    $display.append(Phone.selectRow('Layout', $layout));
+
+    Phone.enhance($rx[0]);
+
+    // what sets a fader by itself, or switches what it sets on and off, stands in its heading
+    var tools = function(selector) {
+        var fader = Fader.of($(selector)[0]);
+        return fader ? $(fader.tools) : $();
+    };
+    tools('.openwebrx-squelch-slider').append(
+        Phone.chip($rx.find('.openwebrx-squelch-auto'), 'Auto'),
+        '<button type="button" class="ph-chip ph-scan" title="Goes to whichever bookmark has a signal">Scan</button>');
+    tools('#openwebrx-panel-volume').append(Phone.chip($rx.find('.openwebrx-mute-button'), 'Mute'));
+    tools('#openwebrx-panel-nr').append(Phone.chip($rx.find('.openwebrx-nr-toggle'), 'On'));
+};
+
+// ------------------------------------------------------------------ faders in place of sliders
+
+Phone.describe = function(input) {
+    var $input = $(input);
+    var dB = Phone.dB;
+    // how much of the waterfall shows through the panels: there is nothing to see through here
+    if (input.id === 'openwebrx-opacity-slider') return null;
+    if (input.id === 'openwebrx-panel-volume') {
+        return {label: 'Volume', usual: 100, format: function(v) { return v + '%'; }};
+    }
+    if ($input.hasClass('openwebrx-squelch-slider')) {
+        return {
+            // while many channels are listened to, it is how far over the noise one has to stand
+            label: function() { return Phone.inZones() ? 'Threshold' : 'Squelch'; },
+            usual: function() { return Phone.inZones() ? Zones.USUAL.margin : null; },
+            format: function(v, el) { return !Phone.inZones() && v <= parseFloat(el.min) ? 'off' : dB(v); },
+            // heard while it is moved: where a signal comes through is found by ear
+            live: true
+        };
+    }
+    if (input.id === 'openwebrx-panel-nr') {
+        return {label: 'Noise reduction', usual: 0, format: function(v, el) { return el.disabled ? 'off' : dB(v); }};
+    }
+    if (input.id === 'openwebrx-waterfall-color-min') return {label: 'Darkest at', format: dB, live: true};
+    if (input.id === 'openwebrx-waterfall-color-max') return {label: 'Brightest at', format: dB, live: true};
+    if ($input.hasClass('openwebrx-gain-slider')) {
+        return {label: input.id.replace('openwebrx-gain-', ''), format: dB};
+    }
+    // the mixer has a line of its own over each: what it is, and what it is at
+    var mix = $input.attr('data-mix');
+    if (mix) {
+        return {bare: true, usual: mix === 'margin' ? Zones.USUAL.margin : mix === 'limit' ? Zones.USUAL.limit : 0};
+    }
+    if ($input.attr('data-channel')) return {bare: true, usual: 0};
+    return {};
+};
+
+Phone.enhance = function(root) {
+    var $root = $(root);
+    $root.find('input[type=range]').addBack('input[type=range]').each(function() {
+        if (this.phFader) return;
+        var options = Phone.describe(this);
+        if (!options) return;
+        Fader.enhance(this, options);
+        $(this).closest('.openwebrx-gain-line').addClass('ph-has-fader');
+    });
+    $root.find('.openwebrx-gain-switch, #openwebrx-panel-mixer input[type=checkbox]')
+        .addBack('.openwebrx-gain-switch').addClass('ph-switch');
+};
+
+// ------------------------------------------------------------------ bookmarks, as a list
+
+Phone.frequencyText = function(hz) {
+    if (!hz || isNaN(hz)) return {n: '–', u: 'MHz'};
+    var unit = hz < 1e6 ? 'kHz' : 'MHz';
+    var text = (hz / (hz < 1e6 ? 1e3 : 1e6)).toFixed(hz < 1e6 ? 3 : 6);
+    // down to the kilohertz at least, and further as far as there is something to say
+    text = text.replace(/0+$/, '');
+    var dot = text.indexOf('.');
+    var least = hz < 1e6 ? 0 : 3;
+    while (text.length - dot - 1 < least) text += '0';
+    if (text.charAt(text.length - 1) === '.') text = text.slice(0, -1);
+    return {n: text, u: unit};
+};
+
+Phone.modeName = function(modulation, underlying) {
+    var mode = Modes.findByModulation(modulation);
+    var name = mode ? mode.name : (modulation || '').toUpperCase();
+    var under = underlying && Modes.findByModulation(underlying);
+    return under ? name + ' on ' + under.name : name;
+};
+
+Phone.bookmarkList = [];
+
+Phone.renderBookmarks = function() {
+    var $list = $('.ph-bm-list');
+    if (!$list.length) return;
+    var find = ($('.ph-bm-filter').val() || '').trim().toLowerCase();
+    var tuned = 0;
+    try { tuned = UI.getFrequency(); } catch (e) { /* not tuned yet */ }
+    var shown = Phone.bookmarkList.filter(function(b) {
+        return !find || String(b.name || '').toLowerCase().indexOf(find) >= 0;
+    });
+    $list.empty();
+    shown.forEach(function(b) {
+        var f = Phone.frequencyText(b.frequency);
+        var $b = $('<button type="button" class="ph-bm"><span class="ph-bm-name"></span><span class="ph-bm-what"></span></button>');
+        $b.find('.ph-bm-name').text(b.name);
+        $b.find('.ph-bm-what').text(f.n + ' ' + f.u + (b.modulation ? ', ' + Phone.modeName(b.modulation) : ''));
+        $b.attr('data-frequency', b.frequency).toggleClass('current', b.frequency === tuned);
+        if (b.description) $b.attr('title', b.description);
+        $b.data('bookmark', b);
+        if (b.editable) {
+            var $row = $('<div class="ph-bm-row"></div>').append($b,
+                '<button type="button" class="ph-chip" data-bm="edit">Edit</button>',
+                '<button type="button" class="ph-chip" data-bm="delete">Delete</button>');
+            $list.append($row);
+        } else {
+            $list.append($b);
+        }
+    });
+    var none = '';
+    if (!Phone.bookmarkList.length) none = 'There are no bookmarks in this band.';
+    else if (!shown.length) none = 'No bookmark of this band has that in its name.';
+    $('.ph-bm-none').text(none).prop('hidden', !none);
+};
+
+Phone.markBookmark = function(hz) {
+    $('.ph-bm').each(function() {
+        $(this).toggleClass('current', parseFloat(this.getAttribute('data-frequency')) === hz);
+    });
+};
+
+// ------------------------------------------------------------------ what the receiver is on
+
+Phone.showFrequency = function(hz) {
+    var f = Phone.frequencyText(hz);
+    $('.ph-freq-n').text(f.n);
+    $('.ph-freq-u').text(f.u);
+    Phone.markBookmark(hz);
+};
+
+Phone.showProfile = function() {
+    $('.ph-profile-name').text($('#openwebrx-sdr-profiles-listbox option:selected').text() || 'Profile');
+};
+
+Phone.showMode = function() {
+    var name = '';
+    try {
+        if (UI.getDemodulator()) name = Phone.modeName(UI.getModulation(), UI.getUnderlying());
+    } catch (e) { /* no mode yet */ }
+    $('.ph-mode').text(name);
+    Phone.showModeInView();
+};
+
+// the modes are a row that is pushed sideways: the one that is on is where it can be seen
+Phone.showModeInView = function() {
+    var row = document.querySelector('.openwebrx-modes');
+    var on = row && row.querySelector('.highlighted');
+    if (!row || !on || !row.clientWidth) return;
+    var left = on.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft + 8 || left + on.offsetWidth > row.scrollLeft + row.clientWidth - 8) {
+        row.scrollLeft = Math.max(0, left - (row.clientWidth - on.offsetWidth) / 2);
+    }
+};
+
+// What the receiver has to say for a moment (the name of a bookmark, something that went wrong)
+// is shown over the top of the waterfall: under the scale and its bookmarks, which the next
+// touch may be meant for, and over the controls only when there is no waterfall to be seen.
+Phone.placeBubble = function() {
+    var bubble = document.getElementById('openwebrx-message-bubble');
+    var waterfall = document.getElementById('webrx-canvas-background');
+    if (!bubble || !waterfall) return;
+    bubble.style.top = Math.round(waterfall.getBoundingClientRect().top + 8) + 'px';
+};
+
+// ------------------------------------------------------------------ entering a frequency
+
+Phone.keypad = {
+    entry: '',
+
+    build: function() {
+        var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(function(key) {
+            return '<button type="button" data-key="' + key + '"' + (key === 'back' ? ' aria-label="Delete"' : '') + '>' +
+                (key === 'back' ? '⌫' : key) + '</button>';
+        }).join('');
+        this.$el = $(
+            '<div class="ph-keypad" hidden><div class="ph-keypad-sheet">' +
+                '<div class="ph-keypad-head"><span class="ph-keypad-entry"></span></div>' +
+                '<div class="ph-keypad-says"></div>' +
+                '<div class="ph-keypad-keys">' + keys + '</div>' +
+                '<div class="ph-keypad-go">' +
+                    '<button type="button" data-go="0">Cancel</button>' +
+                    '<button type="button" class="go" data-go="1000">kHz</button>' +
+                    '<button type="button" class="go" data-go="1000000">MHz</button>' +
+                '</div>' +
+            '</div></div>').appendTo(document.body);
+        var self = this;
+        this.$el.on('click', 'button[data-key]', function() { self.key(this.getAttribute('data-key')); });
+        this.$el.on('click', 'button[data-go]', function() { self.go(parseFloat(this.getAttribute('data-go'))); });
+        // a touch next to the keys puts them away
+        this.$el.on('click', function(e) { if (e.target === self.$el[0]) self.close(); });
+    },
+
+    band: function() {
+        if (typeof(center_freq) !== 'number' || typeof(bandwidth) !== 'number') return null;
+        return {from: center_freq - bandwidth / 2, to: center_freq + bandwidth / 2};
+    },
+
+    open: function() {
+        if (!UI.getDemodulator()) return;
+        this.entry = '';
+        this.show();
+        var band = this.band();
+        this.says(band ? 'The receiver is on ' + (band.from / 1e6).toFixed(3) + ' to ' + (band.to / 1e6).toFixed(3) + ' MHz.' : '');
+        this.$el.prop('hidden', false);
+    },
+
+    close: function() {
+        this.$el.prop('hidden', true);
+    },
+
+    says: function(text, wrong) {
+        this.$el.find('.ph-keypad-says').text(text).toggleClass('wrong', !!wrong);
+    },
+
+    show: function() {
+        var was = Phone.frequencyText(UI.getFrequency());
+        this.$el.find('.ph-keypad-entry').text(this.entry || was.n).toggleClass('was', !this.entry);
+    },
+
+    key: function(key) {
+        if (key === 'back') this.entry = this.entry.slice(0, -1);
+        else if (key === '.') { if (this.entry.indexOf('.') < 0) this.entry += this.entry ? '.' : '0.'; }
+        else if (this.entry.length < 12) this.entry += key;
+        this.show();
+    },
+
+    go: function(unit) {
+        if (!unit) return this.close();
+        var hz = Math.round(parseFloat(this.entry) * unit);
+        if (!this.entry || isNaN(hz)) return this.says('Enter a frequency first.', true);
+        var band = this.band();
+        if (band && (hz < band.from || hz > band.to)) {
+            return this.says('That is outside of ' + (band.from / 1e6).toFixed(3) + ' to ' + (band.to / 1e6).toFixed(3) + ' MHz, where the receiver is.', true);
+        }
+        $('.webrx-actual-freq').trigger('frequencychange', hz);
+        UI.toggleScanner(false);
+        this.close();
+    }
+};
+
+// ------------------------------------------------------------------ what a finger does
+
+Phone.touches = function() {
+    var $body = $(document.body);
+
+    $body.on('click', '.ph-tabs button', function() {
+        var name = this.getAttribute('data-page');
+        if (name === Phone.page) {
+            // the page that is open: a touch folds the controls away, and gets them back
+            Phone.setDetent(Phone.detent === 'peek' ? 'half' : 'peek');
+        } else {
+            Phone.setPage(name);
+            if (Phone.detent === 'peek') Phone.setDetent('half');
+        }
+    });
+    $body.on('click', '.ph-more-button', function() {
+        Phone.setPage(Phone.page === 'more' ? Phone.back : 'more');
+    });
+    $body.on('click', '.ph-seg button', function() {
+        Phone.setList(this.getAttribute('data-list'));
+    });
+    // the frequency, and what stands under it: all of that is where a finger goes to enter one
+    $body.on('click', '.ph-now', function() { Phone.keypad.open(); });
+    $body.on('change', '#openwebrx-sdr-profiles-listbox', Phone.showProfile);
+
+    // ---- Tune
+    $body.on('click', '.ph-scan', function() { UI.toggleScanner(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.ph-key[data-steps]'), function(button) {
+        var steps = parseInt(button.getAttribute('data-steps'));
+        Fader.repeating(button, function() {
+            tuneBySteps(steps);
+            UI.toggleScanner(false);
+        });
+    });
+    $body.on('click', '.ph-key[data-jump]', function() {
+        jumpBySteps(parseInt(this.getAttribute('data-jump')));
+    });
+
+    // ---- Display
+    $body.on('change', '.ph-spectrum-switch', function() { UI.toggleSpectrum(this.checked); });
+    $body.on('click', '[data-zoom]', function() {
+        var what = this.getAttribute('data-zoom');
+        if (what === 'in') zoomInOneStep();
+        else if (what === 'out') zoomOutOneStep();
+        else if (what === 'all') zoomOutTotal();
+        else zoomInTotal();
+    });
+    $body.on('click', '[data-levels]', function() {
+        var what = this.getAttribute('data-levels');
+        if (what === 'auto') Waterfall.setAutoRange();
+        else if (what === 'follow') Waterfall.toggleContinuousRange();
+        else Waterfall.setDefaultRange();
+    });
+
+    // ---- Bookmarks
+    $body.on('input', '.ph-bm-filter', Phone.renderBookmarks);
+    $body.on('focus', '.ph-bm-filter', function() {
+        // room to see what is found, with a keyboard over the lower half of the page
+        if (Phone.detent !== 'full') Phone.setDetent('full', false);
+    });
+    $body.on('click', '.ph-bm-add', function() { bookmarks.showEditDialog(); });
+    $body.on('click', '.ph-bm', function() {
+        var b = $(this).data('bookmark');
+        if (UI.tuneBookmark(b)) UI.toggleScanner(false);
+    });
+    $body.on('click', '[data-bm]', function() {
+        var b = $(this).closest('.ph-bm-row').find('.ph-bm').data('bookmark');
+        if (!b) return;
+        if (this.getAttribute('data-bm') === 'edit') {
+            bookmarks.showEditDialog(b);
+        } else if (window.confirm('Delete the bookmark “' + b.name + '”?')) {
+            bookmarks.localBookmarks.deleteBookmark(b);
+            bookmarks.loadLocalBookmarks();
+        }
+    });
+
+    Phone.handle();
+};
+
+// The bar at the top of the controls: dragged, it makes them taller or shorter, and let go, they
+// settle at the nearest of three heights. A touch on it folds them away or gets them back.
+Phone.handle = function() {
+    var el = document.querySelector('.ph-handle');
+    var deck = document.getElementById('openwebrx-panels-container');
+    var drag = null;
+    var order = Phone.DETENTS;
+
+    var heights = function() {
+        var page = document.getElementById('webrx-page-container').getBoundingClientRect().height;
+        var top = document.querySelector('.ph-top').getBoundingClientRect().height;
+        var tabs = document.querySelector('.ph-tabs').getBoundingClientRect().height;
+        var peek = parseFloat(getComputedStyle(document.body).getPropertyValue('--ph-handle-h')) || 30;
+        var full = page - top - tabs;
+        // what "half" comes to, measured: it is given as a share of the page
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--ph-half)';
+        document.body.appendChild(probe);
+        var half = probe.getBoundingClientRect().height || full / 2;
+        document.body.removeChild(probe);
+        return {peek: peek, half: Math.min(half, full), full: full};
+    };
+
+    el.addEventListener('pointerdown', function(e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        drag = {
+            id: e.pointerId,
+            y: e.clientY,
+            from: deck.getBoundingClientRect().height,
+            h: heights(),
+            moved: false,
+            last: {y: e.clientY, t: e.timeStamp},
+            speed: 0
+        };
+        try { el.setPointerCapture(e.pointerId); } catch (err) { /* gone already */ }
+    });
+    el.addEventListener('pointermove', function(e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        var dy = e.clientY - drag.y;
+        if (!drag.moved) {
+            if (Math.abs(dy) < 4) return;
+            drag.moved = true;
+            document.body.setAttribute('data-ph-detent', 'free');
+        }
+        var dt = e.timeStamp - drag.last.t;
+        if (dt > 0) drag.speed = (e.clientY - drag.last.y) / dt;
+        drag.last = {y: e.clientY, t: e.timeStamp};
+        deck.style.height = Math.max(drag.h.peek, Math.min(drag.h.full, drag.from - dy)) + 'px';
+    });
+    var end = function(e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        var d = drag;
+        drag = null;
+        if (!d.moved) {
+            if (e.type === 'pointerup') Phone.setDetent(Phone.detent === 'half' ? 'peek' : 'half');
+            return;
+        }
+        var height = deck.getBoundingClientRect().height;
+        var nearest = order.reduce(function(best, name) {
+            return Math.abs(d.h[name] - height) < Math.abs(d.h[best] - height) ? name : best;
+        }, 'half');
+        // flung: one further in the way it was going (down is positive)
+        if (Math.abs(d.speed) > 0.6) {
+            var going = d.speed > 0 ? -1 : 1;
+            var target = d.h[nearest];
+            if ((going > 0 && target < height) || (going < 0 && target > height)) {
+                nearest = order[Math.max(0, Math.min(order.length - 1, order.indexOf(nearest) + going))];
+            }
+        }
+        // from where it is to where it settles, not from where it was
+        deck.style.height = height + 'px';
+        document.body.setAttribute('data-ph-detent', nearest);
+        requestAnimationFrame(function() { Phone.setDetent(nearest); });
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('keydown', function(e) {
+        var at = order.indexOf(Phone.detent);
+        if (e.key === 'ArrowUp') Phone.setDetent(order[Math.min(2, at + 1)]);
+        else if (e.key === 'ArrowDown') Phone.setDetent(order[Math.max(0, at - 1)]);
+        else if (e.key === 'Enter' || e.key === ' ') Phone.setDetent(Phone.detent === 'peek' ? 'half' : 'peek');
+        else return;
+        e.preventDefault();
+    });
+};
+
+// ------------------------------------------------------------------ what the receiver's code tells us
+
+Phone.follow = function() {
+    var after = Phone.after;
+
+    // A panel is shown or not. The receiver's own way turns it over in space, and waits for that
+    // to end before it calls the panel gone; here a panel is there or it is not.
+    window.toggle_panel = function(what, on) {
+        var item = document.getElementById(what);
+        if (!item) return;
+        var shown = item.style.display !== 'none';
+        if (typeof(on) === 'undefined') on = !shown;
+        // these have a place of their own here, where they are always there
+        if (/^openwebrx-panel-(mixer|status|log)$/.test(what)) on = true;
+        item.style.display = on ? '' : 'none';
+        item.style.transform = '';
+        delete item.movement;
+        Phone.nowChanged();
+    };
+
+    after(FrequencyDisplay.prototype, 'setFrequency', function(hz) {
+        if (this.element && this.element.hasClass && this.element.hasClass('webrx-actual-freq')) Phone.showFrequency(hz);
+    });
+
+    after(DemodulatorPanel.prototype, 'updateButtons', function() {
+        Phone.showMode();
+        Phone.nowChanged();
+        // what the squelch slider means depends on the mode
+        var fader = Fader.of(document.querySelector('.openwebrx-squelch-slider'));
+        if (fader) {
+            fader.sync();
+            if (Phone.inZones()) fader.meter(null);
+        }
+    });
+
+    after(window, 'setSmeterRelativeValue', function(value) {
+        var el = document.querySelector('.ph-smeter i');
+        if (el) el.style.transform = 'scaleX(' + Math.max(0, Math.min(1, value || 0)) + ')';
+    });
+
+    // how strong what is tuned to is, against where the squelch is: in the bar of the squelch
+    after(window, 'setSquelchSliderBackground', function(level) {
+        var fader = Fader.of(document.querySelector('.openwebrx-squelch-slider'));
+        if (!fader) return;
+        if (Phone.inZones() || !isFinite(level)) return fader.meter(null);
+        var r = fader.range();
+        fader.meter((level - r.min) / (r.max - r.min), level >= fader.value());
+    });
+
+    after(BookmarkBar.prototype, 'render', function() {
+        var all = [];
+        var sources = this.bookmarks;
+        Object.keys(sources).forEach(function(source) { all = all.concat(sources[source] || []); });
+        all.sort(function(a, b) { return a.frequency - b.frequency; });
+        Phone.bookmarkList = all;
+        Phone.renderBookmarks();
+    });
+
+    // the bookmarks say which mode they are in by its name, which is known when the modes are
+    after(Modes, 'setModes', Phone.renderBookmarks);
+
+    after(Mixer, 'available', function(on) {
+        Phone.mixer = !!on;
+        $('.ph-tabs [data-page=mixer]').prop('hidden', !on);
+        if (!on && Phone.page === 'mixer') Phone.setPage('channels');
+    });
+
+    after(UI, 'toggleScanner', function() {
+        $('.ph-scan').toggleClass('on', !!(scanner && scanner.isRunning()));
+    });
+
+    after(UI, 'toggleNR', function() {
+        $('.openwebrx-nr-toggle').toggleClass('on', !!UI.nrEnabled);
+        var fader = Fader.of(document.getElementById('openwebrx-panel-nr'));
+        if (fader) fader.sync();
+    });
+
+    after(UI, 'toggleSpectrum', function() {
+        $('.ph-spectrum-switch').prop('checked', !!UI.spectrum);
+    });
+
+    after(UI, 'showBubble', Phone.placeBubble);
+
+    after(Waterfall, 'toggleContinuousRange', function() {
+        $('.ph-levels-follow').toggleClass('on', !!Waterfall.measure_minmax_continuous);
+    });
+
+    // every time the receiver says how it is set up
+    after(Gain, 'configure', function(config) {
+        if (config && 'allow_center_freq_changes' in config) {
+            $('.ph-band-row').prop('hidden', !config.allow_center_freq_changes);
+        }
+        $('.ph-page[data-page=gain]').attr('data-allowed', Gain.allowed && Gain.stages.length ? '1' : '0');
+        // which profile it is on is put into the list of them right after this
+        setTimeout(Phone.showProfile, 0);
+    });
+
+    after(Header.prototype, 'setDetails', function() {
+        $('.ph-rx-name').text(this.el.find('.webrx-rx-title').text());
+        $('.ph-rx-desc').text(this.el.find('.webrx-rx-desc').text());
+    });
+
+    // what goes wrong is written to the log, which is not in sight here
+    after(window, 'divlog', function(what, wrong) {
+        if (!wrong) return;
+        if (Phone.page !== 'more') $('.ph-more-button').addClass('alert');
+        Phone.say($('<div>').html(String(what)).text());
+    });
+
+    // somebody has written in the chat, which is in the log
+    after(Chat, 'recvMessage', function() {
+        if (Phone.page !== 'more') $('.ph-more-button').addClass('alert');
+    });
+
+    // behind controls that take all of the page, the waterfall is not drawn
+    var draw = window.waterfall_add;
+    window.waterfall_add = function() {
+        if (Phone.detent === 'full') return;
+        return draw.apply(this, arguments);
+    };
+
+    // the profiles there are: the list is filled when the receiver says which
+    new MutationObserver(Phone.showProfile)
+        .observe(document.getElementById('openwebrx-sdr-profiles-listbox'), {childList: true});
+
+    // sliders that come later: the stages of the gain, the channels of the mixer
+    var deck = document.getElementById('openwebrx-panels-container');
+    new MutationObserver(function(records) {
+        records.forEach(function(record) {
+            Array.prototype.forEach.call(record.addedNodes, function(node) {
+                if (node.nodeType === 1 && !node.classList.contains('ph-fader')) Phone.enhance(node);
+            });
+        });
+    }).observe(deck, {childList: true, subtree: true});
+};
+
+// ------------------------------------------------------------------ start
+
+// Before the receiver's code starts, which is when the page has loaded: it finds the page
+// laid out, and the controls where they are going to be.
+$(function() {
+    // which layout this browser has chosen is said by the list of them, in either layout
+    $('#openwebrx-layout-listbox').val(Phone.choice());
+    if (!Phone.active) return;
+    try {
+        Phone.shell();
+        Phone.receiverPanel();
+        Phone.enhance(document.getElementById('openwebrx-panels-container'));
+        Phone.keypad.build();
+        Phone.follow();
+        Phone.touches();
+
+        Phone.setDetent(Phone.store.get('detent', 'half'), false);
+        Phone.setList('now');
+        Phone.nowChanged();
+        Phone.setPage(Phone.store.get('page', 'tune'));
+    } catch (e) {
+        // better the page of a desk than half of this one
+        Phone.problem('could not lay the page out: ' + e);
+        Phone.active = false;
+        document.documentElement.classList.remove('ph');
+    }
+});
