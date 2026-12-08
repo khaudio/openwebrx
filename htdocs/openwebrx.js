@@ -1369,10 +1369,9 @@ function onAudioStart(apiType){
     // canvas_container is set after waterfall_init() has been called. we cannot initialize before.
     //if (canvas_container) synchronize_demodulator_init();
 
-    //hide log panel in a second (if user has not hidden it yet)
-    window.setTimeout(function () {
-        toggle_panel("openwebrx-panel-log", !!was_error);
-    }, 2000);
+    // The log is closed until somebody opens it, an error is written to it
+    // or a chat message arrives, so there is nothing to hide here any more:
+    // doing so two seconds from now would close it on whoever just opened it.
 
     // Load audio settings from local storage
     UI.loadAudioSettings();

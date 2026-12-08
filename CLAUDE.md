@@ -129,6 +129,10 @@ installation. The page is plain JavaScript and CSS without a build step.
   server, pages report to the server log: the layout of the screen, every touch gesture and what came of
   it, what the browser does to the audio, reconnects. This is how to see what happens on a device that
   one cannot look into. Turn it on before theorizing, and off again afterwards.
+- **Panels at the start** (`index.html`). Chat and Status are closed until somebody opens them with
+  their buttons at the top: on a phone they covered a good part of the waterfall. The chat, which is
+  also the log, still opens by itself for an error or a chat message. Which panels are open is not
+  remembered: a page that is loaded again starts the same way. `test/test_panels.py` checks the markup.
 
 ### Themes (`htdocs/css/themes.css`, `UI.js`, `owrx/waterfall.py`)
 
