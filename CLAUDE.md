@@ -539,12 +539,19 @@ the air, what is not done. In short:
   source (`owrx/source/`), where the rest does not see it.
 - A device may place its oscillator by the rate it samples at. A HackRF Pro that was given
   another rate and nothing else received everything 2 MHz off afterwards, a quarter of the new
-  rate, until it was told its frequency again. A change of profile had hidden that: there, where
-  to tune follows the rate as a word of its own, unless two profiles have the same center. A
-  running device is told where to tune after every new rate, whether that has changed or not
-  (`ConnectorSource.onPropertyChange`). Nothing said that anything was wrong: the band was as wide
-  as asked, the audio ran. It was found by looking at where carriers that are always there stood
-  before and after.
+  rate, until it was tuned anew. A change of profile had hidden that: there, where to tune
+  follows the rate as a word of its own, unless two profiles have the same center. A running
+  device is told where to tune after every new rate, whether that has changed or not
+  (`ConnectorSource.onPropertyChange`).
+- Told the frequency it has, that device does nothing, so telling it again is not tuning it anew:
+  the first fix for the above did just that and changed nothing. Told a frequency one hertz to
+  the side and then its own, it was right, at once. Which of the three (the receiver's
+  connector, the driver, the device) leaves out a frequency that has not changed was not found
+  out; that it is left out was measured.
+- Nothing said that anything was wrong in either case: the band was as wide as asked, the audio
+  ran, every check of the page passed. It was found by looking at where carriers that are there
+  all the time stood before and after. A change to what a device is set to is checked on what the
+  device receives.
 - What the description of a device says it takes is not what it does well. The HackRF takes
   sample rates from half a megahertz, and its maker advises against less than 8 MHz: the filter
   before its converter is no narrower than 1.75 MHz, and at a low rate what is next to the band

@@ -14,7 +14,9 @@ class ConnectorControlTest(TestCase):
     """
     What a running device is told when something about it changes. A device may place its oscillator
     by the rate it samples at: one that was given another rate and nothing else was 2 MHz off until
-    it was told its frequency again. So the rate goes first, and where to tune is said after it.
+    it was tuned anew. So the rate goes first, and where to tune is said after it. And it is said
+    as a frequency a hertz to the side and then the one that is meant: told the frequency it had,
+    that device stayed where it was.
     """
 
     def setUp(self):
@@ -34,22 +36,28 @@ class ConnectorControlTest(TestCase):
 
     def testAfterAnotherRateItIsToldWhereToTuneAgain(self):
         self.source.onPropertyChange({"samp_rate": 1200000})
-        self.assertEqual(["samp_rate:1200000\n", "center_freq:146000000\n"], self.told())
+        self.assertEqual(["samp_rate:1200000\n", "center_freq:146000001\n", "center_freq:146000000\n"], self.told())
 
     def testTheRateGoesFirstWhateverOrderTheChangesComeIn(self):
         self.source.onPropertyChange({"center_freq": 147000000, "rf_gain": 30, "samp_rate": 1200000})
         told = self.told()
         self.assertEqual("samp_rate:1200000\n", told[0])
-        self.assertEqual("center_freq:147000000\n", told[-1])
+        self.assertEqual(["center_freq:147000001\n", "center_freq:147000000\n"], told[-2:])
         self.assertIn("rf_gain:30\n", told)
-        self.assertEqual(3, len(told))
+        self.assertEqual(4, len(told))
+
+    def testTheLastWordIsWhereItIsToBe(self):
+        # whatever is said on the way, the device ends where it was asked to be
+        self.source.onPropertyChange({"samp_rate": 1200000})
+        self.assertEqual("center_freq:146000000\n", self.told()[-1])
+        self.assertNotEqual(self.told()[-1], self.told()[-2])
 
     def testWhereToTuneIsWhereTheOscillatorIsToBe(self):
         # with an offset between what is received and what the device is tuned to
         self.source.transientProps["lfo_offset"] = -125000000
         self.source.controlSocket.sendall.reset_mock()
         self.source.onPropertyChange({"samp_rate": 1200000})
-        self.assertEqual(["samp_rate:1200000\n", "center_freq:21000000\n"], self.told())
+        self.assertEqual(["samp_rate:1200000\n", "center_freq:21000001\n", "center_freq:21000000\n"], self.told())
 
     def testAnythingElseIsToldAsItWas(self):
         self.source.onPropertyChange({"center_freq": 147000000})
@@ -64,7 +72,7 @@ class ConnectorControlTest(TestCase):
             self.source.props["profiles"]["b"] = PropertyLayer(name="B", center_freq=446000000, samp_rate=1000000)
             self.source.controlSocket.sendall.reset_mock()
             self.source.setSampleRate(1600000)
-        self.assertEqual(["samp_rate:1600000\n", "center_freq:146000000\n"], self.told())
+        self.assertEqual(["samp_rate:1600000\n", "center_freq:146000001\n", "center_freq:146000000\n"], self.told())
 
     def testNothingIsToldToADeviceThatDoesNotRun(self):
         self.source.monitor = None

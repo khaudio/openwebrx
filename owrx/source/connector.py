@@ -9,6 +9,10 @@ from owrx.form.input import Input, NumberInput, CheckboxInput
 
 
 class ConnectorSource(SdrSource):
+    # by how much a frequency is told to the side of itself, in Hz, for a device to take it as
+    # another one than it has
+    RETUNE_BY = 1
+
     def __init__(self, id, props):
         self.controlSocket = None
         self.controlPort = getAvailablePort()
@@ -55,14 +59,16 @@ class ConnectorSource(SdrSource):
         if "samp_rate" in changes and changes["samp_rate"] is not PropertyDeleted:
             # A device may place its oscillator by the rate it samples at. A HackRF Pro that was
             # given another rate and nothing else was 2 MHz off afterwards, a quarter of the new
-            # rate, until it was told its frequency again. So the rate goes first, and where to
-            # tune is said after it, whether that has changed or not.
-            ordered = {"samp_rate": changes["samp_rate"]}
-            ordered.update({prop: value for prop, value in changes.items() if prop not in ("samp_rate", "center_freq")})
-            ordered["center_freq"] = (
-                changes["center_freq"] if "center_freq" in changes else self.getCommandValues()["tuner_freq"]
-            )
-            changes = ordered
+            # rate, until it was tuned anew. So the rate goes first, and where to tune is said
+            # after it, whether that has changed or not.
+            tune = changes["center_freq"] if "center_freq" in changes else self.getCommandValues()["tuner_freq"]
+            rest = {prop: value for prop, value in changes.items() if prop not in ("samp_rate", "center_freq")}
+            self.sendControlMessage({"samp_rate": changes["samp_rate"], **rest})
+            # Told the frequency it has, that device did nothing: it stayed where it was. Told one a
+            # hertz to the side and then its own, it was right. So that is how it is said.
+            self.sendControlMessage({"center_freq": tune + self.RETUNE_BY})
+            self.sendControlMessage({"center_freq": tune})
+            return
         self.sendControlMessage(changes)
 
     def postStart(self):
