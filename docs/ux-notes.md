@@ -69,6 +69,19 @@ Each of these has decided something already. The numbers are sources, at the end
 - **What cannot be done as asked is answered with what can be done**, next to what was entered, and
   what was entered stays [21][22].
 - **Keys do not move under a finger.** Room for what may be said is kept free beforehand.
+- **What is on is filled, never sunk, and says so a second time somewhere else.** Of two options, the
+  filled one was taken for the one that is on by all but one in a hundred, and the one that looked
+  pressed in by one in six [88]. A button that only lights leaves open whether it says what is so or
+  what a touch will do [86], and a mark on the screen by itself does little against a state that has
+  been forgotten [98]. So the name of what is switched changes too, and a heading counts.
+- **What can be touched is not dimmed.** Dimmed is how every guideline that was read shows what cannot
+  be used, and the rule for how well text has to stand out makes an exception only for that:
+  "visible but not currently operable" [89]. What steps back does so in the colour of what is read
+  second, and what gets it back stays as it is.
+- **What is not seen is not found.** Where a hidden gesture was the only way to something in
+  Apple's own programs, about half of those who use an iPhone daily did not know the thing existed;
+  those who knew the gesture used it first [95]. So a gesture is a second way, never the only one
+  [92], and the first way is something that is seen.
 - **A label is a word or two, and the word the trade uses.** A switch is named for what is there when it
   is on, and reads right with "on" or "off" after it. Words made up for the occasion are skipped by
   readers [23][24][25][26][27][28].
@@ -394,6 +407,193 @@ mislead where their names have nothing in common.
 fits only by their number); cutting a name in its middle so that what tells two apart stays; fading
 what joins and parts.
 
+### The mixer next to the channels (2026-12-09)
+
+**Asked:** "Move mixer next to channels."
+
+**Decided:** the pages are Tune, Channels, Mixer, Gain, Display. The mixer and the channels are about
+the same channels, and whoever is at one of the two is often on the way to the other; what is alike
+stands together [104].
+
+**What speaks against how it is there**, which is as it was before: the page Mixer is there only
+while the mode is Zones. Apple: "Don't disable or hide tab bar buttons, even when their content is
+unavailable. Having tab bar buttons available in some cases but not others makes your app's
+interface appear unstable and unpredictable. If a section is empty, explain why its content is
+unavailable." [91] Android asks for "Consistent destinations across app screens" [105]. Lists that
+rearrange themselves were slower than lists that stay [103]; that was measured on menus on a desk,
+and that it carries over to five tabs is not. With four pages a tab is 97 pixels wide and with five
+78, so every tab but the first changes its place when the mixer comes or goes, wherever it stands.
+Next to Channels, two of them move by a whole place; where it was, one did.
+
+**Not built:** the page Mixer always there, saying outside of Zones what it is for (what Apple asks
+for, and what the page Gain does where the gain is not to be set); the mixer as a third list of the
+page Channels, next to Zones and Bookmarks, which would leave the tabs alone.
+
+### Muting a channel, at the mixer and in the list of its zone (2026-12-09)
+
+**Asked:** "It's probably a good idea to have a way to mute and unmute the channels in the mixer
+window as well as the channel panel. Think and research and implement something."
+
+**What was there:** in the list of a zone a long touch muted a channel, and nothing said that it
+would. At the mixer a muted channel was shown as muted and there was nothing to mute it or to get it
+back with.
+
+**The numbers:** in a zone of more than ten channels a line is 175 pixels wide and 44 tall, in two
+columns. A button of 40 at its end leaves 135 for the name and for who is on it: a name of six
+letters and a time of day fit, a longer name is cut short earlier than before. At the mixer the name
+had 249 of 378 pixels to itself.
+
+**Weighed, for the mixer:** (A) a button with the letter M; (B) one with the word; (C) a loudspeaker
+that is crossed out; (D) a switch "On" per channel, lit while it is heard; (E) a touch on the name;
+(F) no button: the fader at its lower end. **For the list:** (A) the long touch, as it was; (B) a
+button at the end of every line; (C) a line pushed sideways shows "Mute"; (D) a button in the
+heading after which touches mute, until "Done"; (E) a touch on a line brings up what can be done
+with its channel; (F) a touch goes from heard to picked to muted; (G) a line opens into its line of
+the mixer.
+
+**What others do** (two tables further down have them):
+
+- Who mixes gets a letter or a word, everybody else a loudspeaker. "M" in every program for
+  recording [116][118][120]; the word on the touch screens of mixers for the stage: Soundcraft
+  "MUTE", Mackie, Allen & Heath "Mute" [107][110][111]. A loudspeaker in what is made for everybody:
+  OBS Studio, GarageBand [121][117]. Lit means muted in most. The other way round (Yamaha's "ON",
+  the Track Activator of Ableton Live, the lamp of FL Studio) is the one that gets misread: Behringer
+  ships both [109][118][119].
+- There is no colour for muted that they agree on: red at Mackie and Allen & Heath, blue in Logic
+  [110][111][116]. A page of one colour gives nothing up.
+- More than the button changes. Yamaha: "its name and level meter will dim" [109]; Allen & Heath:
+  "the fader cap is coloured red" [111]. And what is silent for another reason is drawn differently
+  from what is muted: Mackie "oxblood red" for muted by a group, Ardour "drawn outlined" for silent
+  because something else is soloed, Logic's buttons flash [110][120][116].
+- The meter of a muted channel goes on showing what comes in. RME says why: "to be able to visually
+  monitor where a signal is currently present" [115]. Mackie: "Changes made to the EQ, mute and fader
+  do not affect these meters." [110]
+- Nobody asks "are you sure" for a mute. What mixers for the stage do against a mute by mistake is
+  keep the button away: a switch that arms all of them (X AIR, Mixing Station), which one user took
+  for a broken button [112][113][123]; a hold in place of a touch, in Yamaha's program for
+  performers on phones: "Press and hold this icon for a while to turn channels and buses on and
+  off. When off, icons will be grayed out", with a setting that switches the hold off [108]; or no
+  button on a phone at all: Soundcraft's page for phones "displays panning/balance, solo, and mute
+  status, but for control you should use the EDIT page" [107]. All of them guard a mix that a room
+  hears. Here a mute by mistake is heard by nobody else and costs one touch.
+- Against a mute that is forgotten: a sign that something is muted, where the sum is (Soundcraft,
+  RME), and one touch that takes all mutes away (PreSonus "All Off", Logic Remote "Reset Mute", X AIR
+  "Unmute All") [107][115][114][116][112].
+- Scanners silence what is talking: a key that is pressed while the channel is in the display. The
+  plain press is for now. Uniden: "To Temporary Avoid, press Avoid once. To Permanent Avoid, press
+  twice", and "Temporary Avoids are cleared when you cycle power" [126]; Whistler's "L/OUT" is until
+  the scanner is switched off, and for good with another key first [129]; Motorola's "Nuisance
+  Delete" lasts until the scan is started anew [130]. None of them hides it behind a hold: where a
+  hold of that key does anything, it brings all of them back [128].
+- A web page that is made like a scanner, Rdio Scanner, has "AVOID" for the call that is playing, and
+  a list in which a touch switches a talkgroup off or on. It keeps what is off across a reload, and
+  got mutes that end by themselves (30, 60, 120 minutes) after a user wrote "I sometimes forget to
+  re-enable the talk groups" [132]. Another, trunk-player, has "Mute TalkGroup" in a menu of each
+  call, strikes the name through, and forgets at a reload [136].
+- What scanners are complained about for is a lockout that was forgotten and cannot be seen
+  [138]. A Uniden manual: "Write down your locked-out channels and put in a convenient place in case
+  you need to restore them." [128] Three manuals list it under what to check when nothing is heard
+  [126][127][132].
+
+**What the reading says:**
+
+- A button that shows a state and changes it has to say both: "users cannot easily tell what the
+  current state is and what they are switching to". "The safest solution is to use 2 UI elements,
+  one for current state and another one for the switch-state action", or both in one: "A text label
+  indicating what will happen if the user will tap on that control" and "An icon indicating the
+  current system state". And: "This design should NOT rely on the user remembering the color of the
+  button in its two states" [86]. This is somebody who watches people use programs, not a test.
+- The W3C's own example of a button that stays pressed is this one: "a button labelled mute in an
+  audio player could indicate that sound is muted by setting the pressed state true", and "it is
+  critical the label on a toggle does not change when its state changes" [87]. A word that changes
+  ("Unmute") is the other way to build it, without the pressed state. The two are not to be mixed.
+- Which look says "on" has been tested, with over a hundred people, on pairs of options: filled
+  against not filled, 0.9 % took the wrong one; looking pressed in, 83.3 % [88]. Not reviewed by
+  others, and about which of two is on, not about what one button means.
+- A long touch is a second way at most. Apple: "Always make context menu items available in the main
+  interface, too", and of gestures of one's own: "Not the only way to perform an important action"
+  [92]. What people try first on a line depends on their phone: "Android users tried long taps first
+  and iOS users were more likely to try a fling first", and a hint that was shown did not help [96].
+  What is hidden took nearly four times as long as what is shown and had all of the failures [97].
+- Text of something that can be touched has to stand out by 4.5 to 1. The exception is for what
+  cannot: "An inactive user interface component is visible but not currently operable." [89] White
+  at 45 % on black is at about 4.4 to 1, and a coloured ink far below.
+- A name that is struck through means "no longer relevant" in a text. The one place where it means
+  "taken out, and back at a touch" is the legend of a chart: "Label will be rendered with a
+  strike-through effect" for what is hidden [100].
+- A mark on the screen does little against a mode that has been forgotten: in the one experiment it
+  accounted for 4.8 % of the difference [98]. What the programs for meetings came to is saying so at
+  the moment it matters, when somebody speaks while muted [106].
+- What a mixer is set to was found faster, and with less cost to listening, where all channels are
+  seen at once than where they are moved through; nine people [125].
+- An icon by itself is guessed at: "a text label must be present alongside an icon to clarify its
+  meaning in that particular context" [102]. And one or two things that fit on the surface are not
+  to be put into a menu [101].
+- Of touching: one study found 9.2 mm enough for a thumb [99]. 44 pixels are about 7.
+
+**Decided:**
+
+- **At the mixer, a button with a loudspeaker and the word "Mute"** in the first line of every
+  channel, after the name. Filled while the channel is muted, with the loudspeaker crossed out, and
+  the word stays: that is what every other button of the page does that stays on, what the W3C's
+  example does [87], what Apple describes for a button that stays on [93], and what the touch
+  screens of mixers do. The word because not everybody who listens has used a mixer [102]; the
+  loudspeaker because it is what the list has.
+- **In the list, the same loudspeaker at the end of every line**, as a target of its own, 40 pixels
+  wide and as tall as the line. A touch on the line picks, as before. One touch, where the channel
+  is, and it is seen: what is not seen is not found [95][97], and a second thing to do with a line
+  goes to its end as a target of its own [94]. Without the word, for which there is no room: the
+  mixer, one page on, says what it is.
+- **The long touch stays**, as a second way to the same thing. Both buttons are buttons to a
+  keyboard as well, which the long touch never was [90].
+- **It is one thing, kept in one place** (`Zones.mute`): muted at the mixer is muted in the list, and
+  the button says so at once, before the receiver has answered.
+- **How muted looks:** the name struck through, in the colour of what is read second; the
+  loudspeaker crossed out; at the mixer the button filled, and what is about how loud the channel is
+  (what it is at, the fader, the meter) stepped back. Nothing that is touched is dimmed, and neither
+  is the name [89]: it is what is looked for to get the channel back. Struck through means muted and
+  nothing else [100][136].
+- **Somebody on a muted channel still shows**, in the colour of a signal: in the list by who it is,
+  at the mixer by the part of the meter that says how far the channel stands out of its noise. The
+  part that says how loud it is in the mix stays empty. That is what says that something is being
+  missed, at the moment it is [106][115].
+- **What is not heard because others of its zone are picked steps back the same way and is not
+  struck through.** Before, it was dimmed like what was muted.
+- **The heading of a zone says how many are muted, on both pages, and has "All"** next to it, which
+  gets all of the zone back. In the list the count has a place of its own that is never cut short;
+  it was the end of a line that was, where many were talking.
+- **Where it stands at the mixer:** after the name and before what the channel is at, so that those
+  numbers stay in one column down the page, and so that the button and the dots do not stand side by
+  side.
+- **On the page of a desk** the same: the loudspeaker at the end of a line of the list and, without
+  the word, in a line of the mixer, where a pointer that rests on it is told.
+
+**What speaks against it:**
+
+- The three readers came back with three answers for the list. One: a button on every line, which
+  was built. One: a touch on a line brings up what can be done with it (only this one, mute, how
+  loud), because the touch screens that were read do it so (HomePatrol, trunk-player) and because
+  what is complained about is a mute by mistake, never a slow one; it puts a step in front of
+  picking. One: leave the hold as it is and let the mixer have the button, because that is what
+  Yamaha did for the same device and the same kind of user, and because a second target in a line
+  of 175 pixels is 7 mm next to another without a gap [99].
+- A lit "Mute" is the button the reading on state and action is about [86]. Nothing that was read
+  shows that somebody who has never used a mixer takes it for "is muted". The crossed loudspeaker and
+  the struck name carry it; a word that changes, or a switch, would not need them.
+- Phones are where the makers of mixers took the button away [107][108]. They guard something else,
+  but twenty loudspeakers in a list that is there to be read are twenty things more to look past.
+- A mute is still forgotten when the page is loaded anew, which a phone does when it likes, while
+  what is picked and how loud a channel is are kept. The reading is divided on how long a mute
+  should last: scanners make the plain press the one that ends by itself [126][129][130], Rdio
+  Scanner keeps it and had to add ones that end by the clock [132].
+- "All" next to "2 muted" can be read as "mute all". It takes what is picked with it, and what it
+  takes cannot be got back.
+
+**Not built:** "Solo" at the mixer (the list has it as a touch on a line); mutes that are kept, or
+that end after a time; "all back" that can be taken back; lines at the top for whoever is talking
+right now, with what mutes them (every scanner acts on what is talking, and none of what was read
+does it for several at once).
+
 ### Moving past the edge of the band: "Free" (2026-12-08)
 
 **Asked:** "scrolling the spectrum to also move the center frequency when it is scrolled and the edge
@@ -499,8 +699,64 @@ others, so it is not used here.
 | vis-timeline | stacked, or joined ("cluster") | two clicks center what was joined | read [79] |
 | Highcharts flags | pushed sideways; stacked where on one value | does not apply | read [80] |
 
+### Muting one channel, at mixers and in programs for sound
+
+| Program | What mutes | Lit means | What else shows it, and the meter | Read |
+|---|---|---|---|---|
+| Soundcraft Ui, on a tablet | "MUTE" on the line of the channel | muted | "the gain meter is displayed in blue"; "M" where the sum is, which leads to all mutes | read twice [107] |
+| Soundcraft Ui, on a phone | nothing on the line: "for control you should use the EDIT page" | | the state is shown | read twice [107] |
+| Yamaha MonitorMix (phones, performers) | no button: "Press and hold this icon"; a setting switches that off | | "icons will be grayed out" | read twice [108] |
+| Yamaha StageMix | "ON" | heard | "its name and level meter will dim"; the meter is still drawn, in grey | read [109] |
+| Mackie Master Fader | a button with the word; the page for phones keeps it and drops solo | muted, red | "oxblood red" when muted by a group; the meter is before the mute | read [110] |
+| Allen & Heath CQ | "Mute"; can be hidden for longer faders | muted, red | "the fader cap is coloured red", in the small view of all too | read [111] |
+| Allen & Heath CQ4You, PreSonus QMix-UC (phones, performers) | none for a channel | | | read [111][114] |
+| Behringer X AIR | "Mute", with "Mute Lock" against a touch by mistake | muted, red | "Mute All and Unmute All" | read (a copy) [112] |
+| Mixing Station | a button, armed by "Mute enable" | | | read [113] |
+| PreSonus UC Surface | "Mute Button", over the fader | | "All Off. Clears all mutes."; the meter is before the fader | read [114] |
+| RME TotalMix | mute and solo on the line | muted | a button for all of them lights "as soon as any Mute button is pressed" and takes them away and puts them back | read [115] |
+| Logic Pro, Logic Remote | M | muted, blue | the buttons of what a solo silences flash; "Reset Mute" | read [116] |
+| GarageBand for iPhone | a button in the head of a track, shown after it is pulled out | | | read [117] |
+| Ableton Live | "Track Activator" | heard | Ableton Note, for phones: "Tap M to mute a track" | read [118] |
+| FL Studio | a lamp per track | heard | "Unmute All" | read [119] |
+| Ardour | M | muted | "drawn outlined" where silent because something else is soloed | read [120] |
+| OBS Studio | "A speaker icon" after the meter | | | read [121] |
+| Avid Control (phones) | a button on the line; in the view of all, buttons under it "set what happens when you tap a tile" | | | second hand [124] |
+| Garmin GMA 345 (aircraft) | a key per radio | heard | a third state, "Muted", that ends at the next signal | read [122] |
+
+Nobody among these asks for a mute to be confirmed.
+
+### Silencing one of many, in scanners and their programs
+
+| Program | Its word | How | How long | All back | Read |
+|---|---|---|---|---|---|
+| Uniden SDS100, BCD436HP | Avoid | the key, on what is in the display: once for now, twice for good | for now: "cleared when you cycle power" | a menu, "Stop All Avoiding", with a question; on the 436HP the key held | read [126][128] |
+| Uniden HomePatrol (touched) | Avoid | touch the channel, "Avoid" in its menu, then OK or "Make Permanent" | which is usual is a setting | "Clear All Avoids", then Yes | read [127] |
+| Uniden BC785D | L/O | the key when it has stopped on the channel | until unlocked | the key held for two seconds | read [128] |
+| Whistler WS1040 | L/OUT | the key while the channel is on; another key first for good | until switched off | switching off | read [129] |
+| Whistler TRX-1 | Skip, Lockout | SKIP while stopped on it; Lockout in a menu | "ignored during the current scan" | "Restore Skipped" in the main menu | read [129] |
+| Motorola APX 6000XE | Nuisance Delete | a button while the radio is on that channel | until the scan is started anew | starting the scan anew | read [130] |
+| Motorola MCC 7500 (dispatch) | All Mute | one button, for all that is not selected | "a preprogrammed time period (default is 30 seconds)" | by itself | read [131] |
+| Rdio Scanner (a web page) | AVOID; off and on in a list | on the call that is playing: until taken back, then 30, 60, 120 minutes; in the list a touch | kept by the browser, or by the clock | "ON" and "OFF" per system | read (source) [132] |
+| SDRTrunk | Listen | a switch per name, in another window | kept | | read (source) [133] |
+| OP25 | Skip, Lockout | a key or button, on the talkgroup that is on | Skip: four seconds. Lockout: until it is started anew | none | read (source) [134] |
+| ham2mon (several at once) | Lockout | the number of the channel's line, "must press during reception" | while it runs | one key | read [135] |
+| trunk-player (a web page) | Mute TalkGroup | in a menu of a call | until the page is loaded anew | none | read (source) [136] |
+| OpenMHz (a web page) | none: a filter of what to include | | | | read (source) [137] |
+
+"Lockout" is the oldest word and the widest. "Avoid" is Uniden's alone. "Skip" means for the moment
+wherever it was read. "Mute" is the word where the thing is a mixer or plays something, which is
+what this is: the channel is still received and still shown, and only this listener's mix leaves it
+out.
+
 ## Not known
 
+- Whether somebody who has never used a mixer takes a filled "Mute" for "is muted". No test of it
+  was found, nor one that compares a button at the end of a line with a hold, a menu or a line that
+  is pushed sideways for the same thing.
+- How often somebody who is looking at the list wants one channel gone. That is what decides between
+  a button on every line and a hold.
+- Whether a mute that is kept is forgotten more often than a mute that ends at a reload is missed.
+- Whether five tabs of which one comes and goes cost anything that can be measured.
 - Anything in Safari on an iPhone that Chromium cannot show: a pinch on the strip, the bar under a
   thumb, the keys.
 - Whether a strip of 40 pixels costs a listener on a phone anything that can be measured. What was
@@ -622,3 +878,65 @@ Names that lie over each other
 83. Microsoft, "Semantic zoom" (read). https://learn.microsoft.com/en-us/windows/apps/design/controls/semantic-zoom
 84. Bederson and Hollan, "Pad++: A Zooming Graphical Interface for Exploring Alternate Interface Physics", 1994 (read). http://www.cs.umd.edu/hcil/pad++/papers/uist-94-pad/uist-94-pad.pdf
 85. Nielsen Norman Group, "Touch Targets on Touchscreens" (read). https://www.nngroup.com/articles/touch-target-size/
+
+A button that stays on, what is hidden, and what steps back
+
+86. Nielsen Norman Group, "State-Switch Controls: The Infamous Case of the 'Mute' Button" (read twice). https://www.nngroup.com/articles/state-switch-buttons/
+87. W3C, ARIA Authoring Practices Guide, "Button" (read twice). https://www.w3.org/WAI/ARIA/apg/patterns/button/
+88. Kuric, "What Makes A Great Toggle Button? (Case Study, Part 2)", Smashing Magazine, 2022 (read twice). https://www.smashingmagazine.com/2022/08/toggle-button-case-study-part-2/
+89. W3C, WCAG 2.2, "Contrast (Minimum)" (read twice), and "Use of Color" and "Non-text Contrast" (read). https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
+90. W3C, WCAG 2.2, "Keyboard" and "Pointer Cancellation" (read). https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html and https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html
+91. Apple, Human Interface Guidelines, "Tab bars" (read twice). https://developer.apple.com/design/human-interface-guidelines/tab-bars
+92. Apple, Human Interface Guidelines, "Context menus" (read twice) and "Gestures" (read). https://developer.apple.com/design/human-interface-guidelines/context-menus and https://developer.apple.com/design/human-interface-guidelines/gestures
+93. Apple, Human Interface Guidelines, "Toggles" and "Lists and tables" (read). https://developer.apple.com/design/human-interface-guidelines/toggles
+94. Google, Material Design as it first was, "Lists: controls" (read; what stands in its place now could not be read). https://m1.material.io/components/lists-controls.html
+95. Pong, thesis, 2020, chapter 8: what Pong and Malacria found in 2019 about what a swipe brings up on an iPhone (read). https://pepite-depot.univ-lille.fr/LIBRE/EDSPI/2020/50376-2020-Pong.pdf
+96. Arleth, Damkjaer and Knoche, "But Wait, There's More! A Deeper Look into Gestures on Touch Interfaces", 2020 (read). https://vbn.aau.dk/ws/portalfiles/portal/313255981/_But_Wait_Theres_More_A_Deeper_Look_into_Gestures_on_Touch_Interfaces_conference_3_.pdf
+97. Munir and Murano, "The Usability of Hidden Functional Elements in Mobile User Interfaces", 2023 (read). https://scitepress.org/publishedPapers/2023/118277/pdf/index.html
+98. Sellen, Kurtenbach and Buxton, "The Prevention of Mode Errors Through Sensory Feedback", 1992 (read). https://billbuxton.com/ModeErrors.html
+99. Parhi, Karlson and Bederson, "Target Size Study for One-Handed Thumb Use on Small Touchscreen Devices", 2006 (read: the abstract). https://www.microsoft.com/en-us/research/publication/target-size-study-for-one-handed-thumb-use-on-small-touchscreen-devices/
+100. Chart.js, "Legend" (read). https://www.chartjs.org/docs/latest/configuration/legend.html
+101. Nielsen Norman Group, "Designing Effective Contextual Menus: 10 Guidelines" (read). https://www.nngroup.com/articles/contextual-menus-guidelines/
+102. Nielsen Norman Group, "Icon Usability" (read). https://www.nngroup.com/articles/icon-usability/
+103. Findlater and McGrenere, "A Comparison of Static, Adaptive, and Adaptable Menus", 2004 (read). https://www.cs.ubc.ca/labs/edapt/papers/findlater2004.pdf
+104. Nielsen Norman Group, "Proximity Principle in Visual Design" and "Spatial Memory: Why It Matters for UX Design" (read). https://www.nngroup.com/articles/gestalt-proximity/ and https://www.nngroup.com/articles/spatial-memory/
+105. Android developers, "Navigation bar" (read). https://developer.android.com/develop/ui/compose/components/navigation-bar
+106. Webex, "Innovation Behind Webex Mute", 2022 (read: what a maker says of its own product). https://blog.webex.com/collaboration/video-conferencing/webex-audio-mute/
+
+Muting at mixers
+
+107. Soundcraft, Ui24R User Manual (read twice: a dealer's copy). https://www.markertek.com/Attachments/Manuals/Soundcraft/5076585-Manual.pdf
+108. Yamaha, MonitorMix V2.4 User Guide (read twice). https://data.yamaha.com/files/download/other_assets/2/3236462/MonitorMix_v24_User_Guide_En_G0.pdf
+109. Yamaha, StageMix User Guides for CL and TF (read). https://usa.yamaha.com/files/download/other_assets/8/1238368/cl_stagemix_en_ug_v8_a0.pdf and https://usa.yamaha.com/files/download/other_assets/7/392777/tf_stagemix_en_ug_v45_g0.pdf
+110. Mackie, Master Fader 5 Reference Guide (read: a distributor's copy). https://www.ambertech.com.au/Documents/Master%20Fader_V5_0_RG-compressed.pdf
+111. Allen & Heath, CQ User Guide (read: a dealer's copy). https://www.canford.co.uk/ProductResources/resources/A/Allen%20&%20Heath/Allen%20and%20Heath%20CQ%20User_Guide_V1_2_0_iss4.pdf
+112. Behringer, the X AIR manuals for Android and iPad (read: a copy that is not the maker's). https://redtide.github.io/wiki-x-air/en/06_-_x-air_for_android
+113. Mixing Station, its documentation (read). https://mixingstation.app/ms-docs/ui-controls
+114. PreSonus, UC Surface and QMix-UC manuals (read: shops' copies). https://images.thomann.de/pics/atg/atgdata/document/manual/studiolivesoftware_referencemanual_en_v6_210220171.pdf and https://www.adorama.com/col/productManuals/PR2779200310.pdf
+115. RME, Babyface Pro FS manual, on TotalMix FX (read). https://www.rme-audio.de/downloads/bface_pro_fs_e.pdf
+116. Apple, Logic Remote and Logic Pro guides, on muting (read). https://support.apple.com/guide/logicremote-logicpro-ipad/chsbd58e2a9c/ipados and https://support.apple.com/guide/logicpro/lgcpbc21a09d/mac
+117. Apple, GarageBand for iPhone guide (read). https://support.apple.com/guide/garageband-iphone/chsb34b9a7c/ios
+118. Ableton, Live 12 manual, "Mixing", and the manual of Note (read). https://www.ableton.com/en/live-manual/12/mixing/ and https://www.ableton.com/en/note/manual/
+119. Image-Line, FL Studio manual, "Mixer" (read). https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/mixer.htm
+120. Ardour manual, "Muting and Soloing" (read). https://manual.ardour.org/mixing/muting-and-soloing/
+121. OBS Studio, "Audio Mixer Guide" (read). https://obsproject.com/kb/audio-mixer-guide
+122. Garmin, GMA 345 Pilot's Guide (read). https://static.garmin.com/pumac/190-01878-01_d.pdf
+123. Allen & Heath's forum, on mutes touched by mistake and on "Mute enable" taken for a fault (second hand). https://forums.allen-heath.com/forums/topic/any-way-to-disable-mute-and-channel-onoff and https://forums.allen-heath.com/t/mute-issue-after-app-update/27974
+124. Sound On Sound, on Avid's Pro Tools Control (second hand). https://www.soundonsound.com/reviews/avid-pro-tools-control
+125. Mycroft, Stockman and Reiss, "Audio Mixing Displays: The Influence of Overviews on Information Search and Critical Listening", 2015 (read). https://joshreiss.github.io/documents/2015/Mycroft%20Stockman%20Reiss%20-%20CMMR2015.pdf
+
+Silencing one of many, in scanners and their programs
+
+126. Uniden, SDS100 Owner's Manual (read: a copy that is not the maker's). https://www.rigpix.com/bearcat/sds100_manual.pdf
+127. Uniden, HomePatrol-II Owner's Manual (read). https://cdn.shopify.com/s/files/1/0570/0177/1148/files/HOMEPATROL-2om.pdf
+128. Uniden, BCD436HP and BC785D manuals, as manual sites have them (read). https://manualslib.com/manual/620407/Uniden-Bcd436hp.html?page=28 and https://office.manualsonline.com/manuals/mfg/uniden/bc785d_1.html?p=37
+129. Whistler, WS1040 and TRX-1 manuals (read: copies that are not the maker's). https://www.rigpix.com/whistler/ws1040_manual.pdf and https://rigpix.com/whistler/trx1_manual.pdf
+130. Motorola Solutions, APX 6000XE Model 2 User Guide (read). https://www.motorolasolutions.com/content/dam/msi/docs/products/apx/apx6000-xemodel2-userguide.pdf
+131. Motorola, MCC 7500 operator guide, as a manual site has it (read). https://manualslib.com/manual/1963751/Motorola-Mcc-7500.html?page=12
+132. Rdio Scanner, its source, its guide and its discussion 218 (read). https://github.com/chuot/rdio-scanner and https://github.com/chuot/rdio-scanner/discussions/218
+133. SDRTrunk, its wiki and its source (read). https://github.com/DSheirer/sdrtrunk/wiki/Aliases
+134. OP25, `trunking.py` and its web page (read). https://github.com/boatbod/op25
+135. ham2mon, README (read). https://github.com/madengr/ham2mon
+136. trunk-player, `trunkplayer.js` and its stylesheet (read). https://github.com/ScanOC/trunk-player
+137. OpenMHz, its source (read). https://github.com/openmhz/trunk-server
+138. RadioReference, its wiki and its forums, on avoids and on lockouts that were forgotten (second hand). https://wiki.radioreference.com/index.php/Avoids
