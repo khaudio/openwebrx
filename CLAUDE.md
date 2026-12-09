@@ -304,6 +304,8 @@ the air, what is not done. In short:
   rule without an id loses to that whatever else it names: look at what a thing measures in the page,
   not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is
   how this was learned.
+- A list (`select`) has a margin of its own. One that is as wide as a section that folds (which cuts
+  off what is too tall, and so scrolls what is too wide) gives that section a bar to scroll sideways.
 - A function that is declared at the top of a script belongs to `window`, and whoever calls it by
   name gets what is there at that moment. That is what lets `Phone.js` run after such a function, or
   stand in for it, without the script it is in being touched.

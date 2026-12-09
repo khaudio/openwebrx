@@ -1033,10 +1033,13 @@ img.openwebrx-mirror-img
     width: 138px;
 }
 
-/* which layout the page has: a line of its own */
+/* Which layout the page has: a line of its own, as wide as its section and no wider. A list has
+   a margin by itself, and one pixel more than there is room for gives the section a bar to scroll
+   it sideways with. */
 #openwebrx-layout-listbox {
     font-size: 10pt;
     width: 100%;
+    margin: 0;
 }
 
 /* shares its line with the list of themes, and gets what that leaves */
