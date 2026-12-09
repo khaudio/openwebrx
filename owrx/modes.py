@@ -202,8 +202,10 @@ class Modes(object):
         AnalogMode("drm", "DRM", bandpass=Bandpass(-5000, 5000), requirements=["drm"], squelch=False),
         AnalogMode("dab", "DAB", bandpass=None, ifRate=2048000, requirements=["dab"], squelch=False),
         AnalogMode("hdr", "HDR", bandpass=Bandpass(-200000, 200000), requirements=["hdradio"], squelch=False),
-        # Every channel of the zones a listener has switched on, all at once (owrx.zones). The last of
-        # the buttons: the others are about where one is tuned to, and this one is not.
+        # Every channel of the zones a listener has switched on, all at once (owrx.zones). The others
+        # are about where one is tuned to, and this one is not. The page puts its button first
+        # (DemodulatorPanel.js). Here it stays the last: this order is also that of the lists in the
+        # settings, and the first entry of those is what a new profile starts with.
         AnalogMode("zones", "Zones", bandpass=Bandpass(-5000, 5000)),
         DigitalMode("bpsk31", "BPSK31", underlying=["usb"]),
         DigitalMode("bpsk63", "BPSK63", underlying=["usb"]),

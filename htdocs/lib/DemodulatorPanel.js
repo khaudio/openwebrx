@@ -62,7 +62,14 @@ DemodulatorPanel.prototype.render = function() {
 
     // a button for what works wherever one tunes to a signal of its kind. What only works where the
     // receiver has been set up for it is kept in the list, where long names have room, too.
-    var normalModes = analogModes.filter(function(m){ return m.button; });
+    // Zones is the first of them. It is about all of the band, where the others are about where one
+    // is tuned to, and on a phone the buttons are a row that is moved sideways: the last of them is
+    // the furthest away.
+    var first = function(m){ return m.modulation === 'zones' ? 0 : 1; };
+    var normalModes = analogModes.filter(function(m){ return m.button; })
+        .map(function(m, i){ return [m, i]; })
+        .sort(function(a, b){ return (first(a[0]) - first(b[0])) || (a[1] - b[1]); })
+        .map(function(pair){ return pair[0]; });
     var listedModes = analogModes.filter(function(m){ return !m.button; });
 
     var digiModes = Modes.getModes()

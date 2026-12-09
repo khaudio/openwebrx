@@ -258,6 +258,9 @@ the air, what is not done. In short:
   kept in the list, under "Digital voice", above the decoders: the DSD-FME modes, which took five of
   nine rows of buttons. Such a mode is still listened to in place of anything else, not next to it
   like a decoder. `devtools/modes_check.js` checks all of this in a real page.
+  Zones is the first of the buttons (`DemodulatorPanel.render`): on a phone they are a row that is
+  moved sideways, and the last of them is the furthest away. In `modes.py` it stays the last. That
+  order is also that of the lists in the settings, whose first entry is what a new profile starts with.
 
 ### Gain while listening (`owrx/gain.py`, `htdocs/lib/Gain.js`)
 

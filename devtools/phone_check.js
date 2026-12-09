@@ -36,6 +36,8 @@
         return $(box).is(':visible') && document.body.getAttribute('data-ph-page') === page;
     };
     pages.forEach(function(page) { check('page ' + page + ' opens', shownIn(page)); });
+    var buttons = $('.openwebrx-modes .openwebrx-demodulator-button').map(function() { return this.getAttribute('data-modulation'); }).get();
+    if (buttons.indexOf('zones') >= 0) check('Zones is the first of the modes', buttons[0] === 'zones', buttons.slice(0, 3));
     $('.ph-more-button').click();
     check('the dots open what is not set while listening, as tall as the page',
         $('.ph-more-box').is(':visible') && document.body.getAttribute('data-ph-detent') === 'full');
