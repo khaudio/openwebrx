@@ -149,6 +149,34 @@ the main thread on a phone, CPU per listener on the receiver.
   on the air; no radio that was looked at says so over Bluetooth.
 - **An app for the iPhone.** Only for what a page cannot do there: audio while the phone is locked,
   and Bluetooth. Not before the layout has shown what a page can do.
+- **A pinch that follows the fingers.** Asked for on 2026-12-09, to be built later. A pinch zooms
+  about the place between the fingers (`zoom_at`), but in whole steps of the fourteen widths the page
+  has, and the step law is wrong: it wants twice the finger distance for one step, which is 1.45 times
+  on a band of 2.4 MHz, so the picture lags the hands and a slow spread does nothing at all. What it
+  takes, read out of the code:
+  - `zoom_level` is an index into `zoom_levels`, and the factor is read as `zoom_levels[zoom_level]`.
+    The array is geometric (`maxc` to the power of i over 14), so a level between two of them already
+    means something: one function `zoom_factor(level)` replaces every lookup, and the ratio, now a
+    local of `mkzoomlevels`, has to be kept.
+  - Where the factor is read: `openwebrx.js` in `get_visible_freq_range`, `zoom_calc` and
+    `resize_canvases`; `Phone.js` in `showAt` and where grouped flags work out how far to zoom to
+    part. Where a whole number is assumed: the `parseInt` of `zoom_set` and `zoom_at`, which would
+    throw the fraction away; three tests for `zoom_level === 0` in `mkscale`; the bounds of
+    `zoom_step`; what the buttons add in `Phone.band.zoom`, which has to round to the next whole step
+    so that they stay as they are; the line `ClientLog.js` writes.
+  - The gesture becomes the logarithm of the ratio of the finger distances over the logarithm of the
+    step ratio, with a guard for fingers that meet.
+  - What it costs: every zoom change runs `mkscale` (the scale, the envelopes, and the bar for all of
+    the band through the hook on `mkenvelopes`), `bandplan.draw`, `bookmarks.position` and
+    `Phone.flags.lay`, which groups every flag anew and writes to the DOM. That happens a few times
+    per gesture now and would happen on every touchmove, so it wants to be done once per frame
+    (`requestAnimationFrame`), with a deadband so that two fingers that drag do not shake the zoom.
+  - Not the cheap way: scaling the canvases with a transform during the gesture and snapping on
+    release is one property per frame, but the scale, the bookmarks and the bar would all lie while
+    the fingers move, and the release would jump. That is what the pinch was changed to avoid.
+  - The two checks for the pinch in `devtools/phone_check.js` hold as they are: they ask that less of
+    the band is seen and that the frequency under one place on the screen stays. The checks for the
+    buttons ask for whole levels, which is the rounding above.
 - **How wide a channel is, what is left of it.** Built: a width by service, FM and AM taken wide
   enough for it (`owrx/widths.py`). Left: narrower widths for the decoders (DMR and P25 at 10 kHz in
   place of 12.5), which want trying on the air with their error counts first; a deviation per service
