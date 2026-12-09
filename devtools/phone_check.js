@@ -40,6 +40,8 @@
         return $(box).is(':visible') && document.body.getAttribute('data-ph-page') === page;
     };
     pages.forEach(function(page) { check('page ' + page + ' opens', shownIn(page)); });
+    var order = $('.ph-tabs button').map(function() { return this.getAttribute('data-page'); }).get();
+    check('the mixer stands next to the channels, whose channels it is about', order.indexOf('mixer') === order.indexOf('channels') + 1, order);
     var buttons = $('.openwebrx-modes .openwebrx-demodulator-button').map(function() { return this.getAttribute('data-modulation'); }).get();
     if (buttons.indexOf('zones') >= 0) check('Zones is the first of the modes', buttons[0] === 'zones', buttons.slice(0, 3));
     check('the page Gain says nothing about whose the gain is: that is said where it is allowed', !/everybody|global/i.test($('.ph-page[data-page=gain]').text()), $('.ph-page[data-page=gain]').text().slice(0, 80));

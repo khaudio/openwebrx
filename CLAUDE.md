@@ -162,10 +162,13 @@ installation. The page is plain JavaScript and CSS without a build step.
 - **A layout for phones** (`Phone.js`, `Fader.js`, `phone.css`). On a phone the page is laid out anew
   before the receiver's code starts: what the receiver is on at the top (frequency with keys to enter
   one, mode, level, profile), the waterfall, and under it the controls a page at a time: Tune,
-  Channels, Gain, Mixer (while the mode is Zones), Display, and behind the dots what is not set while
+  Channels, Mixer (while the mode is Zones), Gain, Display, and behind the dots what is not set while
   listening. A bar at their top is dragged to fold them away, to half, or to all of the page.
   - It is chosen by itself where the screen is small and touched (`Phone.isPhone`), by anybody in the
     list "Layout" (kept by their browser), and for a look by `?layout=phone` or `?layout=desk`.
+  - The mixer stands next to the channels: both are about the channels of the zones. It is there
+    while the mode is Zones, and what comes after it moves along when it comes and goes. What
+    speaks against that, and what would end it, is in `docs/ux-notes.md`.
   - The controls are the receiver's own, moved, not copied, and they stay inside the panels they were
     in: the code of those panels listens for them there. Where the layout has to know what that code
     has done, it runs after the function that did it (`Phone.after`). The rest of the page knows

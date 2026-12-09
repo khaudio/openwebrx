@@ -3,7 +3,7 @@
 // On a desk the page shows everything at once, on panels that float over the waterfall. On a
 // phone that is small type and controls no finger can get hold of. This lays the same page out
 // anew before the receiver's code starts: what the receiver is on at the top, the waterfall, and
-// under it the controls, one page of them at a time (Tune, Channels, Gain, Mixer, Display), as
+// under it the controls, one page of them at a time (Tune, Channels, Mixer, Gain, Display), as
 // tall as they are wanted. The stylesheet is css/phone.css, and all of it hangs on the class
 // "ph" of the document, which is set here or not.
 //
@@ -31,7 +31,7 @@ var Phone = {
     mixer: false,
     now: false,
 
-    PAGES: ['tune', 'channels', 'gain', 'mixer', 'display', 'more'],
+    PAGES: ['tune', 'channels', 'mixer', 'gain', 'display', 'more'],
     DETENTS: ['peek', 'half', 'full'],
 
     choice: function() {
@@ -238,12 +238,15 @@ Phone.shell = function() {
     $('.ph-mixer-box').append($('#openwebrx-panel-mixer'));
     Phone.band.build();
 
+    // The mixer stands next to the channels: both are about the channels of the zones, and
+    // whoever is at one of the two is often on the way to the other. It is there while the mode
+    // is Zones, and what comes after it moves along for that.
     $page.append(
         '<nav class="ph-tabs">' +
             '<button type="button" data-page="tune">Tune</button>' +
             '<button type="button" data-page="channels">Channels</button>' +
-            '<button type="button" data-page="gain">Gain</button>' +
             '<button type="button" data-page="mixer" hidden>Mixer</button>' +
+            '<button type="button" data-page="gain">Gain</button>' +
             '<button type="button" data-page="display">Display</button>' +
         '</nav>');
 

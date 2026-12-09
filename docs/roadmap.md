@@ -34,7 +34,7 @@ change, and it was brought in with those changes:
   level, and the profile as something large enough to touch.
 - Under the waterfall, the controls, one page at a time: Tune (modes, squelch, volume, step, noise
   reduction), Channels (the bookmarks of the band as a list, and the zones or what a decoder shows),
-  Gain, Mixer (while the mode is Zones), Display. What is not set while listening is behind dots.
+  Mixer (while the mode is Zones), Gain, Display. What is not set while listening is behind dots.
 - The controls are as tall as they are wanted: folded away, half of the page, or all of it.
 - A fader of our own in place of the browser's slider, which judges by itself whether a finger means
   to move it or to scroll the page.

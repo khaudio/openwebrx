@@ -222,6 +222,11 @@ class PhoneLayoutTest(unittest.TestCase):
             self.assertIn(rule, css)
             self.assertLess(base, css.index(rule), "what a line is like has to come before what {0} makes of it".format(state))
 
+    def testTheMixerStandsNextToTheChannels(self):
+        # both are about the channels of the zones: the one is a step from the other
+        tabs = self.phone[self.phone.index('<nav class="ph-tabs">'):self.phone.index("</nav>")]
+        self.assertEqual(["tune", "channels", "mixer", "gain", "display"], re.findall(r'data-page="(\w+)"', tabs))
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)
