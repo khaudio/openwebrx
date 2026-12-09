@@ -187,6 +187,18 @@ installation. The page is plain JavaScript and CSS without a build step.
     itself, the scale carried on) and over the controls, unless somebody switches it off, which
     their browser keeps. Off is off: with nothing shown, the scale carried on is still there.
     Behind controls that take all of the page it is not there, as the scale is not.
+  - The keys for a frequency (`Phone.keypad`) are for tuning. Where the receiver lets its band be
+    moved, they are also for the middle of the band: by the line "Center" under what moves the
+    band on the page Tune, which says where it is and is touched to enter it, and by a switch at
+    the top of the keys. The keys come up for tuning unless that line brought them up, whatever
+    they were for the last time: what moves the band for everybody must not be what was left
+    over. A frequency outside of the band is not turned away there: where the band would be is
+    said, and one more touch moves it ("Move the band"), to where the frequency is as far from
+    its middle as what was tuned to before.
+  - After a move of the band the page tunes to the frequency in its address, if that is in the
+    band, and takes mode and squelch from there too. So where to tune after a move is written into
+    the address before the receiver is asked (`Phone.keypad.address`), without telling the page
+    that its address changed: told, it would tune at once, where the band is not yet.
   - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.
@@ -348,6 +360,8 @@ the air, what is not done. In short:
   depends on what wrote it, and so does whether they arrive as codes: an editor that is handed
   `\u2212` may write the character it stands for. `test/test_phone.py` fails if one is in the
   scripts of the layout for phones.
+- A sheet that says something new above its keys moves the keys, under a finger that is on its way
+  to one. Keep the room for the longest thing it can say free from the start.
 - The page of a desk gives many things their size by their id (`#openwebrx-sdr-profiles-listbox`). A
   rule without an id loses to that whatever else it names: look at what a thing measures in the page,
   not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is

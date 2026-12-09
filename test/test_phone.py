@@ -165,6 +165,20 @@ class PhoneLayoutTest(unittest.TestCase):
         # on unless somebody has switched it off
         self.assertIn("Phone.store.get('overview', true)", self.phone)
 
+    def testTheKeysForAFrequencyComeUpForTuning(self):
+        # what moves the band for everybody is chosen each time, never left over from the last time:
+        # nothing keeps what the keys were for
+        keypad = self.phone[self.phone.index("Phone.keypad = {"):self.phone.index("// ------------------------------------------------------------------ what a finger does")]
+        opening = keypad[keypad.index("    open: function(what) {"):keypad.index("    close: function() {")]
+        self.assertIn("this.set(what === 'center' && UI.bandMoves ? 'center' : 'tune');", opening)
+        self.assertNotIn("Phone.store", keypad)
+        self.assertNotIn("localStorage", keypad)
+        # a frequency outside of the band is offered a move of the band, and asks nothing of the receiver by itself
+        going = keypad[keypad.index("    go: function(unit) {"):keypad.index("    around: function(hz) {")]
+        self.assertIn("this.offered = hz;", going)
+        self.assertNotIn("ws.send", going)
+        self.assertNotIn("this.ask(", going)
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)

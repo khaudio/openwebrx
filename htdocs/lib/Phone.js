@@ -191,7 +191,7 @@ Phone.setPage = function(name) {
 Phone.setList = function(name) {
     Phone.list = name === 'bookmarks' ? 'bookmarks' : 'now';
     document.body.setAttribute('data-ph-list', Phone.list);
-    $('.ph-seg button').each(function() {
+    $('.ph-seg button[data-list]').each(function() {
         $(this).toggleClass('active', this.getAttribute('data-list') === Phone.list);
     });
 };
@@ -577,6 +577,13 @@ Phone.receiverPanel = function() {
             '<button type="button" class="ph-key" data-jump="1" aria-label="Move the band up">+</button>' +
             '<button type="button" class="ph-chip ph-free" title="Moving past an edge of the band takes the band along">Free</button>' +
         '</div>' +
+        // where the band is, which is also where to touch to say where it is to be
+        '<div class="ph-row ph-band-row" hidden>' +
+            '<span class="ph-row-label">Center</span>' +
+            '<button type="button" class="ph-field ph-center" aria-label="The middle of the band. Touch to enter one.">' +
+                '<span class="ph-center-n">\u2013</span><span class="ph-center-u">MHz</span>' +
+            '</button>' +
+        '</div>' +
         '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens. ' +
         'With Free, so does moving past an edge of the band.</p>');
 
@@ -761,6 +768,13 @@ Phone.showFrequency = function(hz) {
     Phone.markBookmark(hz);
 };
 
+// where the middle of the band is: next to what moves the band
+Phone.showCenter = function(hz) {
+    var f = Phone.frequencyText(hz);
+    $('.ph-center-n').text(f.n);
+    $('.ph-center-u').text(f.u);
+};
+
 Phone.showProfile = function() {
     $('.ph-profile-name').text($('#openwebrx-sdr-profiles-listbox option:selected').text() || 'Profile');
 };
@@ -797,8 +811,21 @@ Phone.placeBubble = function() {
 
 // ------------------------------------------------------------------ entering a frequency
 
+// Keys of our own for a frequency. What is entered is tuned to. Where the receiver lets its band
+// be moved, what is entered can be the middle of the band instead ("Center"), and a frequency
+// outside of the band is not turned away: under it is the offer to move the band there.
+//
+// The keys always come up for tuning. What they are for is chosen each time, and seen while it
+// is: left over from the last time, it would move the band for everybody when somebody only
+// meant to tune. For the same reason a frequency outside of the band moves nothing by itself.
 Phone.keypad = {
     entry: '',
+    // what the number is for: 'tune' or 'center'
+    what: 'tune',
+    // a frequency outside of the band that was entered, and that the band can be moved for
+    offered: null,
+    // the receiver has been asked to move its band, and has not said that it has
+    waiting: null,
 
     build: function() {
         var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(function(key) {
@@ -807,8 +834,15 @@ Phone.keypad = {
         }).join('');
         this.$el = $(
             '<div class="ph-keypad" hidden><div class="ph-keypad-sheet">' +
-                '<div class="ph-keypad-head"><span class="ph-keypad-entry"></span></div>' +
-                '<div class="ph-keypad-says"></div>' +
+                '<div class="ph-seg ph-keypad-what" hidden>' +
+                    '<button type="button" data-what="tune" title="What is entered is tuned to">Tune</button>' +
+                    '<button type="button" data-what="center" title="What is entered is where the middle of the band is put">Center</button>' +
+                '</div>' +
+                '<div class="ph-keypad-head"><span class="ph-keypad-entry"></span><span class="ph-keypad-unit"></span></div>' +
+                '<div class="ph-keypad-says">' +
+                    '<span class="ph-keypad-text"></span>' +
+                    '<button type="button" class="ph-chip ph-keypad-move" hidden>Move the band</button>' +
+                '</div>' +
                 '<div class="ph-keypad-keys">' + keys + '</div>' +
                 '<div class="ph-keypad-go">' +
                     '<button type="button" data-go="0">Cancel</button>' +
@@ -819,6 +853,8 @@ Phone.keypad = {
         var self = this;
         this.$el.on('click', 'button[data-key]', function() { self.key(this.getAttribute('data-key')); });
         this.$el.on('click', 'button[data-go]', function() { self.go(parseFloat(this.getAttribute('data-go'))); });
+        this.$el.on('click', 'button[data-what]', function() { self.set(this.getAttribute('data-what')); });
+        this.$el.on('click', '.ph-keypad-move', function() { self.move(); });
         // a touch next to the keys puts them away
         this.$el.on('click', function(e) { if (e.target === self.$el[0]) self.close(); });
     },
@@ -828,12 +864,17 @@ Phone.keypad = {
         return {from: center_freq - bandwidth / 2, to: center_freq + bandwidth / 2};
     },
 
-    open: function() {
+    // how wide something is, in as few digits as say it: 10 MHz, 2.4 MHz, 250 kHz
+    wide: function(hz) {
+        return hz < 1e6 ? parseFloat((hz / 1e3).toFixed(3)) + ' kHz' : parseFloat((hz / 1e6).toFixed(3)) + ' MHz';
+    },
+
+    open: function(what) {
         if (!UI.getDemodulator()) return;
         this.entry = '';
-        this.show();
-        var band = this.band();
-        this.says(band ? 'The receiver is on ' + (band.from / 1e6).toFixed(3) + ' to ' + (band.to / 1e6).toFixed(3) + ' MHz.' : '');
+        // what else a frequency can be for is there where the receiver lets its band be moved
+        this.$el.find('.ph-keypad-what').prop('hidden', !UI.bandMoves);
+        this.set(what === 'center' && UI.bandMoves ? 'center' : 'tune');
         this.$el.prop('hidden', false);
     },
 
@@ -841,13 +882,40 @@ Phone.keypad = {
         this.$el.prop('hidden', true);
     },
 
-    says: function(text, wrong) {
-        this.$el.find('.ph-keypad-says').text(text).toggleClass('wrong', !!wrong);
+    // what the number is for. What has been entered so far stays: it may be why somebody changes this.
+    set: function(what) {
+        this.what = what === 'center' ? 'center' : 'tune';
+        var now = this.what;
+        this.$el.attr('data-what', now);
+        this.$el.find('.ph-keypad-what button').each(function() {
+            var on = this.getAttribute('data-what') === now;
+            $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
+        });
+        this.show();
+        this.usual();
     },
 
-    show: function() {
-        var was = Phone.frequencyText(UI.getFrequency());
+    says: function(text, wrong, offer) {
+        this.$el.find('.ph-keypad-text').text(text);
+        this.$el.find('.ph-keypad-says').toggleClass('wrong', !!wrong).toggleClass('offer', !!offer);
+        this.$el.find('.ph-keypad-move').prop('hidden', !offer);
+    },
+
+    // what stands under the number while nothing is wrong with it
+    usual: function() {
+        this.offered = null;
+        var band = this.band();
+        if (!band) return this.says('');
+        if (this.what === 'center') return this.says('The band is ' + this.wide(bandwidth) + ' wide. Moving it affects every listener.');
+        this.says('The receiver is on ' + (band.from / 1e6).toFixed(3) + ' to ' + (band.to / 1e6).toFixed(3) + ' MHz.');
+    },
+
+    show: function(unit) {
+        var was = Phone.frequencyText(this.what === 'center' ? center_freq : UI.getFrequency());
         this.$el.find('.ph-keypad-entry').text(this.entry || was.n).toggleClass('was', !this.entry);
+        // What stands there before anything is entered says what it is in. What is entered is in
+        // what the key says that ends it, and says so once that key has been touched.
+        this.$el.find('.ph-keypad-unit').text(this.entry ? (unit || '') : was.u);
     },
 
     key: function(key) {
@@ -855,19 +923,105 @@ Phone.keypad = {
         else if (key === '.') { if (this.entry.indexOf('.') < 0) this.entry += this.entry ? '.' : '0.'; }
         else if (this.entry.length < 12) this.entry += key;
         this.show();
+        // what was wrong with it, or offered for it, was about what it was before
+        this.usual();
     },
 
     go: function(unit) {
         if (!unit) return this.close();
         var hz = Math.round(parseFloat(this.entry) * unit);
-        if (!this.entry || isNaN(hz)) return this.says('Enter a frequency first.', true);
+        if (!this.entry || isNaN(hz) || hz <= 0) return this.says('Enter a frequency first.', true);
+        this.show(unit === 1000 ? 'kHz' : 'MHz');
+        if (this.what === 'center') return this.center(hz);
         var band = this.band();
         if (band && (hz < band.from || hz > band.to)) {
-            return this.says('That is outside of ' + (band.from / 1e6).toFixed(3) + ' to ' + (band.to / 1e6).toFixed(3) + ' MHz, where the receiver is.', true);
+            if (!UI.bandMoves) {
+                return this.says('That is outside of ' + (band.from / 1e6).toFixed(3) + ' to ' + (band.to / 1e6).toFixed(3) + ' MHz, where the receiver is.', true);
+            }
+            // Offered, not done: a finger that slipped would have moved the band for everybody.
+            // Where the band would be is said, which is where a wrong unit shows.
+            this.offered = hz;
+            var to = this.around(hz).center;
+            var edge = function(f) { return parseFloat((f / 1e6).toFixed(3)); };
+            return this.says('Outside of the band. The band would be ' + edge(to - bandwidth / 2) + ' to ' + edge(to + bandwidth / 2) +
+                ' MHz, for every listener.', false, true);
         }
         $('.webrx-actual-freq').trigger('frequencychange', hz);
         UI.toggleScanner(false);
         this.close();
+    },
+
+    // Where the band is put for a frequency outside of it: to where that frequency is as far
+    // from the middle of the band as what is tuned to is now. So what is seen stays as it is laid
+    // out, with the line of what is tuned to where it was, and the numbers are other ones; and
+    // what was not on the middle of the band, where many receivers have a line of their own,
+    // is not put there. To the kilohertz, as the band is put anywhere else: what is tuned to is
+    // counted from there.
+    around: function(hz) {
+        var demodulator = UI.getDemodulator();
+        var offset = demodulator ? demodulator.get_offset_frequency() : 0;
+        // what is shown as the frequency is not what the demodulator is on in every mode
+        var shownOver = demodulator ? UI.getFrequency() - center_freq - offset : 0;
+        var center = Math.round((hz - shownOver - offset) / 1000) * 1000;
+        return {center: Math.max(center, Math.ceil(bandwidth / 2)), tune: hz - shownOver};
+    },
+
+    // the offer taken
+    move: function() {
+        if (this.offered === null || !bandwidth) return;
+        var to = this.around(this.offered);
+        this.ask(to.center, to.tune);
+    },
+
+    // The middle of the band, as entered. What is tuned to stays if it is still in the band;
+    // if it is not, it stays where it is in the band, and its mode and squelch with it.
+    center: function(hz) {
+        var least = Math.ceil(bandwidth / 2);
+        if (hz < least) {
+            var f = Phone.frequencyText(least);
+            return this.says('A band this wide has its middle at ' + f.n + ' ' + f.u + ' or above.', true);
+        }
+        if (hz === center_freq) return this.close();
+        var demodulator = UI.getDemodulator();
+        var offset = demodulator ? demodulator.get_offset_frequency() : 0;
+        this.ask(hz, Math.abs(center_freq + offset - hz) > bandwidth / 2 ? hz + offset : null);
+    },
+
+    // Asks the receiver for its band around a frequency. What is tuned to once the band has moved
+    // is what the address of the page says, if that is in the band, as after any move of the
+    // band: so a frequency to be tuned to there is written into the address before.
+    ask: function(center, tune) {
+        if (typeof(ws) === 'undefined' || !ws || ws.readyState !== 1) {
+            return this.says('The receiver cannot be reached just now.', true);
+        }
+        var panel = UI.getDemodulatorPanel();
+        var was = center_freq;
+        if (tune !== null) this.address(tune);
+        ws.send(JSON.stringify({
+            "type": "setfrequency", "params": { "frequency": center, "key": panel.getMagicKey() }
+        }));
+        UI.toggleScanner(false);
+        // A receiver that does not move says nothing
+        clearTimeout(this.waiting);
+        this.waiting = setTimeout(function() {
+            if (center_freq !== was) return;
+            // the address says again where the page is
+            panel.updateHash();
+            Phone.say('The receiver did not move its band.');
+        }, 3000);
+        this.close();
+    },
+
+    // The frequency in the address of the page, without the page being told that its address
+    // has changed: told, it would try to tune there now, where the band is not yet.
+    address: function(hz) {
+        var parts = location.hash.replace(/^#/, '').split(',').filter(function(part) {
+            return part && part.indexOf('freq=') !== 0;
+        });
+        parts.unshift('freq=' + hz);
+        try {
+            history.replaceState(null, '', '#' + parts.join(','));
+        } catch (e) { /* the band moves all the same, and what is tuned to is where it takes it */ }
     }
 };
 
@@ -889,7 +1043,7 @@ Phone.touches = function() {
     $body.on('click', '.ph-more-button', function() {
         Phone.setPage(Phone.page === 'more' ? Phone.back : 'more');
     });
-    $body.on('click', '.ph-seg button', function() {
+    $body.on('click', '.ph-seg button[data-list]', function() {
         Phone.setList(this.getAttribute('data-list'));
     });
     // the frequency, and what stands under it: all of that is where a finger goes to enter one
@@ -909,6 +1063,7 @@ Phone.touches = function() {
         jumpBySteps(parseInt(this.getAttribute('data-jump')));
     });
     $body.on('click', '.ph-free', function() { UI.toggleFree(); });
+    $body.on('click', '.ph-center', function() { Phone.keypad.open('center'); });
 
     // ---- Display
     $body.on('click', '[data-zoom]', function() {
@@ -1136,6 +1291,7 @@ Phone.follow = function() {
         if (config && 'allow_center_freq_changes' in config) {
             $('.ph-band-row').prop('hidden', !config.allow_center_freq_changes);
         }
+        if (config && 'center_freq' in config) Phone.showCenter(config.center_freq);
         $('.ph-page[data-page=gain]').attr('data-allowed', Gain.allowed && Gain.stages.length ? '1' : '0');
         // which profile it is on is put into the list of them right after this
         setTimeout(Phone.showProfile, 0);

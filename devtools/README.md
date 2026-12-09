@@ -68,8 +68,10 @@ them may take the browser to another page. That is how to get to a settings page
 a list and a table, saves, and removes what it made. How to run it is at its top.
 `phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
 a fader (sideways, at an angle, up and down, after resting), the buttons at its ends, the keys for a
-frequency, the bookmarks, moving what is seen past the edge of the band ("Free"), what the band is
-moved by while neither the waterfall nor the spectrum is shown, the switches for the
+frequency (for tuning, for the middle of the band, and what they offer for a frequency outside of the
+band), the bookmarks, moving what is seen past the edge of the band ("Free"), what the band is
+moved by while neither the waterfall nor the spectrum is shown, the bar for all of the band and its
+switch ("Overview"), the switches for the
 waterfall and the spectrum and the one over both, how a line of the mixer opens (with made-up channels,
 unless the mode is Zones), and how large what is touched is. It tunes and sets the squelch of its own
 session and puts both back. It does not move the band of the receiver: what the page would ask for that

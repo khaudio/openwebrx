@@ -1,7 +1,9 @@
 // Checks, in a real page, the layout for phones (htdocs/lib/Phone.js, Fader.js): that the page is laid
 // out, that a fader does what a finger means, that what is touched is large enough to be touched, what
-// the switches for the waterfall and the spectrum do, how the band is moved while neither is shown
-// and past its edge ("Free"), and how a line of the mixer opens.
+// the keys for a frequency do (for tuning, for the middle of the band, for a frequency outside of the
+// band), what the switches for the waterfall and the spectrum do, how the band is moved while neither
+// is shown and past its edge ("Free"), the bar for all of the band and its switch ("Overview"), and how
+// a line of the mixer opens.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
@@ -164,11 +166,16 @@
     mhz.split('').forEach(function(k) { $('.ph-keypad [data-key="' + k + '"]').click(); });
     $('.ph-keypad [data-go="1000000"]').click();
     check('what is entered is tuned to', Math.abs(UI.getFrequency() - (center_freq + 12500)) < 1000 && $('.ph-keypad').prop('hidden'), UI.getFrequency());
+    // where the receiver does not let its band be moved: this is what the page goes by
+    var movesWas = UI.bandMoves;
+    UI.bandMoves = false;
     $('.ph-freq').click();
+    check('where the band cannot be moved, the keys are for tuning and nothing else', !$('.ph-keypad-what').is(':visible') && Phone.keypad.what === 'tune');
     '1'.split('').forEach(function(k) { $('.ph-keypad [data-key="' + k + '"]').click(); });
     $('.ph-keypad [data-go="1000"]').click();
-    check('what is outside of the band is refused, and said', !$('.ph-keypad').prop('hidden') && $('.ph-keypad-says').hasClass('wrong'), $('.ph-keypad-says').text());
+    check('what is outside of the band is refused there, and said', !$('.ph-keypad').prop('hidden') && $('.ph-keypad-says').hasClass('wrong') && !$('.ph-keypad-move').is(':visible'), $('.ph-keypad-says').text());
     $('.ph-keypad [data-go="0"]').click();
+    UI.bandMoves = movesWas;
 
     // ---- bookmarks
     $('.ph-tabs [data-page=channels]').click();
@@ -251,6 +258,98 @@
     slide(150, 300);
     check('moved back inside the band, the receiver is not asked again', asked.length === 1 && free_shift === 0, [asked, free_shift]);
     await sleep(200);
+
+    // ---- the keys for a frequency, where the band can be moved: a frequency outside of it, and its middle
+    var type = function(text) { text.split('').forEach(function(k) { $('.ph-keypad [data-key="' + k + '"]').click(); }); };
+    var inMHz = function(hz) { return (hz / 1e6).toFixed(3); };
+    var keysAt = function() { return Math.round($('.ph-keypad-keys')[0].getBoundingClientRect().top); };
+    var offsetWas = UI.getDemodulator().get_offset_frequency();
+    // three widths of the band further up, on a kilohertz
+    var far = Math.round((center_freq + 3 * bandwidth) / 1000) * 1000 + 13000;
+    asked.length = 0;
+    $('.ph-freq').click();
+    check('where the band can be moved, the keys say what else a number can be for, and come up for tuning',
+        $('.ph-keypad-what').is(':visible') && Phone.keypad.what === 'tune' && $('.ph-keypad [data-what=tune]').hasClass('active') && size($('.ph-keypad [data-what=center]')[0]).h >= 32,
+        [Phone.keypad.what, size($('.ph-keypad [data-what=center]')[0])]);
+    var keysWere = keysAt();
+    type(inMHz(far));
+    $('.ph-keypad [data-go="1000000"]').click();
+    check('a frequency outside of the band is not gone to at once: to move the band is offered, and nothing is asked of the receiver',
+        !$('.ph-keypad').prop('hidden') && Phone.keypad.offered === far && $('.ph-keypad-move').is(':visible') && !$('.ph-keypad-says').hasClass('wrong') && asked.length === 0,
+        [Phone.keypad.offered, far, asked]);
+    var would = Phone.keypad.around(far).center;
+    check('where the band would be is said, and whose it is, and what was entered has its unit',
+        $('.ph-keypad-text').text().indexOf(parseFloat(((would - bandwidth / 2) / 1e6).toFixed(3)) + ' to ' + parseFloat(((would + bandwidth / 2) / 1e6).toFixed(3)) + ' MHz') >= 0
+            && /every listener/.test($('.ph-keypad-text').text()) && $('.ph-keypad-unit').text() === 'MHz',
+        [$('.ph-keypad-text').text(), $('.ph-keypad-unit').text()]);
+    check('the keys stay where they were when that is said, and what is offered is large enough to touch', keysAt() === keysWere && size($('.ph-keypad-move')[0]).h >= 32, [keysWere, keysAt(), size($('.ph-keypad-move')[0])]);
+    $('.ph-keypad [data-key=back]').click();
+    check('with what was entered changed, the offer is gone', Phone.keypad.offered === null && !$('.ph-keypad-move').is(':visible'));
+    type(inMHz(far).slice(-1));
+    $('.ph-keypad [data-go="1000000"]').click();
+    $('.ph-keypad-move').click();
+    check('the offer taken, the receiver is asked once, for what was said, and where to tune when the band is there is in the address of the page',
+        asked.length === 1 && asked[0] === would && $('.ph-keypad').prop('hidden') && location.hash.indexOf('freq=' + far) >= 0, [asked, would, location.hash]);
+    receiverSays({center_freq: asked[0]});
+    await sleep(400);
+    check('when the band has moved, what was entered is tuned to, as far from the middle of the band as what was tuned to before',
+        center_freq === asked[0] && UI.getFrequency() === far && Math.abs(UI.getDemodulator().get_offset_frequency() - offsetWas) <= 500,
+        [center_freq, UI.getFrequency(), far, UI.getDemodulator().get_offset_frequency(), offsetWas]);
+
+    asked.length = 0;
+    $('.ph-freq').click();
+    check('the keys come up for tuning again', Phone.keypad.what === 'tune');
+    $('.ph-keypad [data-go="0"]').click();
+    var centerRow = document.querySelector('.ph-center');
+    check('next to what moves the band, Tune says where its middle is, large enough to touch',
+        $(centerRow).is(':visible') && $('.ph-center-n').text() === Phone.frequencyText(center_freq).n && size(centerRow).h >= 40 && size(centerRow).w >= 120,
+        [$('.ph-center-n').text(), size(centerRow)]);
+    centerRow.click();
+    check('a touch on it brings up the keys for the middle of the band', !$('.ph-keypad').prop('hidden') && Phone.keypad.what === 'center');
+    $('.ph-keypad [data-go="0"]').click();
+    $('.ph-freq').click();
+    $('.ph-keypad [data-what=center]').click();
+    check('"Center" chosen, what stands there is the middle of the band, and it is said whose the band is',
+        Phone.keypad.what === 'center' && $('.ph-keypad [data-what=center]').hasClass('active') && $('.ph-keypad-entry').text() === Phone.frequencyText(center_freq).n
+            && /every listener/.test($('.ph-keypad-text').text()) && keysAt() === keysWere,
+        [$('.ph-keypad-entry').text(), $('.ph-keypad-text').text(), keysAt(), keysWere]);
+    var middle2 = center_freq + 2000000;
+    type(inMHz(middle2));
+    $('.ph-keypad [data-go="1000000"]').click();
+    check('a frequency entered as the middle of the band is asked of the receiver as it is', asked.length === 1 && asked[0] === middle2 && $('.ph-keypad').prop('hidden'), [asked, middle2]);
+    receiverSays({center_freq: middle2});
+    await sleep(400);
+    var stillIn = Math.abs(far - middle2) <= bandwidth / 2;
+    check('what is tuned to stays, if it is still in the band', center_freq === middle2 && (!stillIn || UI.getFrequency() === far), [center_freq, UI.getFrequency(), far, stillIn]);
+    // a middle so far away that what is tuned to is not in the band any more
+    var offsetNow = UI.getDemodulator().get_offset_frequency();
+    var modeNow = UI.getModulation();
+    var middle3 = middle2 + 4 * bandwidth;
+    asked.length = 0;
+    $('.ph-freq').click();
+    $('.ph-keypad [data-what=center]').click();
+    type(inMHz(middle3));
+    $('.ph-keypad [data-go="1000000"]').click();
+    receiverSays({center_freq: middle3});
+    await sleep(400);
+    check('what is tuned to is not in the band any more: it stays where it was in the band, in its mode',
+        asked.length === 1 && asked[0] === middle3 && center_freq === middle3 && UI.getDemodulator().get_offset_frequency() === offsetNow && UI.getModulation() === modeNow,
+        [asked, center_freq, UI.getDemodulator().get_offset_frequency(), offsetNow, UI.getModulation(), modeNow]);
+    check('and Tune says where the middle of the band is now', $('.ph-center-n').text() === Phone.frequencyText(middle3).n, $('.ph-center-n').text());
+    middle2 = middle3;
+    asked.length = 0;
+    $('.ph-freq').click();
+    $('.ph-keypad [data-what=center]').click();
+    type('1');
+    $('.ph-keypad [data-go="1000"]').click();
+    check('a middle that would put the band below nothing is turned away', asked.length === 0 && !$('.ph-keypad').prop('hidden') && $('.ph-keypad-says').hasClass('wrong'), $('.ph-keypad-text').text());
+    $('.ph-keypad [data-key=back]').click();
+    type(inMHz(middle2 + 1000000));
+    $('.ph-keypad [data-go="1000000"]').click();
+    // nothing is said to the page: a receiver that does not move its band says nothing
+    await sleep(3400);
+    check('a receiver that does not move its band is said to not have', asked.length === 1 && center_freq === middle2 && /did not move/.test($('#openwebrx-message-bubble').text()), [asked, $('#openwebrx-message-bubble').text()]);
+
     // as it was: the page is told that the band is where the receiver has it
     receiverSays({center_freq: centerWas, allow_center_freq_changes: canMove});
     ws.send = sending;

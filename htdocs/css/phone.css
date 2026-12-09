@@ -1007,6 +1007,33 @@ html.ph input.ph-switch:checked::after {
     background: var(--ph-on-accent);
 }
 
+/* A value that is touched to be set: as wide and as tall as a list in its place would be */
+html.ph .ph-field {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    box-sizing: border-box;
+    height: var(--ph-tap);
+    padding: 0 12px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    color: var(--ph-text);
+    font-size: 16px;
+    line-height: var(--ph-tap);
+    text-align: left;
+}
+
+html.ph .ph-field:active {
+    background: var(--ph-raised-2);
+}
+
+html.ph .ph-center-u {
+    font-size: 13px;
+    color: var(--ph-muted);
+}
+
 /* something to touch that is small because it stands next to something else */
 html.ph .ph-chip {
     position: relative;
@@ -1350,7 +1377,7 @@ html.ph .ph-seg button.active {
     color: var(--ph-text);
 }
 
-html.ph body[data-ph-now="0"] .ph-seg,
+html.ph body[data-ph-now="0"] #openwebrx-panels-container-left > .ph-seg,
 html.ph body[data-ph-now="1"][data-ph-list=now] .ph-bookmarks,
 html.ph body[data-ph-now="1"][data-ph-list=bookmarks] #openwebrx-panels-container-left > .openwebrx-panel {
     display: none !important;
@@ -2013,6 +2040,11 @@ html.ph .ph-keypad-sheet {
     background: var(--ph-surface);
 }
 
+/* what the number is for, where it can be for more than one thing */
+html.ph .ph-keypad-what {
+    margin: 0 0 12px;
+}
+
 html.ph .ph-keypad-head {
     display: flex;
     align-items: baseline;
@@ -2026,14 +2058,47 @@ html.ph .ph-keypad-entry.was {
     color: var(--ph-muted);
 }
 
-html.ph .ph-keypad-says {
-    min-height: 20px;
-    font-size: 13px;
+html.ph .ph-keypad-unit {
+    font-size: 15px;
+    font-weight: 500;
     color: var(--ph-muted);
 }
 
-html.ph .ph-keypad-says.wrong {
+/* Three lines tall whatever it says: the keys under it stay where a finger expects them. */
+html.ph .ph-keypad-says {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 54px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ph-muted);
+}
+
+/* What moves the band is somebody else's too: said in the colour that says "somebody is on
+   this". It is the second thing, after the word chosen at the top, that says what the number
+   is for. */
+html.ph .ph-keypad[data-what=center] .ph-keypad-says,
+html.ph .ph-keypad-says.offer {
+    color: var(--ph-hot);
+}
+
+html.ph .ph-keypad .ph-keypad-says.wrong {
     color: var(--ph-danger);
+}
+
+html.ph .ph-keypad-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* what can be done about what was entered: the one thing in the line that is touched */
+html.ph .ph-keypad-move {
+    flex: 0 0 auto;
+    height: 36px;
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+    font-weight: 600;
 }
 
 html.ph .ph-keypad-keys,
@@ -2044,7 +2109,8 @@ html.ph .ph-keypad-go {
     margin-top: 8px;
 }
 
-html.ph .ph-keypad button {
+html.ph .ph-keypad-keys button,
+html.ph .ph-keypad-go button {
     height: 54px;
     border-radius: var(--ph-radius);
     background: var(--ph-raised);
@@ -2052,7 +2118,8 @@ html.ph .ph-keypad button {
     font-weight: 500;
 }
 
-html.ph .ph-keypad button:active {
+html.ph .ph-keypad-keys button:active,
+html.ph .ph-keypad-go button:active {
     background: var(--ph-raised-2);
 }
 
