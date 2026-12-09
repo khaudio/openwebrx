@@ -26,6 +26,9 @@ installation. The page is plain JavaScript and CSS without a build step.
 - What somebody reads on the page is short: a word or two on a label, and the explanation in its
   tooltip. "Scale", not "Turn down by how many are talking". What is seldom set goes behind the
   dots ("…") of its line, where a sentence on what it does has room.
+- How something on the page looks or is handled is not decided by taste. `docs/ux-notes.md` says how
+  to go about it (several ways laid out, what is known read first, the choice with what speaks against
+  it) and has every such decision so far, with what was read for it and how. Add to it.
 - Say what has been verified and how, and what has not. If what was built is not what was said
   beforehand, say that first, with what it means.
 
@@ -55,6 +58,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `test/` | Unit tests (`unittest`). |
 | `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
 | `docs/roadmap.md` | What has been asked for and is not built yet, in order, with what is known about each. |
+| `docs/ux-notes.md` | Why the controls of the page are the way they are: what was weighed, what was read, what other programs do. |
 
 ## Testing
 
@@ -218,6 +222,8 @@ installation. The page is plain JavaScript and CSS without a build step.
     frequency in its address, as it does after any move of the band.
   - A receiver that does not move says nothing. The page waits three seconds, puts the view back
     and says so.
+  - Programs that have the SDR to themselves move it while the finger moves, and do not agree on
+    where what is tuned to ends up. What they do, read in their sources, is in `docs/ux-notes.md`.
 - **Panels at the start** (`index.html`). Chat and Status are closed until somebody opens them with
   their buttons at the top: on a phone they covered a good part of the waterfall. The chat, which is
   also the log, still opens by itself for an error or a chat message. Which panels are open is not
