@@ -219,7 +219,18 @@ Display, zoom about what is tuned to, and it stays where it is on the screen, so
 as the view gets wider or narrower. Where it is not seen at all, or nothing is tuned to, the middle
 of what is seen stays in the middle, as before. A zoom never moves the band, which is everybody's:
 near an edge of the band what is seen stops at the edge, and what is tuned to moves on the screen
-with it. A pinch still zooms about the fingers, and the bar still moves what is seen anywhere.
+with it. The bar still moves what is seen anywhere.
+
+**And the pinch zooms about the fingers** (2026-12-09, after the owner tried it): "Sometimes I see
+activity on a frequency I don't have selected, and when I pinch zoom in to check it out, I get
+snapped back to the active channel, and I lose my place in the spectrum." It was said above that a
+pinch zooms about the fingers; it did not. The pinch used the page's own `zoom_set`, which puts what
+is tuned to where it lies in all of the band, so a view that had been taken somewhere else was
+fetched back to what is listened to, at the moment when the eye was on something else. Now the
+frequency that is under the middle between the fingers stays under it (`zoom_at`), as the wheel has
+always zoomed about the pointer. So the two kinds of control answer the two kinds of want: the
+buttons are about what is listened to, the gesture is about where the hand is. This is KiwiSDR's
+split as well (its wheel zooms about the pointer) and what every map does.
 
 **Why not in the middle, which was built first:** it jumps. What is tuned to is somewhere on the
 screen, and the first press moves it to the middle, which is a move nobody asked for; the presses
