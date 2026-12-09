@@ -207,6 +207,13 @@ installation. The page is plain JavaScript and CSS without a build step.
     (`Phone.markBookmark`): the same whether the list was touched, the flag, or the frequency
     entered, and nothing stays marked that is not tuned to. The flags are made anew whenever the
     receiver sends bookmarks, so they are marked again then.
+  - How wide what is listened to is has a fader on the page Tune ("Bandwidth", `Phone.passband`).
+    On the page of a desk the two edges of the passband are dragged on the scale, where a finger
+    tunes. The fader moves them the way they are moved there (`Demodulator.moveBandpass`), so the
+    width is kept for the mode by the browser as it is there. What stays where it is depends on
+    what the passband is: one that lies to both sides of what is tuned to keeps its share to
+    either side, a sideband keeps the edge at the carrier, CW keeps its middle, where the tone
+    is. It is heard while it is moved, and two taps put it back to what the mode has.
   - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.

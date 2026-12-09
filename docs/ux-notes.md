@@ -292,6 +292,30 @@ the page of a desk does. The marked flag is in the colour that says "this is on"
 neighbours. If it is outside of what is seen, the view is not moved to it: the bar for all of the
 band shows where it is. No reading was done for this one.
 
+### How wide what is listened to is: "Bandwidth" (2026-12-09)
+
+**Asked:** "add a bandwidth field in the tune panel."
+
+**Two things it can mean:** the passband of what is listened to (what CubicSDR has next to its
+frequency and its center: "the active modem frequency, bandwidth and the center frequency" [31]), or
+how wide the band of the SDR is. Built: the first. A finger had no way to it at all: on the page of
+a desk the edges of the passband are dragged on the scale, where a touch tunes. The second is a
+setting of the profile that no listener can change today, and would need the receiver to take a
+sample rate and to know which ones its device takes.
+
+**Decided:**
+
+- **A fader, not a field that is typed into.** How wide is right is found by ear, with the signal
+  running, so it is heard while it is moved, like the squelch. The buttons at its ends go by a step
+  for an exact width, and two taps put it back to what the mode has.
+- **What stays where it is** when it gets wider or narrower depends on the kind of passband: one
+  that lies to both sides of what is tuned to keeps its share to either side; a sideband keeps the
+  edge at the carrier; CW keeps its middle, which is where the tone is, so the frequency that is
+  shown does not move.
+- **By the page's own way of moving the edges**, so the limits of each mode hold and the width is
+  kept for the mode by the browser, as it is after a drag on the page of a desk.
+
+**Not built:** typing a width; shifting the passband without changing its width.
 
 ### Moving past the edge of the band: "Free" (2026-12-08)
 

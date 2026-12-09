@@ -569,6 +569,9 @@ Phone.receiverPanel = function() {
             '<button type="button" class="ph-key" data-steps="1" aria-label="One step up">+</button>' +
         '</div>');
     $tune.find('.ph-step-select').append($('#openwebrx-tuning-step-listbox').attr('aria-label', 'Tuning step'));
+    // How wide what is listened to is. A slider of our own: on the page of a desk the two edges
+    // are dragged on the scale, where a finger tunes.
+    $tune.append(Phone.control($('<input type="range" id="ph-bandwidth" min="100" max="12000" step="50" value="100" disabled>')));
     $tune.append(Phone.control($('#openwebrx-panel-nr')));
     $tune.append(
         '<div class="ph-row ph-band-row" hidden>' +
@@ -669,6 +672,16 @@ Phone.describe = function(input) {
     if (input.id === 'openwebrx-panel-nr') {
         return {label: 'Noise reduction', usual: 0, format: function(v, el) { return el.disabled ? 'off' : dB(v); }};
     }
+    if (input.id === 'ph-bandwidth') {
+        return {
+            label: 'Bandwidth',
+            // what the mode has it at if nobody sets it
+            usual: function() { return Phone.passband.usual(); },
+            format: function(v, el) { return el.disabled ? '\u2013' : Phone.passband.says(v); },
+            // heard while it is moved: how wide is right is found by ear
+            live: true
+        };
+    }
     if (input.id === 'openwebrx-waterfall-color-min') return {label: 'Darkest at', format: dB, live: true};
     if (input.id === 'openwebrx-waterfall-color-max') return {label: 'Brightest at', format: dB, live: true};
     if ($input.hasClass('openwebrx-gain-slider')) {
@@ -694,6 +707,111 @@ Phone.enhance = function(root) {
     });
     $root.find('.openwebrx-gain-switch, #openwebrx-panel-mixer input[type=checkbox]')
         .addBack('.openwebrx-gain-switch').addClass('ph-switch');
+};
+
+// ------------------------------------------------------------------ how wide what is listened to is
+
+// The passband of what is tuned to, as one number: how wide it is ("Bandwidth" on the page Tune).
+// On the page of a desk its two edges are dragged on the scale, which a finger cannot do: a
+// touch there tunes. The edges are moved the way they are moved there
+// (Demodulator.moveBandpass), so what is set is kept for the mode by this browser, as it is
+// there, and a mode whose passband is not to be moved cannot be moved here either.
+Phone.passband = {
+    demodulator: function() {
+        try { return UI.getDemodulator(); } catch (e) { return null; }
+    },
+
+    // the two edges, in Hz from what is tuned to, where there are two that can be moved
+    edges: function() {
+        var d = this.demodulator();
+        if (!d || typeof(d.low_cut) !== 'number' || typeof(d.high_cut) !== 'number' || !d.filter) return null;
+        return {low: d.low_cut, high: d.high_cut};
+    },
+
+    // What kind of passband it is, which says what stays where it is when it gets wider or
+    // narrower. One that lies to both sides of what is tuned to keeps its share to either side.
+    // One that lies to one side keeps the edge that is nearer, where the carrier of a sideband
+    // is. In CW it keeps its middle, where the tone is, and with it the frequency that is shown.
+    kind: function(e, d) {
+        if (e.low < 0 && e.high > 0) return 'around';
+        if (d.get_modulation() === 'cw') return 'middle';
+        return e.low >= 0 ? 'above' : 'below';
+    },
+
+    // where the edges are for a width
+    forWidth: function(width) {
+        var e = this.edges();
+        if (!e) return null;
+        var kind = this.kind(e, this.demodulator());
+        var low;
+        if (kind === 'around') low = e.low * width / (e.high - e.low);
+        else if (kind === 'middle') low = (e.low + e.high) / 2 - width / 2;
+        else if (kind === 'above') low = e.low;
+        else low = e.high - width;
+        low = Math.round(low);
+        return {low: low, high: low + Math.round(width)};
+    },
+
+    // the widest it can be, with its edges within what the filter of the mode takes
+    widest: function() {
+        var e = this.edges();
+        if (!e) return 0;
+        var d = this.demodulator();
+        var limits = d.filter.limits;
+        var kind = this.kind(e, d);
+        var width = e.high - e.low;
+        if (kind === 'around') return Math.floor(Math.min(limits.high / (e.high / width), limits.low / (e.low / width)));
+        if (kind === 'middle') return Math.floor(2 * Math.min(limits.high - (e.low + e.high) / 2, (e.low + e.high) / 2 - limits.low));
+        return kind === 'above' ? limits.high - e.low : e.high - limits.low;
+    },
+
+    // what the mode has it at if nobody sets it
+    usual: function() {
+        var d = this.demodulator();
+        if (!d || !this.edges()) return null;
+        var mode = d.get_secondary_demod() && Modes.findByModulation(d.get_secondary_demod());
+        var pass = mode && mode.bandpass;
+        if (!pass) {
+            mode = Modes.findByModulation(d.get_modulation());
+            pass = mode && mode.bandpass;
+        }
+        return pass ? pass.high_cut - pass.low_cut : null;
+    },
+
+    // 500 Hz, 8 kHz, 12.5 kHz
+    says: function(hz) {
+        return hz < 1000 ? Math.round(hz) + ' Hz' : parseFloat((hz / 1000).toFixed(2)) + ' kHz';
+    },
+
+    // what the fader is at and takes, from what the demodulator has
+    sync: function() {
+        var input = document.getElementById('ph-bandwidth');
+        if (!input) return;
+        var e = this.edges();
+        if (!e) {
+            if (!input.disabled) input.disabled = true;
+            return;
+        }
+        var least = this.demodulator().filter.min_passband;
+        var widest = Math.max(this.widest(), e.high - e.low);
+        var step = widest <= 15000 ? 50 : widest <= 60000 ? 250 : 1000;
+        var set = function(name, value) {
+            if (input.getAttribute(name) !== String(value)) input.setAttribute(name, value);
+        };
+        set('min', least);
+        set('max', widest);
+        set('step', step);
+        if (parseFloat(input.value) !== e.high - e.low) input.value = e.high - e.low;
+        if (input.disabled) input.disabled = false;
+    },
+
+    // the fader has been moved
+    set: function(width) {
+        var d = this.demodulator();
+        var to = this.forWidth(width);
+        if (!d || !to) return;
+        d.moveBandpass(to.low, to.high);
+    }
 };
 
 // ------------------------------------------------------------------ bookmarks, as a list
@@ -1083,6 +1201,7 @@ Phone.touches = function() {
     });
     $body.on('click', '.ph-free', function() { UI.toggleFree(); });
     $body.on('click', '.ph-center', function() { Phone.keypad.open('center'); });
+    $body.on('change', '#ph-bandwidth', function() { Phone.passband.set(parseFloat(this.value)); });
 
     // ---- Display
     $body.on('click', '[data-zoom]', function() {
@@ -1244,7 +1363,19 @@ Phone.follow = function() {
             fader.sync();
             if (Phone.inZones()) fader.meter(null);
         }
+        // and with the mode, how wide what is listened to is, and can be
+        Phone.passband.sync();
     });
+
+    // the passband has been set: by the fader for it, by a mode that brings its own, by a decoder
+    var passbandSet = function() {
+        // of the demodulator that is listened to, not of one that is on its way out
+        if (this === Phone.passband.demodulator()) Phone.passband.sync();
+    };
+    after(Demodulator.prototype, 'moveBandpass', passbandSet);
+    after(Demodulator.prototype, 'setBandpass', passbandSet);
+    after(Demodulator.prototype, 'disableBandpass', passbandSet);
+    after(Demodulator.prototype, 'set_secondary_demod', passbandSet);
 
     after(window, 'setSmeterRelativeValue', function(value) {
         var el = document.querySelector('.ph-smeter i');

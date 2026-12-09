@@ -177,6 +177,64 @@
     $('.ph-keypad [data-go="0"]').click();
     UI.bandMoves = movesWas;
 
+    // ---- how wide what is listened to is
+    var tap = function(el, id) {
+        ['pointerdown', 'pointerup'].forEach(function(type) {
+            var r = el.getBoundingClientRect();
+            el.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: id || 70, pointerType: 'touch', isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0}));
+        });
+    };
+    var widthInput = document.getElementById('ph-bandwidth');
+    var width = Fader.of(widthInput);
+    var listened = UI.getDemodulator();
+    var edges = function() { var d = UI.getDemodulator(); return [d.low_cut, d.high_cut]; };
+    check('Tune has a fader for how wide what is listened to is', !!width && $(width.el).is(':visible') && width.labelEl.textContent === 'Bandwidth', width && width.labelEl.textContent);
+    if (width && typeof(listened.low_cut) === 'number' && typeof(listened.high_cut) === 'number') {
+        var edgesWas = edges();
+        var wide = edgesWas[1] - edgesWas[0];
+        var stepOf = parseFloat(widthInput.step);
+        check('it is at what the passband is, and says so', !widthInput.disabled && parseFloat(widthInput.value) === wide && width.valueEl.textContent === Phone.passband.says(wide),
+            [widthInput.value, wide, width.valueEl.textContent]);
+        check('it goes no wider than the filter of the mode takes', parseFloat(widthInput.max) >= wide && Phone.passband.forWidth(parseFloat(widthInput.max)).high <= listened.filter.limits.high
+            && Phone.passband.forWidth(parseFloat(widthInput.max)).low >= listened.filter.limits.low, [widthInput.max, listened.filter.limits]);
+        // a step narrower, by the button at its end
+        tap(width.el.querySelector('.ph-nudge[data-dir="-1"]'), 71);
+        var narrower = edges();
+        check('a step narrower moves both edges of a passband that lies to both sides, each by its share',
+            narrower[1] - narrower[0] === wide - stepOf && (edgesWas[0] >= 0 || edgesWas[1] <= 0 || Math.abs(narrower[0] / (wide - stepOf) - edgesWas[0] / wide) < 0.01),
+            [edgesWas, narrower, stepOf]);
+        check('the receiver is told, and the fader says what it is now', listened.state.low_cut === narrower[0] && listened.state.high_cut === narrower[1]
+            && width.valueEl.textContent === Phone.passband.says(wide - stepOf), [listened.state.low_cut, listened.state.high_cut, width.valueEl.textContent]);
+        var usualWidth = Phone.passband.usual();
+        if (usualWidth !== null) {
+            tap(width.bar, 72);
+            tap(width.bar, 72);
+            check('two taps put it back to what the mode has it at', edges()[1] - edges()[0] === usualWidth, [edges(), usualWidth]);
+        }
+        // a sideband: what is listened to lies to one side of what is tuned to
+        var modeBefore = UI.getModulation();
+        if (Modes.findByModulation('usb') && modeBefore !== 'usb') {
+            UI.setModulation('usb');
+            await sleep(300);
+            var side = edges();
+            if (typeof(side[0]) === 'number' && side[0] >= 0) {
+                check('in another mode the fader is at what that mode has', parseFloat(widthInput.value) === side[1] - side[0], [widthInput.value, side]);
+                tap(width.el.querySelector('.ph-nudge[data-dir="1"]'), 73);
+                check('a passband to one side keeps the edge that is nearer to what is tuned to', edges()[0] === side[0] && edges()[1] === side[1] + parseFloat(widthInput.step), [side, edges()]);
+                tap(width.el.querySelector('.ph-nudge[data-dir="-1"]'), 73);
+            }
+            UI.setModulation(modeBefore);
+            await sleep(300);
+        }
+        // as it was
+        UI.getDemodulator().moveBandpass(edgesWas[0], UI.getDemodulator().high_cut);
+        UI.getDemodulator().moveBandpass(UI.getDemodulator().low_cut, edgesWas[1]);
+        check('and the passband is as it was', edges().join() === edgesWas.join() && parseFloat(widthInput.value) === wide, [edges(), edgesWas, widthInput.value]);
+    } else {
+        results.push('      what is listened to here has no passband with two edges, so there was nothing to make wider or narrower');
+        check('where there is no passband to set, the fader cannot be moved', !width || widthInput.disabled);
+    }
+
     // ---- bookmarks
     $('.ph-tabs [data-page=channels]').click();
     $('.ph-seg [data-list=bookmarks]').click();

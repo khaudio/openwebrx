@@ -54,6 +54,7 @@ change, and it was brought in with those changes:
 - A band that has been moved is no profile's: the list of profiles shows none then, on both
   layouts, and choosing the profile puts the band back.
 - The bookmark that is tuned to is marked over the scale as it is in the list.
+- "Bandwidth" on the page Tune: how wide what is listened to is, as a fader.
 
 Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
 on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.
@@ -64,7 +65,8 @@ Why each of these is the way it is, what else was thought of, and what was read 
 **Still to do:**
 
 1. *What a finger cannot do* on either layout gets a way: searching bookmarks from the page of a desk,
-   shifting the passband. (The scanner and moving the band have buttons in the layout for phones.)
+   shifting the passband without making it wider or narrower. (The scanner, moving the band and the
+   width of the passband have controls in the layout for phones.)
 2. *A phone on its side and a tablet.* The page takes the waterfall to be as wide as the window in a
    dozen places (`waterfallWidth()`, `window.innerWidth` in the scale). Controls next to the waterfall
    need that to be asked of the waterfall itself.
