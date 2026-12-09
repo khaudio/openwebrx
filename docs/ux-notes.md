@@ -191,6 +191,51 @@ Below, the hand that moves it does not cover what it moves [12].
 for made searching quicker on a phone [43]; a pinch on the bar itself, so that both views are handled
 alike [7]; letting touches a little above and below the bar count.
 
+### Where the buttons of the zoom zoom: about what is tuned to (2026-12-09)
+
+**Asked:** "When zooming in via the "+" key on the overview bar, I expect to zoom centered on the
+selected frequency." Then, of the two ways that were read: "Do it the way kiwisdr does."
+
+**What was there:** the plus and minus at the ends of the bar zoomed about the middle of what was
+seen, as a map's buttons do (the example the bar was built from [10]). The plus and minus on the
+page Display used the page's own zoom, which keeps what is tuned to where it lies in all of the band,
+and drifts a little with every step. Two ways on one page, and neither was about what is listened to.
+
+**What others do** (a table further down has them):
+
+- KiwiSDR's buttons keep the passband where it is on the screen while it is seen, and zoom about the
+  middle of what is seen when it is not; its wheel zooms about the pointer [153].
+- SDR++ puts what is tuned to in the middle whenever its zoom changes, in and out: "center vfo on
+  screen" [151].
+- Audacity: "Zoom In and Zoom Out commands will attempt to keep the editing cursor position, or the
+  selection, centered in the track display" [154].
+- Gqrx zooms about the middle of its plot, and has buttons of their own to bring what is tuned to
+  ("Demod", "Center plot on filter offset") or the middle of the band ("Center") into the middle [152].
+- Maps zoom about the middle of what is seen [10]. A map has nothing that is selected, so the middle
+  of what is seen is all there is to zoom about.
+
+**Decided:** KiwiSDR's way, which the owner chose of the two. Both buttons of the bar, and those of
+Display, zoom about what is tuned to, and it stays where it is on the screen, so that nothing jumps
+as the view gets wider or narrower. Where it is not seen at all, or nothing is tuned to, the middle
+of what is seen stays in the middle, as before. A zoom never moves the band, which is everybody's:
+near an edge of the band what is seen stops at the edge, and what is tuned to moves on the screen
+with it. A pinch still zooms about the fingers, and the bar still moves what is seen anywhere.
+
+**Why not in the middle, which was built first:** it jumps. What is tuned to is somewhere on the
+screen, and the first press moves it to the middle, which is a move nobody asked for; the presses
+after it move nothing. Keeping it where it is makes every press the same, and the band is where the
+eye left it.
+
+**What speaks against it:**
+
+- Somebody who has moved the view to look at something else, and zooms to see it better, is not taken
+  to what they listen to: the middle of what is seen is kept instead. SDR++ and Audacity would bring
+  it back. Here the bar is the way back.
+- What is tuned to is not brought into sight by a zoom at all. There is nothing on the first screen
+  that does that; the bar shows where it is (a line on it), and a touch there goes.
+- Near an edge of the band it cannot be kept in place, so the one case where the view is already
+  against a stop behaves unlike all the others.
+
 ### Saying where the middle of the band is to be: "Center" (2026-12-08)
 
 **Asked:** "figure out the most intuitive way to explicitly set the center frequency. Maybe clicking
@@ -907,6 +952,18 @@ out.
 | SpyServer | the operator's file | | not by a client; center and gain locked with more than one | read [144] |
 | Analysers | "Span", with "Center" | "RBW" | typed, turned, or 1-2-5 | read [140] |
 
+### Where the buttons of a zoom zoom, in other programs
+
+| Program | Buttons or slider | Wheel or pinch | Read |
+|---|---|---|---|
+| SDR++ | what is tuned to in the middle, in and out | | read (source) [151] |
+| Gqrx | the middle of the plot; "Demod" and "Center" bring what is tuned to or the band's middle there | | read (source) [152] |
+| KiwiSDR | the passband stays where it is on the screen if seen, else the middle | the pointer; a pinch on a trackpad the passband | read (source) [153] |
+| Audacity | the cursor or the selection in the middle | | read (manual) [154] |
+| OpenWebRX, the page of a desk | what is tuned to stays where it lies in all of the band | the pointer | read (source) |
+| Maps | the middle of what is seen | the fingers, the pointer | read [10] |
+| This page on a phone, now | what is tuned to stays where it is on the screen; the middle of what is seen when it is not seen | the fingers | |
+
 ### Filter widths that receivers start at
 
 | Program | FM | AM | SSB | CW | Broadcast FM | By band | Read |
@@ -1132,3 +1189,10 @@ How wide a channel is
 148. IARU Region 1, VHF Managers Handbook, version 10.03, February 2026 (read). https://www.iaru-r1.org/wp-content/uploads/2026/02/VHF_Handbook_V10_03_final.pdf
 149. SDR++ `decoder_modules/radio/src/demodulators`, Gqrx `src/qtgui/dockrxopt.cpp`, SDRangel `plugins/channelrx/demodnfm/nfmdemodsettings.cpp`, CubicSDR `src/modules/modem/analog`, KiwiSDR `web/openwebrx/openwebrx.js` (read, 2026-12-09). https://github.com/AlexandreRouma/SDRPlusPlus , https://github.com/gqrx-sdr/gqrx , https://github.com/f4exb/sdrangel , https://github.com/cjcliffe/CubicSDR , https://github.com/jks-prv/Beagle_SDR_GPS
 150. Uniden, SDS100 owner's manual, band defaults (read, on a host of manuals), and Uniden's wiki on modulation (read). https://www.manualslib.com/manual/1380973/Uniden-Sds100.html?page=52 and https://info.uniden.com/twiki/bin/view/UnidenMan4/SetModulation
+
+Where the buttons of the zoom zoom
+
+151. SDR++, `core/src/gui/main_window.cpp` (read). https://github.com/AlexandreRouma/SDRPlusPlus/blob/master/core/src/gui/main_window.cpp
+152. Gqrx, `src/qtgui/plotter.cpp` and `src/qtgui/dockfft.ui` (read). https://github.com/gqrx-sdr/gqrx/blob/master/src/qtgui/plotter.cpp
+153. KiwiSDR, `web/openwebrx/openwebrx.js` (`zoom_step`) and `web/extensions/ext.js` (read). https://github.com/jks-prv/Beagle_SDR_GPS/blob/master/web/openwebrx/openwebrx.js
+154. Audacity, manual, "View Menu: Zoom" (read). https://manual.audacityteam.org/man/view_menu_zoom.html
