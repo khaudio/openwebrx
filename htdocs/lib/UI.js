@@ -508,7 +508,8 @@ UI.setVisualization = function(wf, sp) {
     $('#openwebrx-visualization-checkbox').prop('checked', show);
     $('#openwebrx-waterfall-checkbox').prop('checked', wf);
     $('#openwebrx-spectrum-checkbox').prop('checked', sp);
-    $('body').toggleClass('openwebrx-waterfall-off', !wf);
+    $('body').toggleClass('openwebrx-waterfall-off', !wf)
+        .toggleClass('openwebrx-visualization-off', !show);
     if (spectrum) spectrum.toggle(sp);
 
     // What is on the page is of a moment that is over

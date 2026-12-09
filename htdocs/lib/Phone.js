@@ -234,6 +234,7 @@ Phone.shell = function() {
     $deck.prepend('<div class="ph-handle" role="button" tabindex="0" aria-label="Make the controls taller or shorter"><i></i></div>');
     $deck.append('<div class="ph-box ph-mixer-box"></div><div class="ph-box ph-more-box"></div>');
     $('.ph-mixer-box').append($('#openwebrx-panel-mixer'));
+    Phone.band.build();
 
     $page.append(
         '<nav class="ph-tabs">' +
@@ -289,6 +290,205 @@ Phone.shell = function() {
         var el = document.getElementById(id);
         if (el) el.style.display = '';
     });
+};
+
+// ------------------------------------------------------------------ moving the band with nothing of it shown
+
+// With neither the waterfall nor the spectrum shown, nothing was left to move the band by: a drag on
+// the scale tunes. So the waterfall's place does not go altogether. What stays of it is the scale
+// carried on downwards, which is moved, pinched and touched the way the waterfall is: it is the
+// waterfall's own element, empty, that takes the touches, and what is drawn lies under it. Under
+// that is a bar for all of the band with what is seen marked on it. The bar says that there is more
+// to either side, and how much; it is moved itself, and has what makes the view wider and narrower
+// at its ends, for a thumb that has no second finger.
+Phone.band = {
+    // the least that what is seen is wide on the bar, in pixels: it has to be got hold of
+    LEAST: 40,
+    ruler: null,
+    bar: null,
+
+    build: function() {
+        var $waterfall = $('#webrx-canvas-background');
+        $waterfall.prepend(
+            '<div class="ph-ruler" aria-hidden="true">' +
+                '<i class="ph-ruler-band"></i><i class="ph-ruler-pass"></i><i class="ph-ruler-tuned"></i>' +
+            '</div>');
+        $waterfall.after(
+            '<div class="ph-overview-row">' +
+                '<button type="button" class="ph-key" data-view="out" aria-label="Show more of the band">−</button>' +
+                '<div class="ph-overview" role="scrollbar" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" ' +
+                        'aria-label="What is shown of the band" tabindex="0">' +
+                    '<i class="ph-overview-marks"></i>' +
+                    '<div class="ph-overview-window"><i></i></div>' +
+                    '<i class="ph-overview-tuned"></i>' +
+                    '<span class="ph-overview-from"></span><span class="ph-overview-to"></span>' +
+                '</div>' +
+                '<button type="button" class="ph-key" data-view="in" aria-label="Show less of the band, larger">+</button>' +
+            '</div>');
+        this.ruler = $waterfall.find('.ph-ruler')[0];
+        this.bar = document.querySelector('.ph-overview');
+        this.listen();
+    },
+
+    shown: function() {
+        return document.body.classList.contains('openwebrx-visualization-off');
+    },
+
+    // where the middle of what is seen is, in Hz from the middle of the band
+    middle: function() {
+        return get_visible_freq_range().center - center_freq;
+    },
+
+    // Puts the middle of what is seen there. What the band has no room for is kept, if the band
+    // may be taken along, and asked of the receiver when the finger lets go.
+    setView: function(rel) {
+        var seen = get_visible_freq_range();
+        if (!seen) return;
+        var half = Math.max(0, (bandwidth - seen.bw) / 2);
+        zoom_center_where = 0.5;
+        zoom_center_rel = Math.max(-half, Math.min(half, rel));
+        free_to(UI.movesBand() ? rel - zoom_center_rel : 0);
+        free_redraw();
+    },
+
+    // Wider or narrower by a step, about the middle of what is seen. Not by the page's own way of
+    // zooming about a place: that asks the waterfall how wide it is, in whole pixels, and with
+    // every step the middle is a little further from where it was.
+    zoom: function(out) {
+        var level = zoom_level + (out ? -1 : 1);
+        if (level < 0 || level > zoom_levels.length - 1) return;
+        var middle = this.middle();
+        var half = Math.max(0, (bandwidth - bandwidth / zoom_levels[level]) / 2);
+        zoom_level = level;
+        zoom_center_where = 0.5;
+        zoom_center_rel = Math.max(-half, Math.min(half, middle));
+        free_to(UI.movesBand() ? middle - zoom_center_rel : 0);
+        free_redraw();
+    },
+
+    draw: function() {
+        if (!this.ruler || !this.shown() || !bandwidth) return;
+        var seen = get_visible_freq_range();
+        var width = this.ruler.clientWidth;
+        if (!seen || !seen.bw || !width) return;
+        var perHz = width / seen.bw;
+        var at = function(hz) { return (hz - seen.start) * perHz; };
+        var from = center_freq - bandwidth / 2;
+
+        // ---- the lines of the scale, carried on: those that have a number all the way down
+        var spacing = get_scale_mark_spacing(seen);
+        var small = spacing.smallbw;
+        var large = spacing.params.large_marker_per_hz;
+        var first = function(step) { return at(Math.ceil(seen.start / step) * step); };
+        var style = this.ruler.style;
+        style.backgroundSize = (large * perHz) + 'px 100%, ' + (small * perHz) + 'px 16px';
+        style.backgroundPosition = first(large) + 'px 0, ' + first(small) + 'px 0';
+
+        // where the receiver looks: past its edges there is nothing to tune to
+        var band = this.ruler.children[0];
+        band.style.left = at(from) + 'px';
+        band.style.width = (bandwidth * perHz) + 'px';
+
+        // what is tuned to, and how wide it is
+        var demodulator = UI.getDemodulator();
+        var tuned = demodulator ? center_freq + demodulator.get_offset_frequency() : null;
+        var pass = this.ruler.children[1];
+        var line = this.ruler.children[2];
+        line.hidden = pass.hidden = tuned === null;
+        if (tuned !== null) {
+            var cut = demodulator.getBandpass ? demodulator.getBandpass() : null;
+            var low = cut && typeof(cut.low_cut) === 'number' ? cut.low_cut : -1500;
+            var high = cut && typeof(cut.high_cut) === 'number' ? cut.high_cut : 1500;
+            line.style.transform = 'translateX(' + (at(tuned) - 1) + 'px)';
+            pass.style.transform = 'translateX(' + at(tuned + low) + 'px)';
+            pass.style.width = Math.max(2, (high - low) * perHz) + 'px';
+        }
+
+        // ---- all of the band, and what is seen of it
+        var bar = this.bar;
+        var long = bar.clientWidth;
+        var share = function(hz) { return (hz - from) / bandwidth; };
+        var a = Math.max(0, Math.min(1, share(seen.start)));
+        var b = Math.max(0, Math.min(1, share(seen.end)));
+        var wide = Math.max(Math.min(this.LEAST, long), (b - a) * long);
+        var left = Math.max(0, Math.min(long - wide, (a + b) / 2 * long - wide / 2));
+        var win = bar.children[1];
+        win.style.width = wide + 'px';
+        win.style.transform = 'translateX(' + left + 'px)';
+        bar.setAttribute('aria-valuenow', Math.round((a + b) / 2 * 100));
+        var mark = bar.children[2];
+        mark.hidden = tuned === null || share(tuned) < 0 || share(tuned) > 1;
+        if (!mark.hidden) mark.style.transform = 'translateX(' + (share(tuned) * long - 1) + 'px)';
+        var edge = function(hz) { return (hz / 1e6).toFixed(3).replace(/\.?0+$/, ''); };
+        var ends = edge(from) + ' ' + edge(from + bandwidth);
+        if (bar.getAttribute('data-ends') !== ends) {
+            bar.setAttribute('data-ends', ends);
+            bar.children[3].textContent = edge(from);
+            bar.children[4].textContent = edge(from + bandwidth);
+            this.marks();
+        }
+        $('.ph-overview-row [data-view=out]').prop('disabled', zoom_level <= 0);
+        $('.ph-overview-row [data-view=in]').prop('disabled', zoom_level >= zoom_levels.length - 1);
+    },
+
+    // The bookmarks of the band, as lines along the bar: where in the band there is something to go to.
+    marks: function() {
+        if (!this.bar || !bandwidth) return;
+        var from = center_freq - bandwidth / 2;
+        var stops = [];
+        Phone.bookmarkList.forEach(function(b) {
+            var p = (b.frequency - from) / bandwidth * 100;
+            if (!(p >= 0 && p <= 100)) return;
+            p = p.toFixed(3) + '%';
+            stops.push('transparent calc(' + p + ' - 1px)', 'var(--ph-muted) calc(' + p + ' - 1px)',
+                'var(--ph-muted) calc(' + p + ' + 1px)', 'transparent calc(' + p + ' + 1px)');
+        });
+        this.bar.children[0].style.backgroundImage = stops.length ? 'linear-gradient(to right, ' + stops.join(', ') + ')' : 'none';
+    },
+
+    listen: function() {
+        var self = this;
+        var bar = this.bar;
+        var drag = null;
+        // where on the band, in Hz from its middle, a place on the bar is
+        var relAt = function(x) {
+            var r = bar.getBoundingClientRect();
+            return ((x - r.left) / r.width - 0.5) * bandwidth;
+        };
+        bar.addEventListener('pointerdown', function(e) {
+            if ((e.pointerType === 'mouse' && e.button !== 0) || !bandwidth) return;
+            var win = bar.children[1].getBoundingClientRect();
+            // a touch beside what is seen brings it there, and it follows the finger from there
+            if (e.clientX < win.left || e.clientX > win.right) self.setView(relAt(e.clientX));
+            drag = {id: e.pointerId, x: e.clientX, from: self.middle(), width: bar.getBoundingClientRect().width};
+            bar.classList.add('held');
+            try { bar.setPointerCapture(e.pointerId); } catch (err) { /* gone already */ }
+            e.preventDefault();
+        });
+        bar.addEventListener('pointermove', function(e) {
+            if (!drag || e.pointerId !== drag.id) return;
+            self.setView(drag.from + (e.clientX - drag.x) / drag.width * bandwidth);
+        });
+        var end = function(e) {
+            if (!drag || e.pointerId !== drag.id) return;
+            drag = null;
+            bar.classList.remove('held');
+            free_ask();
+        };
+        bar.addEventListener('pointerup', end);
+        bar.addEventListener('pointercancel', end);
+        bar.addEventListener('keydown', function(e) {
+            var way = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+            if (!way || !bandwidth) return;
+            self.setView(self.middle() + way * get_visible_freq_range().bw / 4);
+            free_ask();
+            e.preventDefault();
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.ph-overview-row [data-view]'), function(button) {
+            var out = button.getAttribute('data-view') === 'out';
+            Fader.repeating(button, function() { self.zoom(out); });
+        });
+    }
 };
 
 // ------------------------------------------------------------------ the receiver panel, in pages
@@ -855,6 +1055,7 @@ Phone.follow = function() {
         all.sort(function(a, b) { return a.frequency - b.frequency; });
         Phone.bookmarkList = all;
         Phone.renderBookmarks();
+        Phone.band.marks();
     });
 
     // the bookmarks say which mode they are in by its name, which is known when the modes are
@@ -878,6 +1079,14 @@ Phone.follow = function() {
 
     after(UI, 'toggleFree', function() {
         $('.ph-free').toggleClass('on', !!UI.free);
+    });
+
+    // whenever the scale is drawn anew, or what is tuned to has moved on it
+    after(window, 'mkenvelopes', function() { Phone.band.draw(); });
+
+    // it is there while nothing of the band is shown, and has no size before it is
+    after(UI, 'setVisualization', function() {
+        window.requestAnimationFrame(function() { Phone.band.draw(); });
     });
 
     after(UI, 'showBubble', Phone.placeBubble);

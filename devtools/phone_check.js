@@ -1,7 +1,7 @@
 // Checks, in a real page, the layout for phones (htdocs/lib/Phone.js, Fader.js): that the page is laid
 // out, that a fader does what a finger means, that what is touched is large enough to be touched, what
-// the switches for the waterfall and the spectrum do, how the band is moved past its edge ("Free"),
-// and how a line of the mixer opens.
+// the switches for the waterfall and the spectrum do, how the band is moved while neither is shown
+// and past its edge ("Free"), and how a line of the mixer opens.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
@@ -294,9 +294,67 @@
     check('the last of the two switched off, the one over both is off, and the receiver is told', are() === '00000' && said.join() === 'false', [are(), said]);
     await sleep(1200);
     check('nothing of it is drawn any more', drawn > 0 && lines() === 0, [drawn, lines()]);
-    check('its room goes to the controls, and the scale stays',
-        tall('webrx-canvas-background') === 0 && tall('openwebrx-frequency-container') > 40 && tall('openwebrx-panels-container') > deckBefore,
+    check('most of its room goes to the controls, and the scale stays',
+        tall('webrx-canvas-background') < 80 && tall('openwebrx-frequency-container') > 40 && tall('openwebrx-panels-container') > deckBefore,
         [tall('webrx-canvas-background'), tall('openwebrx-frequency-container'), deckBefore, tall('openwebrx-panels-container')]);
+
+    // ---- with nothing of the band shown, it is still moved: by the scale carried on, and by the bar under it
+    var strip = document.getElementById('webrx-canvas-background').getBoundingClientRect();
+    var bandBar = document.querySelector('.ph-overview');
+    check('what is left of its place is something to move the band by, as tall as a finger needs',
+        strip.height >= 44 && $('.ph-ruler').is(':visible') && $(bandBar).is(':visible') && size(bandBar).h >= 40, [Math.round(strip.height), size(bandBar)]);
+    fingerY = strip.top + strip.height / 2;
+    var press = function(el) {
+        ['pointerdown', 'pointerup'].forEach(function(type) {
+            el.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 61, pointerType: 'touch', isPrimary: true, button: 0}));
+        });
+    };
+    zoomWas = zoom_level;
+    freeWas = UI.free;
+    UI.toggleFree(false);
+    zoom_set(0);
+    var all0 = view();
+    check('the bar shows all of the band as seen, and has nothing wider to offer', $('.ph-overview-row [data-view=out]').prop('disabled') && size(bandBar.children[1]).w >= size(bandBar).w - 2, size(bandBar.children[1]));
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    var narrow = view();
+    check('the button at its end shows less of the band, about the same middle',
+        zoom_level === 3 && narrow[1] - narrow[0] < all0[1] - all0[0] && Math.abs((narrow[0] + narrow[1]) - (all0[0] + all0[1])) < 2000, [zoom_level, all0, narrow]);
+    perPixel = (narrow[1] - narrow[0]) / window.innerWidth;
+    slide(280, 200);
+    check('a finger on the scale carried on moves the band by as much as it moves', Math.abs(view()[0] - narrow[0] - 80 * perPixel) < 2 * perPixel, [view()[0] - narrow[0], 80 * perPixel]);
+    var zoomBefore = zoom_level;
+    touched += 2;
+    fingers('touchstart', [[touched, 150]]);
+    fingers('touchstart', [[touched, 150], [touched + 1, 250]]);
+    fingers('touchmove', [[touched, 60], [touched + 1, 340]]);
+    fingers('touchend', [[touched + 1, 340]]);
+    fingers('touchend', [[touched, 60]]);
+    check('two fingers moved apart on it show less of the band', zoom_level > zoomBefore, [zoomBefore, zoom_level]);
+    zoom_set(3);
+    Phone.band.setView(0);
+    touched++;
+    fingers('touchstart', [[touched, 250]]);
+    fingers('touchend', [[touched, 250]]);
+    here = view();
+    check('a touch on it tunes to where it is', Math.abs(UI.getFrequency() - (here[0] + (here[1] - here[0]) * 250 / window.innerWidth)) < 2 * perPixel + tuning_step, UI.getFrequency());
+    var b = bandBar.getBoundingClientRect();
+    var onBar = function(type, x) {
+        bandBar.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 62, pointerType: 'touch', isPrimary: true, clientX: x, clientY: b.top + b.height / 2, button: 0}));
+    };
+    var w = bandBar.children[1].getBoundingClientRect();
+    here = view();
+    onBar('pointerdown', w.left + w.width / 2);
+    onBar('pointermove', w.left + w.width / 2 + 24);
+    onBar('pointerup', w.left + w.width / 2 + 24);
+    check('what is seen is moved along the bar', Math.abs(view()[0] - here[0] - 24 / b.width * bandwidth) < 1000, [view()[0] - here[0], 24 / b.width * bandwidth]);
+    onBar('pointerdown', b.left + 3);
+    onBar('pointerup', b.left + 3);
+    check('a touch on the bar beside what is seen brings it there', view()[0] === Math.round(center_freq - bandwidth / 2), [view()[0], center_freq - bandwidth / 2]);
+
+    UI.toggleFree(freeWas);
+    zoom_set(zoomWas);
     UI.toggleScanner(true);
     check('the scanner says what it needs, and does not start', !scanner.isRunning() && /Visualization/.test($('#openwebrx-message-bubble').text()), $('#openwebrx-message-bubble').text());
     check('what is chosen is kept by this browser', UI.wantsWaterfall() === false && UI.wantsSpectrum() === false);

@@ -40,12 +40,35 @@ change, and it was brought in with those changes:
   to move it or to scroll the page.
 - A theme is a handful of colours, and the themes of one colour are that colour in a few strengths.
 - A phone gets this layout by itself, a tablet and a desk the page they had. Anybody can choose.
+- With the waterfall and the spectrum both off, something is left to move the band by: the scale
+  carried on downwards, and a bar for all of the band under it.
 - "Free", next to what moves the band: what is seen can be moved past an edge of the band, and the
   receiver follows when the finger lets go, the way a drag does in programs that have the SDR to
   themselves. On the page of a desk nothing switches it on yet.
 
 Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
 on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.
+
+**Moving the band with nothing of it shown: what was thought of, and why it is what it is.** Four
+ways were weighed. (1) The scale carried on as a strip that is moved, pinched and touched. (2) A bar
+for all of the band with a window on it for what is seen. (3) A strip that tunes by steps when it is
+moved, without showing the band. (4) The first, with the second under it as a thin bar. Built: the
+fourth. What was read (2026-12-08; the pages are named in the commit that built it):
+
+- What says that something can be moved sideways is content that is cut off at the edge and that
+  moves under the finger. Dots are weak, arrows are easily missed, and a grip is read by fewer
+  people than its designers think (Nielsen Norman Group on carousels, on the illusion of
+  completeness, on drag and drop; Apple's guidelines on scroll views). That is for the first, and
+  against the third, which has nothing that is cut off.
+- A second view of the whole is liked for knowing where one is, and costs attention; it has not
+  been shown to make anything faster (Cockburn, Karlson and Bederson, 2008). At thirty times the
+  width a window on 390 pixels is 13 wide, too small to take hold of. So the bar is thin, what is
+  seen on it is never narrower than a finger, and it is moved from anywhere on it, without handles.
+- Every SDR program and every editor for audio or video that was looked at moves its content
+  directly, by a finger on it, and zooms by two. None has a bar of the whole on a touch screen.
+- Moving and pinching each need something that a single touch does (WCAG 2.2, 2.5.7 and 2.5.1):
+  the buttons at the ends of the bar, and a touch on the bar beside what is seen.
+- No study of controls made like a ruler was found, for or against.
 
 **Still to do:**
 

@@ -174,6 +174,15 @@ installation. The page is plain JavaScript and CSS without a build step.
     of the mixer opens out of that line (`Mixer.unfold`, 150 ms), the dots stay lit and turn
     into what closes it, and the line and what came out of it have one edge around both. A line
     that would open below what can be seen is kept in sight while it opens (`Mixer.reveal`).
+  - While neither the waterfall nor the spectrum is shown, the waterfall's place does not go
+    altogether (`Phone.band`). Nothing was left to move the band by: a drag on the scale tunes.
+    What stays is the scale carried on downwards, which is moved, pinched and touched the way the
+    waterfall is: it is the waterfall's own element, empty, that takes the touches, and what is
+    drawn lies under it. Under that is a bar for all of the band with what is seen marked on it,
+    the bookmarks as lines along it, and a button at each end for wider and narrower. The lines
+    run off both sides and move under the finger, which is what says that they can be moved; the
+    bar says how much there is to either side. What was read about this, and what else was thought
+    of, is in `docs/roadmap.md`.
   - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.
@@ -340,6 +349,8 @@ the air, what is not done. In short:
 - What is left when a number is taken away from what it was added to is not nothing. A move that
   the band had room for left a hundred-billionth of a hertz "past the edge", and the receiver was
   asked to move its band for it. Compare with the least that matters, not with zero.
+- With a shadow of one pixel to each side on an element thousands of pixels wide, Chromium did
+  not paint what lay beside that element. With borders in its place it did.
 - Something that opens has to be seen opening where it is looked at. Behind the dots of the last
   line that could be seen, the mixer opened below the page, and the touch seemed to do nothing.
 - A list (`select`) has a margin of its own. One that is as wide as a section that folds (which cuts

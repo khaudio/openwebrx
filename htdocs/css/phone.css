@@ -43,6 +43,7 @@ html.ph body {
     --ph-top-h: 62px;
     --ph-tabs-h: 52px;
     --ph-handle-h: 30px;
+    --ph-ruler-h: 56px;
     --ph-half: clamp(250px, 44vh, 440px);
     --ph-half: clamp(250px, 44dvh, 440px);
 }
@@ -655,6 +656,154 @@ html.ph body[data-ph-page=tune] .ph-page[data-page=tune],
 html.ph body[data-ph-page=gain] .ph-page[data-page=gain],
 html.ph body[data-ph-page=display] .ph-page[data-page=display] {
     display: block;
+}
+
+/* ---------------------------------------------------------------- moving the band with nothing of it shown */
+
+html.ph .ph-ruler,
+html.ph .ph-overview-row {
+    display: none;
+}
+
+/* The waterfall's place does not go altogether. Its own element, empty, takes the touches that
+   move the band, and under it lies the scale, carried on. After the rules that take the
+   waterfall's place away, which this one goes before. */
+html.ph body.openwebrx-visualization-off #webrx-canvas-background {
+    position: relative;
+    flex: 0 0 var(--ph-ruler-h);
+    height: var(--ph-ruler-h);
+    background-color: var(--ph-bg);
+}
+
+html.ph body.openwebrx-visualization-off #openwebrx-frequency-container {
+    border-bottom: 0;
+}
+
+/* The lines of the scale: those with a number all the way down, the others a little way. They run
+   off both sides, which is what says that there is more to either side, and they move under
+   the finger. */
+html.ph body.openwebrx-visualization-off .ph-ruler {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--ph-text) 42%, transparent) 1px, transparent 1px),
+        linear-gradient(to right, color-mix(in srgb, var(--ph-text) 26%, transparent) 1px, transparent 1px);
+    background-repeat: repeat-x;
+}
+
+html.ph .ph-ruler i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+}
+
+/* where the receiver looks: past its edges there is nothing */
+html.ph .ph-ruler-band {
+    box-sizing: border-box;
+    border: solid var(--ph-muted);
+    border-width: 0 1px;
+    background: color-mix(in srgb, var(--ph-text) 7%, transparent);
+}
+
+html.ph .ph-ruler-pass {
+    background: color-mix(in srgb, var(--ph-accent) 26%, transparent);
+}
+
+html.ph .ph-ruler-tuned {
+    width: 2px;
+    background: var(--ph-accent);
+}
+
+html.ph body.openwebrx-visualization-off .ph-overview-row {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px var(--ph-gutter) 10px;
+    background: var(--ph-bg);
+    border-top: 1px solid var(--ph-line);
+    border-bottom: 1px solid var(--ph-line);
+}
+
+html.ph .ph-overview-row .ph-key {
+    flex: 0 0 48px;
+    height: 40px;
+}
+
+html.ph .ph-overview-row .ph-key:disabled {
+    opacity: 0.35;
+}
+
+/* all of the band, from its one edge to its other */
+html.ph .ph-overview {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 40px;
+    border-radius: var(--ph-radius);
+    background: var(--ph-raised);
+    overflow: hidden;
+    /* moved by us, in every direction a finger goes */
+    touch-action: none;
+    cursor: ew-resize;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+html.ph .ph-overview > * {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+/* the bookmarks of the band: short lines along its lower edge */
+html.ph .ph-overview-marks {
+    top: auto;
+    right: 0;
+    height: 9px;
+    opacity: 0.8;
+}
+
+/* what is seen of it */
+html.ph .ph-overview-window {
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--ph-accent) 28%, var(--ph-raised));
+    box-shadow: inset 0 0 0 2px var(--ph-accent);
+}
+
+html.ph .ph-overview.held .ph-overview-window {
+    background: color-mix(in srgb, var(--ph-accent) 42%, var(--ph-raised));
+}
+
+/* what is tuned to */
+html.ph .ph-overview-tuned {
+    width: 2px;
+    background: var(--ph-text);
+}
+
+html.ph .ph-overview-from,
+html.ph .ph-overview-to {
+    top: 4px;
+    bottom: auto;
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-overview-to {
+    left: auto;
+    right: 0;
 }
 
 /* ---------------------------------------------------------------- the pages to choose from */
