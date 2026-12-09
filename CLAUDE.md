@@ -415,6 +415,10 @@ the air, what is not done. In short:
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 - `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
   log that ends early may not have ended: `grep -a`.
+- To commit a part of what has changed in a file, write the file as it is to be after that commit
+  and add that. Cutting the hunks out of a diff without context (`git apply --cached
+  --unidiff-zero`) puts lines that are only added in the wrong place as soon as a hunk before them
+  is left out, and says nothing. Read what is staged before committing it.
 
 **Seen in upstream code and left alone**
 
