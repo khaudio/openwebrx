@@ -301,8 +301,9 @@ class SdrSource(ABC):
 
     def getProfileCenterFreq(self):
         """Where the active profile has the band, wherever a listener has moved it to since."""
-        if "center_freq" in self.profileCarousel:
-            return self.profileCarousel["center_freq"]
+        for props in (self.profileCarousel, self.deviceProps):
+            if "center_freq" in props:
+                return props["center_freq"]
         return None
 
     def getProfileSampleRate(self):
@@ -313,21 +314,34 @@ class SdrSource(ABC):
         return None
 
     def _sampleRates(self):
-        """What the device takes, and what the profiles of the device have."""
+        """What the device takes, and what the profiles of the device have: each its own, or the
+        device's where it says none."""
         try:
             taken = samplerate.ranges(SdrDeviceDescription.getByType(self.props["type"]))
         except (KeyError, SdrDeviceDescriptionMissing):
             taken = []
+        device = self.deviceProps["samp_rate"] if "samp_rate" in self.deviceProps else None
         profiles = []
         for profile in (self.props["profiles"] if "profiles" in self.props else {}).values():
-            if "samp_rate" in profile:
-                profiles.append(profile["samp_rate"])
-        if not profiles and "samp_rate" in self.deviceProps:
-            profiles.append(self.deviceProps["samp_rate"])
+            rate = profile["samp_rate"] if "samp_rate" in profile else device
+            if rate is not None:
+                profiles.append(rate)
+        if not profiles and device is not None:
+            profiles.append(device)
         return taken, profiles
+
+    def canSetSampleRate(self) -> bool:
+        """
+        Whether the running device takes another sample rate when it is told one. A source that
+        sets its rate some other way, or not at all while it runs, says no: what the pages and the
+        demodulators would take the band to be would not be what the device receives.
+        """
+        return True
 
     def getSampleRates(self) -> list:
         """The sample rates a listener can choose from while listening. None for a device that does not say."""
+        if not self.canSetSampleRate():
+            return []
         taken, profiles = self._sampleRates()
         if not taken:
             return []
@@ -339,18 +353,24 @@ class SdrSource(ABC):
         the profile: it lasts until a profile is chosen or the receiver restarts. Raises ValueError
         for a rate the device does not take, or one that no profile of the device reaches.
         """
+        if not self.canSetSampleRate():
+            raise ValueError("this device does not take another sample rate while it runs")
+        if samplerate.isRate(rate) and int(round(rate)) == self.getProfileSampleRate():
+            # what the profile has is not something a listener has set, and is always allowed
+            self.resetSampleRate()
+            return int(round(rate))
         taken, profiles = self._sampleRates()
         rate = samplerate.fit(rate, taken, profiles)
-        if rate == self.getProfileSampleRate():
-            # what the profile has is not something a listener has set
-            self.resetSampleRate()
-        else:
-            self.transientProps["samp_rate"] = rate
+        self.transientProps["samp_rate"] = rate
+        self.sampleRateSet = True
         return rate
 
     def resetSampleRate(self):
-        if "samp_rate" in self.transientProps:
+        # Only what a listener has set. A source may keep a rate of its own in the same layer (the
+        # SXceiver works it out of its clock), which is not a listener's to take away.
+        if getattr(self, "sampleRateSet", False) and "samp_rate" in self.transientProps:
             del self.transientProps["samp_rate"]
+        self.sampleRateSet = False
 
     def getGainStages(self) -> list:
         """The amplifiers of this device that can be set one by one, with the values they take."""

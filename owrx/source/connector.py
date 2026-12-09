@@ -60,14 +60,17 @@ class ConnectorSource(SdrSource):
             # A device may place its oscillator by the rate it samples at. A HackRF Pro that was
             # given another rate and nothing else was 2 MHz off afterwards, a quarter of the new
             # rate, until it was tuned anew. So the rate goes first, and where to tune is said
-            # after it, whether that has changed or not.
-            tune = changes["center_freq"] if "center_freq" in changes else self.getCommandValues()["tuner_freq"]
-            rest = {prop: value for prop, value in changes.items() if prop not in ("samp_rate", "center_freq")}
-            self.sendControlMessage({"samp_rate": changes["samp_rate"], **rest})
-            # Told the frequency it has, that device did nothing: it stayed where it was. Told one a
-            # hertz to the side and then its own, it was right. So that is how it is said.
-            self.sendControlMessage({"center_freq": tune + self.RETUNE_BY})
-            self.sendControlMessage({"center_freq": tune})
+            # after it, whether that has changed or not. Both as they are when it is said, all of
+            # it at once: a listener who moves the band meanwhile on another thread must not be
+            # undone by an older frequency.
+            with self.modificationLock:
+                now = self.getCommandValues()
+                rest = {prop: value for prop, value in changes.items() if prop not in ("samp_rate", "center_freq")}
+                self.sendControlMessage({"samp_rate": now["samp_rate"], **rest})
+                # Told the frequency it has, that device did nothing: it stayed where it was. Told
+                # one a hertz to the side and then its own, it was right. So that is how it is said.
+                self.sendControlMessage({"center_freq": now["tuner_freq"] + self.RETUNE_BY})
+                self.sendControlMessage({"center_freq": now["tuner_freq"]})
             return
         self.sendControlMessage(changes)
 

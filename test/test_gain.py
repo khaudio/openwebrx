@@ -132,7 +132,7 @@ class SetGainMessageTest(TestCase):
         self.client.write_config.assert_called_once_with({"rf_gain": "LNA=40,AMP=0,VGA=8"})
 
     def testMessageWithoutContent(self):
-        for params in (None, {}, {"key": "secret"}, "VGA=20"):
+        for params in (None, {}, {"key": "secret"}, "VGA=20", "key", ["key"], 5):
             self.client.write_log_message.reset_mock()
             self.client.write_config.reset_mock()
             self.ask(params)

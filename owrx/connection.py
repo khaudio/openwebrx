@@ -312,20 +312,22 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 and "center_freq" in configProps
             ):
                 config["start_offset_freq"] = configProps["start_freq"] - configProps["center_freq"]
-            if (changes is None or "profile_id" in changes) and self.sdr is not None:
-                config["sdr_id"] = self.sdr.getId()
+            # once: a connection that closes on another thread meanwhile leaves None behind
+            sdr = self.sdr
+            if (changes is None or "profile_id" in changes) and sdr is not None:
+                config["sdr_id"] = sdr.getId()
                 # what a page needs to offer the gain of this device for setting
-                config["gain_stages"] = [stage.__dict__() for stage in self.sdr.getGainStages()]
+                config["gain_stages"] = [stage.__dict__() for stage in sdr.getGainStages()]
                 # and how wide the band can be
-                config["samp_rates"] = self.sdr.getSampleRates()
+                config["samp_rates"] = sdr.getSampleRates()
             if (
                 changes is None or "profile_id" in changes or "center_freq" in changes or "samp_rate" in changes
-            ) and self.sdr is not None:
+            ) and sdr is not None:
                 # Where the profile has the band, and how wide. A page that is told another center
                 # or another width knows by this that the band has been changed, by whomever, and
                 # is not the profile's any more.
-                config["profile_center_freq"] = self.sdr.getProfileCenterFreq()
-                config["profile_samp_rate"] = self.sdr.getProfileSampleRate()
+                config["profile_center_freq"] = sdr.getProfileCenterFreq()
+                config["profile_samp_rate"] = sdr.getProfileSampleRate()
             self.write_config(config)
 
         def sendBookmarks(*args):
@@ -525,9 +527,11 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         if sdr is None:
             return
         try:
+            if not isinstance(params, dict):
+                raise ValueError("no gain given")
             if not self.stack["allow_gain_changes"] or not self._allowed(params):
                 raise ValueError("changing the gain is not allowed")
-            if not isinstance(params, dict) or "gain" not in params:
+            if "gain" not in params:
                 raise ValueError("no gain given")
             gain = sdr.setGain(params["gain"])
             logger.info("client %s set the gain of %s to %s", getattr(self.conn, "client", "unknown"), sdr.getName(), gain)
@@ -547,9 +551,11 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         if sdr is None:
             return
         try:
+            if not isinstance(params, dict):
+                raise ValueError("no sample rate given")
             if not self.stack["allow_samp_rate_changes"] or not self._allowed(params):
                 raise ValueError("changing the sample rate is not allowed")
-            if not isinstance(params, dict) or "rate" not in params:
+            if "rate" not in params:
                 raise ValueError("no sample rate given")
             rate = sdr.setSampleRate(params["rate"])
             logger.info(

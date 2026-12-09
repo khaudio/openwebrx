@@ -60,6 +60,10 @@ class SxceiverSource(SoapyConnectorSource):
                 self.logger.warning('Profile "%s" does not specify a clk_prescaler', id)
                 continue
 
+    def canSetSampleRate(self) -> bool:
+        # its rate is worked out of its clock and a prescaler, which is what the device is told
+        return False
+
     def onPropertyChange(self, changes):
         # calculate sample rate when clk_prescaler changes
         mappings = self.getSoapySettingsMappings()

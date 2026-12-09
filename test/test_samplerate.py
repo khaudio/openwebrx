@@ -55,7 +55,7 @@ class SampleRateTest(TestCase):
         self.assertEqual(2400000, fit(2400000.4, GAP))
 
     def testOnlyNumbers(self):
-        for rate in ("8000000", None, True, float("nan"), float("inf"), -8000000, 0, [8000000], {"rate": 8000000}):
+        for rate in ("8000000", None, True, float("nan"), float("inf"), -8000000, 0, [8000000], {"rate": 8000000}, 10 ** 400):
             with self.assertRaises(ValueError, msg=repr(rate)):
                 fit(rate, ANY)
 
@@ -184,6 +184,30 @@ class SourceSampleRateTest(TestCase):
         self.source.activateProfile("a")
         self.assertEqual([1600000, 2400000], told)
 
+    def testTheProfilesOwnRateIsAlwaysAllowed(self):
+        # A profile without a rate of its own has the device's. Its rate is the way back, whatever
+        # the other profiles are.
+        self.source.deviceProps["samp_rate"] = 500000
+        self.source.props["profiles"]["c"] = PropertyLayer(name="C", center_freq=146000000)
+        self.source.activateProfile("c")
+        self.assertEqual(500000, self.rate())
+        self.source.setSampleRate(2400000)
+        self.assertEqual(500000, self.source.setSampleRate(500000))
+        self.assertEqual(500000, self.rate())
+
+    def testWhatASourceSetsItselfIsNotAListenersToTakeAway(self):
+        # a source that works its rate out itself keeps it in the same layer as a listener's would be
+        self.source.transientProps["samp_rate"] = 1800000
+        self.source.activateProfile("a")
+        self.assertEqual(1800000, self.rate())
+
+    def testASourceThatCannotTakeAnotherRateOffersNone(self):
+        with patch.object(type(self.source), "canSetSampleRate", return_value=False):
+            self.assertEqual([], self.source.getSampleRates())
+            with self.assertRaises(ValueError):
+                self.source.setSampleRate(1600000)
+        self.assertEqual(2400000, self.rate())
+
     def testADeviceThatDoesNotSayWhatItTakesOffersNothing(self):
         with patch("owrx.source.SdrDeviceDescription.getByType", side_effect=KeyError("test")):
             self.assertEqual([], self.source.getSampleRates())
@@ -248,7 +272,7 @@ class SetSampleRateMessageTest(TestCase):
         self.client.write_sample_rate.assert_called_once_with(2400000)
 
     def testMessageWithoutContent(self):
-        for params in (None, {}, {"key": "secret"}, "1000000"):
+        for params in (None, {}, {"key": "secret"}, "1000000", "key", ["key"], 5):
             self.client.write_log_message.reset_mock()
             self.client.write_sample_rate.reset_mock()
             self.ask(params)

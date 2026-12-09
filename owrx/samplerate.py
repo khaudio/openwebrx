@@ -39,8 +39,18 @@ def limits(profiles: list, taken: list) -> tuple:
     return min(low for low, _ in taken), max(high for _, high in taken)
 
 
-def _isRate(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+def isRate(value) -> bool:
+    """Whether a value is a number of samples per second at all."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        # a whole number too large to be a float
+        return False
+
+
+_isRate = isRate
 
 
 def fit(rate, taken: list, profiles: list = ()) -> int:

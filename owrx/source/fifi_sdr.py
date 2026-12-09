@@ -46,6 +46,10 @@ class FifiSdrSource(DirectSource):
         values = self.getCommandValues()
         self.sendRockProgFrequency(values["tuner_freq"])
 
+    def canSetSampleRate(self) -> bool:
+        # it is told nothing but where to tune while it runs
+        return False
+
     def onPropertyChange(self, changes):
         if "center_freq" in changes:
             self.sendRockProgFrequency(changes["center_freq"])
