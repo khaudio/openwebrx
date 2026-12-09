@@ -318,9 +318,10 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             slices = []
             # a channel that is listed and not run (a digital one that is not picked) is cut out of nothing
             running = [channel for channel in taken if channel.get("run", True)]
-            for rate in sorted({self._kindOf(channel).rate for channel in running}):
-                alike = [channel["frequency"] for channel in running if self._kindOf(channel).rate == rate]
-                slices += plan(alike, sampleRate, rate, rate)
+            # Channels of different kinds may share a slice, which is then as wide as the widest of
+            # them needs: wide FM channels lie between narrow ones on GMRS and FRS.
+            rates = {channel["frequency"]: self._kindOf(channel).rate for channel in running}
+            slices += plan(list(rates), sampleRate, rates, rates)
             try:
                 for made in slices:
                     if made.shared():

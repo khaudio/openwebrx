@@ -72,17 +72,25 @@ class Slice:
         )
 
 
+def _of(value, channel):
+    """One number for all channels, or one for each (a mapping of a channel to its number)."""
+    return value[channel] if isinstance(value, dict) else value
+
+
 def _together(group, sampleRate, width, channelRate):
     """The cheapest slice that holds all of these channels, or None if there is none worth making."""
-    span = group[-1] - group[0] + width
+    low = min(channel - _of(width, channel) / 2 for channel in group)
+    high = max(channel + _of(width, channel) / 2 for channel in group)
+    span = high - low
+    rate = max(_of(channelRate, channel) for channel in group)
     best = None
     for transition in SLICE_TRANSITIONS:
         # what the slice has to have per second for the channels to be in the part that is usable
-        needed = max(span / (1 - transition), SLICE_OVER_CHANNEL * channelRate)
+        needed = max(span / (1 - transition), SLICE_OVER_CHANNEL * rate)
         decimation = int(sampleRate // needed)
         if decimation < 2:
             continue
-        candidate = Slice(group, (group[0] + group[-1]) // 2, decimation, transition)
+        candidate = Slice(group, int((low + high) // 2), decimation, transition)
         if best is None or candidate.cost(sampleRate) < best.cost(sampleRate):
             best = candidate
     if best is None:
@@ -100,6 +108,8 @@ def plan(channels, sampleRate, width, channelRate) -> list:
     channels: their frequencies in Hz
     width: how many Hz of a channel have to come through undisturbed
     channelRate: samples per second a channel is cut down to
+    Either of the two is one number for all, or a mapping of each channel to its own: channels that
+    are cut down to different rates can share a slice, which is as wide as the widest needs.
     """
     ordered = sorted(set(channels))
     # channels that share a slice are neighbours. cheapest[i] is the least the first i channels

@@ -82,6 +82,14 @@ class PlanTest(TestCase):
         slices = plan([100000, 130000], 96000, 16000, 48000)
         self.assertFalse(any(made.shared() for made in slices))
 
+    def testChannelsOfDifferentRatesShareASlice(self):
+        # wide FM on the GMRS main channels, narrow FM on the FRS channels between them: one slice,
+        # as wide and as fast as the widest needs
+        rates = {f: 24000 if (f - 462550000) % 25000 == 0 else 12000 for f in LOW}
+        slices = plan(LOW, RATE, rates, rates)
+        self.assertEqual([made.channels for made in slices], [LOW])
+        self.assertHolds(slices, LOW, RATE, 24000, 24000)
+
     def testTheSameChannelTwiceIsOneChannel(self):
         slices = plan([462550000, 462550000], RATE, 16000, 16000)
         self.assertEqual([made.channels for made in slices], [[462550000]])

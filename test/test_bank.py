@@ -243,8 +243,9 @@ class DigitalSlicesTest(TestCase):
             converted = [any(isinstance(w, AudioResampler) for w in branch.workers) for branch, _ in bank.branches]
             self.assertEqual(sorted(converted), [False, True])
             self.assertEqual([line["mode"] for line in bank._table()["channels"]], ["FM", "P25 Phase 2"])
-            # each cut down to what its kind takes, so they do not share a slice
-            self.assertEqual(bank.slices, [])
+            # each is cut down to what its kind takes, out of one slice that the two share: a slice
+            # can be as wide as the widest of its channels needs (owrx.slices)
+            self.assertEqual(len(bank.slices), 1)
         finally:
             bank.stop()
 
