@@ -149,3 +149,8 @@ the main thread on a phone, CPU per listener on the receiver.
   on the air; no radio that was looked at says so over Bluetooth.
 - **An app for the iPhone.** Only for what a page cannot do there: audio while the phone is locked,
   and Bluetooth. Not before the layout has shown what a page can do.
+- **How wide a channel is, what is left of it.** Built: a width by service, FM and AM taken wide
+  enough for it (`owrx/widths.py`). Left: narrower widths for the decoders (DMR and P25 at 10 kHz in
+  place of 12.5), which want trying on the air with their error counts first; a deviation per service
+  for how loud FM comes out (a 2.5 kHz signal is 6 dB quieter than a 5 kHz one whatever the filter);
+  a width carried by a bookmark.

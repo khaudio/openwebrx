@@ -594,6 +594,79 @@ that end after a time; "all back" that can be taken back; lines at the top for w
 right now, with what mutes them (every scanner acts on what is talking, and none of what was read
 does it for several at once).
 
+### How wide a channel is, by its service (2026-12-09)
+
+**Asked:** "check what the default bandwidth should be for each format and band. For example, if I
+remember correctly, GMRS wide channels are 20kHz and narrow are 12.5kHz, while other FM radios
+transmit at 25kHz rather than 20. In practice, actual bandwidth varies greatly, so come up with
+sensible defaults as well as maximums for each type."
+
+**What was there:** one width per mode, wherever it was tuned (`owrx/modes.py`), or the last width a
+browser had set for the mode. FM started at 8 kHz. And the demodulators of FM and AM ran at the rate
+of the listener's audio, 12000 samples per second, so that no filter could be wider than 12 kHz
+whatever was set.
+
+**What the rules say** (47 CFR, read as the eCFR text [146]):
+
+- GMRS: 20 kHz authorized on the main channels and the 462 MHz channels between them, 12.5 kHz on
+  the 467 MHz channels between them; FRS 12.5 kHz everywhere, 2.5 kHz deviation [146]. The owner
+  remembered right.
+- "Other FM radios at 25 kHz" is the spacing of the old wide channels, not what they send: those are
+  20 kHz authorized too (marine, land mobile before 2013), and 16 kHz necessary bandwidth (16K0F3E,
+  5 kHz deviation, Carson's rule with audio to 3 kHz) [146]. GMRS main channels are 25 kHz apart as
+  well. Land mobile on VHF and UHF has been 12.5 kHz since 2013: 2.5 kHz deviation, 11K0F3E [146].
+- The weather radio: 5 kHz deviation, by the makers of its transmitters [147]. IARU Region 1 amateur
+  FM: 3 kHz, 12K0F3E, 12.5 kHz channels; and "the major flaw of the recommendation is the lack of any
+  explicit specification of the receiver bandwidth" [148]. Nobody standardises the filter of a
+  receiver of analog FM. US amateur practice (5 kHz) is not in a rule.
+- AM: 6K00A3E on aviation (25 kHz channels; 8.33 kHz channels in Region 1, 5K6A3E); 8 kHz on CB; a
+  broadcast station in the US may occupy 10.2 kHz to either side [146].
+
+**What others start at** (a table further down has them) [149]: FM at 12.5 kHz in SDR++, CubicSDR and
+SDRangel, 12 in KiwiSDR, 10 in Gqrx; none at 8. None of them has a width by band. A Uniden scanner has
+a table of bands, and it gives the mode and the step, not a width; it starts almost everywhere in
+NFM, the weather radio and the amateur bands included, and calls the wrong choice a matter of
+loudness, not of distortion [150].
+
+**Decided:**
+
+- **A table of services** (`owrx/widths.py`) with the width a filter starts at there: 16 kHz for FM
+  with 5 kHz deviation (GMRS main channels and repeater inputs, the two wide MURS channels, marine,
+  the weather radio, 800 MHz, amateur FM in the Americas); 12.5 kHz for the FRS channels between the
+  GMRS ones, where the neighbours are 12.5 kHz away, and for FM wherever nothing else is said; 10 kHz
+  for FM on CB. AM 8 kHz on aviation and CB, 10 kHz on medium wave in the Americas and 9 kHz
+  elsewhere and on shortwave, 6 kHz on aviation in Region 1. Broadcast FM 180 kHz (180KF3E).
+- **A single channel says more than a range**, a narrow range more than a wide one. A channel that
+  carries both (GMRS radios and FRS radios on the main channels) takes the wider where the neighbours
+  are 25 kHz away: too narrow distorts every loud syllable of the wide ones, too wide costs the
+  narrow ones 1.6 dB of noise.
+- **What a listener sets is kept for that service**, by their browser: a width chosen on a GMRS
+  channel is not what a marine channel starts at. Two taps on "Bandwidth" put it back to the
+  service's.
+- **Maximums are the mode's, not the band's**: what a mode can use. FM and AM now take their channel
+  at twice the audio rate (24 kHz) where no decoder takes it from them, which holds FM voice with 5 kHz
+  deviation and a broadcast station on medium wave; wider FM is broadcast FM's. The others kept theirs.
+- **Zones listen to a channel of a wide service wide.** Its noise, 2 dB more than that of a narrow
+  channel, is taken off before the channels' noise is compared.
+- **Not changed:** what decoders start at. Narrowing DMR or P25 from 12.5 to 10 kHz is reasoned, not
+  measured, and a decoder is judged on the air by its errors.
+
+**What speaks against it:**
+
+- A band says what may be sent there, not what is. In the US the same frequencies carry both widths:
+  FRS and GMRS radios on the same channels, amateurs wide and narrow, analog and P25 at 800 MHz. A
+  width that changes as one tunes across the edge of a service is a mode the listener does not see.
+  Uniden, whose scanners are built around band tables, does not do it [150], and one width that a
+  listener learns (12.5 kHz) would get most of what is gained.
+- Wider costs reach: 12.5 kHz in place of 8 is 1.9 dB more noise, 16 kHz 3 dB, and neighbours on
+  rasters of 6.25 and 12.5 kHz come in. Upstream shipped 8 kHz for years, perhaps for crowded bands.
+- A ±2.5 kHz signal is 6 dB quieter than a ±5 kHz one whatever the filter: that is the gain of the
+  demodulator, not the width. The table could carry a deviation for it, as Uniden's FM and NFM do in
+  effect [150]. Not built.
+
+**Not built:** a width carried by a bookmark; a deviation per service for the level; narrower
+widths for decoders, which want trying on the air first.
+
 ### How wide the band is: "Sample rate" (2026-12-09)
 
 **Asked:** "By bandwidth I meant what the SDR can see. That number can be set in settings, but I'd
@@ -834,6 +907,19 @@ out.
 | SpyServer | the operator's file | | not by a client; center and gain locked with more than one | read [144] |
 | Analysers | "Span", with "Center" | "RBW" | typed, turned, or 1-2-5 | read [140] |
 
+### Filter widths that receivers start at
+
+| Program | FM | AM | SSB | CW | Broadcast FM | By band | Read |
+|---|---|---|---|---|---|---|---|
+| SDR++ | 12.5 kHz | 10 kHz | 2.8 kHz | 200 Hz | 150 kHz (250 at most) | no | read (source) [149] |
+| Gqrx | 10 kHz ("Normal") | 10 kHz | 2.7 kHz | 500 Hz | 160 kHz | no | read (source) [149] |
+| SDRangel | 12.5 kHz; 11 for 12.5 kHz channels, 16 for 25 | | | | | by channel spacing | read (source) [149] |
+| CubicSDR | 12.5 kHz | 6 kHz | 2.7 kHz | | 200 kHz | no | read (source) [149] |
+| KiwiSDR | 12 kHz | 9.8 kHz | 2.4 kHz | 400 Hz | none | no | read (source) [149] |
+| Uniden SDS100 | NFM | AM | | | FMB | mode and step by band, no width | read (manual) [150] |
+| This receiver, before | 8 kHz | 8 kHz | 2.6 kHz | 200 Hz | 150 kHz | no | |
+| This receiver, now | 12.5 kHz, 16 on wide services | 8 kHz, 6 to 10 by service | 2.6 kHz | 200 Hz | 180 kHz | by service | |
+
 ## Not known
 
 - Whether somebody who has never used a mixer takes a filled "Mute" for "is muted". No test of it
@@ -853,6 +939,8 @@ out.
 - Whether units after the number are better than a list of units, or whether a mode that always starts
   the same way is as safe as none. Nothing was found on either.
 - What the device of a receiver can tune to. The page is not told.
+- Whether a width that follows the service is noticed, or taken for a fault, by somebody who
+  tunes across the edge of one. And how much of what is heard on a band is the width its rules give.
 
 ## Sources
 
@@ -1036,3 +1124,11 @@ How wide the band is
 143. SDR++, its manual (read). https://www.sdrpp.org/manual.pdf
 144. Airspy, SpyServer quick start (read). https://airspy.com/quickstart/
 145. Great Scott Gadgets, HackRF, "Sampling Rate and Baseband Filters", and `hackrf_transfer.c` (read). https://github.com/greatscottgadgets/hackrf/blob/main/docs/source/sampling_rate.rst
+
+How wide a channel is
+
+146. Title 47 of the Code of Federal Regulations, sections 95.1773, 95.1775, 95.573, 95.575, 95.2773, 95.2775, 95.973, 95.975, 90.209, 90.203, 90.213, 2.202, 80.205, 87.137, 73.44 and 73.317, as reproduced by Cornell's Legal Information Institute (read). https://www.law.cornell.edu/cfr/text/47/95.1773
+147. Nautel, NG300 data sheet, and Contelec, weather radio transmitters (read). https://nautelnav.com/content/user_files/2023/05/NG300_ss_1.3.pdf and https://contelec.com/weather-radio
+148. IARU Region 1, VHF Managers Handbook, version 10.03, February 2026 (read). https://www.iaru-r1.org/wp-content/uploads/2026/02/VHF_Handbook_V10_03_final.pdf
+149. SDR++ `decoder_modules/radio/src/demodulators`, Gqrx `src/qtgui/dockrxopt.cpp`, SDRangel `plugins/channelrx/demodnfm/nfmdemodsettings.cpp`, CubicSDR `src/modules/modem/analog`, KiwiSDR `web/openwebrx/openwebrx.js` (read, 2026-12-09). https://github.com/AlexandreRouma/SDRPlusPlus , https://github.com/gqrx-sdr/gqrx , https://github.com/f4exb/sdrangel , https://github.com/cjcliffe/CubicSDR , https://github.com/jks-prv/Beagle_SDR_GPS
+150. Uniden, SDS100 owner's manual, band defaults (read, on a host of manuals), and Uniden's wiki on modulation (read). https://www.manualslib.com/manual/1380973/Uniden-Sds100.html?page=52 and https://info.uniden.com/twiki/bin/view/UnidenMan4/SetModulation

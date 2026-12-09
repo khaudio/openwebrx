@@ -55,6 +55,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/slices.py` | Which channels are cut out of a slice of the band that they share, so that many are affordable. |
 | `owrx/squelch.py` | Finding the level a channel has to reach to be heard, among many. |
 | `owrx/samplerate.py` | How wide the band of an SDR can be made while listening: what is offered, and what is refused. |
+| `owrx/widths.py` | How wide a filter a channel starts at, by the service it belongs to. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings (`settings/zones.py`: the page for zones). |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -252,6 +253,9 @@ installation. The page is plain JavaScript and CSS without a build step.
     and says so.
   - Programs that have the SDR to themselves move it while the finger moves, and do not agree on
     where what is tuned to ends up. What they do, read in their sources, is in `docs/ux-notes.md`.
+  - It works only in the layout for phones, where its switch is (`UI.movesBand`). A browser that
+    had switched it on there moved the band for everybody from the page of a desk, where nothing
+    says that it is on.
 - **A band that has been moved is no profile's** (`profile_show`, `band_moved` in `openwebrx.js`;
   `SdrSource.getProfileCenterFreq`, `activateProfile`). The list of profiles went on naming the
   profile after a listener had moved the band away from where that profile has it. It shows none
@@ -418,8 +422,47 @@ the air, what is not done. In short:
 - A receiver whose profiles are all of one width has nothing to choose from, and the list is not
   there.
 - When the width changes, the page clears what it has drawn, which was of another band, and shows
-  all of the new one. What is tuned to stays if it is still inside.
+  all of the new one. What is tuned to stays if it is still inside. Where it is not, and the band
+  may be moved, the page asks for the band to be moved first, by as little as keeps it inside
+  (`sample_rate_changed`); where it may not, it goes to the nearest frequency inside, in the same
+  mode (`address_within_band`). Tuned by its address to a frequency outside, the page had dropped
+  mode and squelch with it.
 - A list, and nothing that goes a step at a time: every change is a gap in what everybody hears.
+
+### How wide a channel is (`owrx/widths.py`, `WideIfChain` in `csdr/chain/demodulator.py`)
+
+- The owner asked what width each kind of signal and each band should start at, and for sensible
+  maximums. A mode had one width wherever it was tuned (`owrx/modes.py`): FM 8 kHz, narrower than
+  even narrowband FM is (11K0F3E), and far narrower than FM with 5 kHz deviation (16K0F3E). What
+  was read for it, what other receivers start at, and what speaks against it are in
+  `docs/ux-notes.md` ("How wide a channel is").
+- **FM and AM take their channel at twice the audio rate** (`WideIfChain`). They ran at the rate of
+  the listener's audio, 12000 per second for most browsers, and no filter can be wider than that.
+  The channel is brought down to the audio rate right after it is demodulated, inside the
+  demodulator, so that the AGC and the listener's audio run as before. The AGC of FM gets twice the
+  gain to reach and to start from: what FmDemod puts out is half as large at twice the rate. Only
+  where no decoder takes the channel at the audio rate (`ClientDemodulatorChain._wideIf`). The page
+  lets their filter go as wide as the channel is (`Filter` in `Demodulator.js`).
+- **A table of services** (`owrx/widths.py`) says what a filter starts at there, for the regions of
+  the band plan where that is the rule: 16 kHz for FM with 5 kHz deviation (GMRS main channels and
+  repeater inputs, the two wide MURS channels, marine, the weather radio, 800 MHz, amateur FM in the
+  Americas), 12.5 kHz for FRS between the GMRS channels and for FM wherever nothing else is said,
+  AM by service (aviation, CB, medium and short wave), broadcast FM 180 kHz. A single channel says
+  more than a range, a narrow range more than a wide one. Digital modes keep theirs: narrower would
+  want trying on the air with their decoders.
+- The receiver sends a page what lies in its band (`widths`, with the bands). The page starts the
+  filter at that width and follows when it is tuned into another service (`Demodulator.followWidth`).
+  What a listener sets is kept by their browser for that service (`bp-<mode>@<service>:<mode>`),
+  and two taps on "Bandwidth" put back the service's.
+- **Zones** listen to an FM channel of a wide service wide (`kindOf` in `bank.py`). Its power is
+  compared with the others' as if it were as wide as they are (`Kind.spread`): a wide channel takes
+  in 2 dB more noise all the time, and was that much nearer to being opened by it. Channels of
+  different rates share a slice of the band, which is as wide as the widest needs (`owrx/slices.py`):
+  planned apart, the GMRS main channels and the FRS ones between them took two slices for one, and
+  the bank 87 % of a core for 30 channels where it takes 73 % now.
+- `devtools/ws_width_probe.py` shows on a running receiver that a channel is taken wide: the noise in
+  a filter grows by 3 dB from 8 to 16 kHz where it is, by 1.8 where it is cut off at 12 kHz.
+
 
 ## Learned the hard way
 
@@ -492,6 +535,12 @@ the air, what is not done. In short:
 - A function that is declared at the top of a script belongs to `window`, and whoever calls it by
   name gets what is there at that moment. That is what lets `Phone.js` run after such a function, or
   stand in for it, without the script it is in being touched.
+- Where a pointer is, `offsetX`, is counted from the element it landed on. After the band has
+  moved, the canvases of the waterfall that were drawn before lie to the side, and a tap there tuned
+  to where that canvas had been. Count from what the position means something in: the container,
+  `clientX` less its left edge.
+- A fader that counts its stops from its least value puts every stop off the grid of its step when
+  the least is not on it: 8 kHz came out as 8.1 once the step was 250.
 
 **About the server**
 
@@ -504,6 +553,11 @@ the air, what is not done. In short:
 - Stream size: waterfall lines per second times half the FFT size in bytes when compressed, plus audio.
 - The first client of a stopped SDR waits for it to start inside the handshake, on the thread that
   reads its WebSocket. Messages it sends in the meantime are handled afterwards.
+- The chain of a connection is built with its first demodulator by its constructor, not by
+  `setDemodulator`. What `setDemodulator` sets up for a demodulator has to be set up there as well:
+  the first FM of every connection stayed narrow until its mode was set again.
+- A test that fails one time in three after a change is a finding, not bad luck. The one of a zone
+  that holds a channel open did, when that channel became wide: its noise was the cause.
 - Lines to look for in the log: `websocket connection from … closed after … : <reason>`,
   `arrived in more than one piece`, `is not keeping up, skipping waterfall data`, `client <addr>: …`
   (reports from the page).
@@ -582,6 +636,13 @@ the air, what is not done. In short:
   whole numbers at the rate the page takes) runs through code that nothing has run through before.
   Noise reduction ended its audio. Try the controls of the panel on a new mode, not only the mode.
 - The service takes the time zone of the machine when it starts. Its log has the old one until then.
+- `Agc` counts its attack, its decay, how long it holds and how far it looks ahead in samples, and
+  pycsdr takes nothing but its own four profiles (`AgcProfile`). Run at another rate, a chain has
+  another AGC. Change the rate before the AGC, not after it.
+- `FmDemod` puts out how far the phase turned in a sample, divided by pi: half as much at twice the
+  rate, for the same signal.
+- Channels whose noise is compared (`owrx/squelch.py`) have to be compared per hertz. A channel that
+  is wider than the others is the noisier all the time.
 
 **About the machine a receiver runs on**
 
@@ -628,3 +689,5 @@ the air, what is not done. In short:
 - `owrx/connection.py`: a fifth connection from one address within ten seconds fails. The check for
   robots reads `self.stack` before it exists (`if self.robotAlert >= 30 and self.stack[...]`), the
   constructor raises, and the connection never finishes its handshake.
+- `owrx/wifi.py` logs an ERROR on every start of a machine without `nmcli` ("Failed to get connected
+  SSID"). Nothing else comes of it.

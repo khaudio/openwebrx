@@ -18,6 +18,7 @@ frequency, and need nothing but Python 3.
 | `ws_clientlog_probe.py HOST PORT` | Checks that the server asks pages for reports, and sends one. | Whether `OPENWEBRX_CLIENT_DEBUG=1` is in effect: the line shows up in the server log. |
 | `ws_waterfall_probe.py HOST PORT [SECONDS]` | Listens the way a page does, and tells the receiver that it does not look at the waterfall, then that it does again. | How much is sent as waterfall, as audio and as everything else, with the waterfall on, off and on again. |
 | `ws_gain_probe.py HOST PORT [--key KEY] [STAGE=VALUE ...]` | Reports what the receiver tells pages about the gain of its SDR. With stages, asks for that gain, which changes it for every listener. | Whether gain can be set from the page, what the device's stages are, and what the receiver answers to a request. |
+| `ws_width_probe.py HOST PORT MOD FREQ_HZ WIDTHS` | Listens in a mode at one frequency with filters of the widths given, one after the other, on a channel with nobody on it. | What the meter reads at each: the noise grows with the width of the filter as long as the channel is taken wide enough for it (3 dB from 8 to 16 kHz). Which services the receiver says there are in its band, and how much audio arrives. |
 
 `ws_trunk_probe.py HOST PORT SECONDS MOD [--profile NAME] [--freq HZ] [--gain GAIN] [--squelch DB] [--zones IDS] [--restore]`
 listens in a mode the way a page would and prints what the server reports about it: what is decoded,
