@@ -775,8 +775,14 @@ Phone.showCenter = function(hz) {
     $('.ph-center-u').text(f.u);
 };
 
+// Which profile the receiver is on. A band that has been moved is no profile's, and the place
+// of the name is empty: what is touched there is still the way to a profile, and choosing the
+// one that was on puts the band back.
 Phone.showProfile = function() {
-    $('.ph-profile-name').text($('#openwebrx-sdr-profiles-listbox option:selected').text() || 'Profile');
+    var $chosen = $('#openwebrx-sdr-profiles-listbox option:selected');
+    var none = $chosen.hasClass('openwebrx-no-profile');
+    $('.ph-profile-name').text(none ? '' : ($chosen.text() || 'Profile'));
+    $('#openwebrx-sdr-profiles-listbox').attr('aria-label', none ? 'Profile: none, the band has been moved' : 'Profile');
 };
 
 Phone.showMode = function() {

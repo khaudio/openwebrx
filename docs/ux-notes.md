@@ -248,9 +248,38 @@ of their own ("Often is is desired to receive offset from the center frequency b
 with some receivers", the author of Gqrx [44]). After an entered center, what is tuned to stays if it
 is still in the band, and otherwise keeps its place in the band, and its mode and squelch.
 
-**Not built:** going back after a move of the band, which the reading asks for [17] and which would
-start every listener's demodulator a second time; and offering a move only to where the device can
-tune, since the page is not told what that is.
+**Not built:** offering a move only to where the device can tune, since the page is not told what
+that is. Going back after a move of the band, which the reading asks for [17], came a day later as
+part of the next entry: with the band moved no profile is shown, and choosing the profile puts the
+band back.
+
+### A band that has been moved is no profile's (2026-12-09)
+
+**Asked:** "When the center frequency is changed either by scrolling or by setting, clear the preset.
+Blank can indicate that it has been moved."
+
+**The fault:** the name of the profile stayed at the top after the band had left where that profile
+has it. A name that is no longer true is worse than none: what the page says about where the
+receiver is has to be so [22].
+
+**Weighed:** nothing in place of the name; the name of the device without that of the profile; the
+name with a mark on it; the center in its place. **Decided:** nothing, as asked. The place keeps its
+size, since it is still the way to a profile, and what it is called for a screen reader says why it
+is empty.
+
+**What followed from it:**
+
+- *Whose word it is.* A page cannot know by itself: one that came after somebody else had moved the
+  band would take what it found for the profile's. So the receiver says where the profile has the
+  band, and every page shows the same, however the band was moved and by whom.
+- *The way back.* With no profile shown, the natural thing is to choose the profile again. That did
+  nothing: a list says that it changed only when something else is chosen, and the receiver put the
+  band back only where two profiles differ in it. Both are mended: the empty entry is something
+  else to have been shown, and choosing a profile always puts the band where that profile has it.
+  This is also the going back that was missing after a move of the band (see "Center").
+
+No reading was done for this one.
+
 
 ### Moving past the edge of the band: "Free" (2026-12-08)
 

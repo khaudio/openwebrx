@@ -224,6 +224,20 @@ installation. The page is plain JavaScript and CSS without a build step.
     and says so.
   - Programs that have the SDR to themselves move it while the finger moves, and do not agree on
     where what is tuned to ends up. What they do, read in their sources, is in `docs/ux-notes.md`.
+- **A band that has been moved is no profile's** (`profile_show`, `band_moved` in `openwebrx.js`;
+  `SdrSource.getProfileCenterFreq`, `activateProfile`). The list of profiles went on naming the
+  profile after a listener had moved the band away from where that profile has it. It shows none
+  then, on both layouts: an entry without a name, which is in the list only while that is so.
+  - The receiver says where the profile has the band (`profile_center_freq`) with every word
+    about where the band is. So a page knows a moved band whoever moved it, by whichever way, and
+    whenever the page came. A page that remembered where the band was when it arrived would take
+    a band that somebody else had moved before for the profile's.
+  - Choosing a profile puts the band where that profile has it, the profile that is active
+    included: that is how a listener asks for the band back. Before, switching only moved the
+    band where two profiles differed in it, so another profile with the same center left it
+    where it had been moved to.
+  - The entry without a name is what lets the active profile be chosen: a list only says that it
+    changed when something else is chosen than what it shows.
 - **Panels at the start** (`index.html`). Chat and Status are closed until somebody opens them with
   their buttons at the top: on a phone they covered a good part of the waterfall. The chat, which is
   also the log, still opens by itself for an error or a chat message. Which panels are open is not
@@ -368,6 +382,8 @@ the air, what is not done. In short:
   scripts of the layout for phones.
 - A sheet that says something new above its keys moves the keys, under a finger that is on its way
   to one. Keep the room for the longest thing it can say free from the start.
+- A list (`select`) says that it changed only when something else is chosen than what it shows.
+  For what it shows to be chosen again, it has to show something else first.
 - The page of a desk gives many things their size by their id (`#openwebrx-sdr-profiles-listbox`). A
   rule without an id loses to that whatever else it names: look at what a thing measures in the page,
   not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is
@@ -387,6 +403,9 @@ the air, what is not done. In short:
 
 **About the server**
 
+- The settings of an SDR are layers, and only what differs when a layer changes is told to those who
+  listen for it. Switching to a profile that has the same value as the one before tells nobody
+  anything about that value, and what lies over it (a center that a listener has set) stays.
 - Stored settings (`settings.json` in the data directory) override `defaults.py`. A receiver that has a
   theme set keeps it when the defaults change.
 - With a squelch level set and nobody transmitting, the server sends no audio at all. That is not a bug.

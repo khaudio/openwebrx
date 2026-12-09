@@ -51,6 +51,8 @@ change, and it was brought in with those changes:
 - The middle of the band can be entered: by a line "Center" next to what moves the band, and in the
   keys for a frequency. A frequency outside of the band is not turned away where the band can be
   moved: to move the band there is offered. On the page of a desk there is neither.
+- A band that has been moved is no profile's: the list of profiles shows none then, on both
+  layouts, and choosing the profile puts the band back.
 
 Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
 on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.

@@ -1081,6 +1081,36 @@ var currentprofile = {
     }
 };
 
+// Where the profile has the band, as the receiver says it. A receiver that
+// does not say it has a band that is always its profile's.
+var profile_center_freq = null;
+
+// Whether the band has been moved from where its profile has it, by this
+// listener or by another
+function band_moved() {
+    return typeof(profile_center_freq) === 'number' && typeof(center_freq) === 'number'
+        && profile_center_freq !== center_freq;
+}
+
+// Which profile the list of profiles shows. A band that has been moved is not
+// its profile's any more, and the list shows none: an entry without a name,
+// which is in the list only while that is so. Something has to be chosen for
+// a list to say that it changed, so with no profile shown, choosing the one
+// that is active asks for it too, and the receiver puts the band back.
+function profile_show() {
+    var listbox = $('#openwebrx-sdr-profiles-listbox');
+    var none = listbox.find('option.openwebrx-no-profile');
+    var moved = band_moved();
+    if (moved) {
+        if (!none.length) listbox.prepend('<option class="openwebrx-no-profile" value="" disabled hidden></option>');
+        listbox.val('');
+    } else {
+        none.remove();
+        listbox.val(currentprofile.toString());
+    }
+    $('body').toggleClass('openwebrx-band-moved', moved);
+}
+
 var COMPRESS_FFT_PAD_N = 10; //should be the same as in csdr.c
 
 function on_ws_recv(evt) {
@@ -1150,6 +1180,8 @@ function on_ws_recv(evt) {
                         }
                         if ('allow_center_freq_changes' in config)
                             UI.bandMoves = !!config['allow_center_freq_changes'];
+                        if ('profile_center_freq' in config)
+                            profile_center_freq = config['profile_center_freq'];
                         if ('fft_size' in config) {
                             fft_size = config['fft_size'];
                             waterfall_clear();
@@ -1181,13 +1213,15 @@ function on_ws_recv(evt) {
                         if ('sdr_id' in config || 'profile_id' in config) {
                             currentprofile['sdr_id'] = config['sdr_id'] || currentprofile['sdr_id'];
                             currentprofile['profile_id'] = config['profile_id'] || currentprofile['profile_id'];
-                            $('#openwebrx-sdr-profiles-listbox').val(currentprofile.toString());
 
                             UI.toggleScanner(false);
                             tuning_step_reset();
                             waterfall_clear();
                             zoom_set(0);
                         }
+
+                        // Which profile it is, or none for a band that has been moved
+                        profile_show();
 
                         if ('sdr_id' in config || 'profile_id' in config || 'waterfall_levels' in config) {
                             Waterfall.setDefaultRange();
@@ -1284,7 +1318,7 @@ function on_ws_recv(evt) {
                         listbox.html(json['value'].map(function (profile) {
                             return '<option value="' + profile['id'] + '">' + profile['name'] + "</option>";
                         }).join(""));
-                        $('#openwebrx-sdr-profiles-listbox').val(currentprofile.toString());
+                        profile_show();
                         // this is a bit hacky since it only makes sense if the error is actually "no sdr devices"
                         // the only other error condition for which the overlay is used right now is "too many users"
                         // so there shouldn't be a problem here
@@ -2145,6 +2179,8 @@ function secondary_demod_waterfall_set_zoom(low_cut, high_cut) {
 
 function sdr_profile_changed() {
     var value = $('#openwebrx-sdr-profiles-listbox').val();
+    // No profile is nothing to ask for
+    if (!value) return;
     var key = UI.getDemodulatorPanel().getMagicKey();
     ws.send(JSON.stringify({
         "type": "selectprofile", "params": { "profile": value, "key": key }

@@ -179,6 +179,21 @@ class PhoneLayoutTest(unittest.TestCase):
         self.assertNotIn("ws.send", going)
         self.assertNotIn("this.ask(", going)
 
+    def testABandThatWasMovedIsNoProfiles(self):
+        # the page of either layout shows no profile for a band that is not where its profile has it,
+        # and goes by what the receiver says about that, not by what it remembers
+        page = read("htdocs", "openwebrx.js")
+        self.assertIn("if ('profile_center_freq' in config)", page)
+        self.assertRegex(page, r"(?m)^function profile_show\(")
+        self.assertRegex(page, r"(?m)^function band_moved\(")
+        # wherever the list of profiles is given a value, it is by that one function
+        self.assertEqual(1, len(re.findall(r"val\(currentprofile\.toString\(\)\)", page)))
+        # no profile is nothing to ask the receiver for
+        changed = page[page.index("function sdr_profile_changed()"):]
+        self.assertLess(changed.index("if (!value) return;"), changed.index("selectprofile"))
+        # the layout for phones leaves the place of the name empty then
+        self.assertIn("hasClass('openwebrx-no-profile')", self.phone)
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)

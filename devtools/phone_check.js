@@ -211,9 +211,12 @@
         if (!hold) fingers('touchend', [[touched, to]]);
     };
     var asked = [];
+    var profilesAsked = [];
     var sending = ws.send;
     ws.send = function(m) {
         if (typeof(m) === 'string' && m.indexOf('"setfrequency"') >= 0) { asked.push(JSON.parse(m).params.frequency); return; }
+        // nor is the receiver asked for a profile: that would be for everybody
+        if (typeof(m) === 'string' && m.indexOf('"selectprofile"') >= 0) { profilesAsked.push(JSON.parse(m).params.profile); return; }
         return sending.call(ws, m);
     };
     var receiverSays = function(config) { on_ws_recv({data: JSON.stringify({type: 'config', value: config})}); };
@@ -226,8 +229,13 @@
     UI.toggleFree(false);
     Phone.setDetent('half', false);
     $('.ph-tabs [data-page=tune]').click();
-    receiverSays({allow_center_freq_changes: true});
+    // where the profile has the band is where the band is: a receiver says so, here it is said for it
+    var profileList = document.getElementById('openwebrx-sdr-profiles-listbox');
+    var profileName = function() { return $('.ph-profile-name').text(); };
+    receiverSays({allow_center_freq_changes: true, profile_center_freq: centerWas});
     await sleep(400);
+    var profileWas = profileName();
+    check('with the band where its profile has it, the profile is named', profileWas !== '' && !band_moved() && profileList.value === currentprofile.toString(), [profileWas, profileList.value]);
     var waterfall = document.getElementById('webrx-canvas-background').getBoundingClientRect();
     fingerY = waterfall.top + waterfall.height / 2;
     check('where the receiver lets its band be moved, Tune has the button Free next to what moves it',
@@ -253,6 +261,11 @@
     var drawnBefore = lines();
     receiverSays({center_freq: asked[0]});
     check('when the band has moved, what is seen is what it was', center_freq === asked[0] && free_shift === 0 && Math.abs(view()[0] - held[0]) <= 1 && Math.abs(view()[1] - held[1]) <= 1, [view(), held, free_shift]);
+    await sleep(50);
+    var pill = size(document.querySelector('.ph-profile'));
+    check('a band that has been moved is no profile\'s: the place of the name is empty, and still large enough to touch',
+        band_moved() && profileName() === '' && $(profileList).find('option:selected').hasClass('openwebrx-no-profile') && pill.w >= 72 && pill.h >= 40,
+        [profileName(), profileList.selectedIndex, pill]);
     var moved = Array.prototype.map.call(document.querySelectorAll('#webrx-canvas-container canvas'), function(c) { return parseFloat(c.style.left) || 0; });
     check('and the waterfall that was drawn has gone with its frequencies', drawnBefore === 0 || moved.some(function(left) { return Math.abs(left + (asked[0] - centerWas) / bandwidth * 100) < 0.01; }), moved);
     slide(150, 300);
@@ -350,8 +363,19 @@
     await sleep(3400);
     check('a receiver that does not move its band is said to not have', asked.length === 1 && center_freq === middle2 && /did not move/.test($('#openwebrx-message-bubble').text()), [asked, $('#openwebrx-message-bubble').text()]);
 
+    // ---- the band is still somewhere its profile does not have it: the way back is the profile
+    check('however the band was moved, no profile is named', band_moved() && profileName() === '', [center_freq, profile_center_freq, profileName()]);
+    profilesAsked.length = 0;
+    profileList.value = currentprofile.toString();
+    profileList.dispatchEvent(new Event('change', {bubbles: true}));
+    check('the profile that was on can be chosen then, and the receiver is asked for it', profilesAsked.length === 1 && profilesAsked[0] === currentprofile.toString(), profilesAsked);
+
     // as it was: the page is told that the band is where the receiver has it
-    receiverSays({center_freq: centerWas, allow_center_freq_changes: canMove});
+    receiverSays({center_freq: centerWas, profile_center_freq: centerWas, allow_center_freq_changes: canMove});
+    await sleep(50);
+    check('with the band back where the profile has it, the profile is named again, and nothing else is in the list',
+        !band_moved() && profileName() === profileWas && profileList.value === currentprofile.toString() && !$(profileList).find('.openwebrx-no-profile').length,
+        [profileName(), profileWas, profileList.value]);
     ws.send = sending;
     await sleep(300);
     UI.toggleFree(freeWas);

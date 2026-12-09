@@ -278,6 +278,13 @@ class SdrSource(ABC):
             profile_name = self.getProfiles()[profile_id]["name"]
             self.logger.debug("activating profile \"%s\" for \"%s\"", profile_name, self.getName())
             self.profileCarousel.switch(profile_id)
+            # A band that a listener has moved is put back to where the profile has it. Switching
+            # does that only where the two profiles differ in it: not for the profile that is
+            # active already, which is how a listener asks for the band back, nor for another
+            # one that happens to have the same.
+            center = self.getProfileCenterFreq()
+            if center is not None and self.props["center_freq"] != center:
+                self.setCenterFreq(center)
             # a gain that was set while listening was set for what the old profile receives
             self.resetGain()
             self.reportProfileChange()
@@ -286,6 +293,12 @@ class SdrSource(ABC):
 
     def setCenterFreq(self, frequency):
         self.props["center_freq"] = frequency
+
+    def getProfileCenterFreq(self):
+        """Where the active profile has the band, wherever a listener has moved it to since."""
+        if "center_freq" in self.profileCarousel:
+            return self.profileCarousel["center_freq"]
+        return None
 
     def getGainStages(self) -> list:
         """The amplifiers of this device that can be set one by one, with the values they take."""

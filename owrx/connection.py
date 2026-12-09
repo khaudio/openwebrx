@@ -315,6 +315,10 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 config["sdr_id"] = self.sdr.getId()
                 # what a page needs to offer the gain of this device for setting
                 config["gain_stages"] = [stage.__dict__() for stage in self.sdr.getGainStages()]
+            if (changes is None or "profile_id" in changes or "center_freq" in changes) and self.sdr is not None:
+                # Where the profile has the band. A page that is told another center knows by this
+                # that the band has been moved, by whomever, and is not the profile's any more.
+                config["profile_center_freq"] = self.sdr.getProfileCenterFreq()
             self.write_config(config)
 
         def sendBookmarks(*args):
