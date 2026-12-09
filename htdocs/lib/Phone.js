@@ -379,13 +379,41 @@ Phone.band = {
         free_redraw();
     },
 
-    // Wider or narrower by a step, about the middle of what is seen. Not by the page's own way of
-    // zooming about a place: that asks the waterfall how wide it is, in whole pixels, and with
-    // every step the middle is a little further from where it was.
+    // Wider or narrower by a step, about what is tuned to: that is what somebody who listens
+    // looks at. It was about the middle of what is seen, as a map's buttons have it, and a map
+    // has nothing that is listened to. What is tuned to stays where it is on the screen, so that
+    // nothing jumps as it gets wider or narrower; where it is not seen at all, or nothing is
+    // tuned to, the middle of what is seen stays in the middle, as before. This is KiwiSDR's way.
+    // A zoom never moves the band, which is everybody's: near an edge of the band what is seen
+    // stops at the edge, and what is tuned to moves on the screen with it.
     zoom: function(out) {
-        var level = zoom_level + (out ? -1 : 1);
-        if (level < 0 || level > zoom_levels.length - 1) return;
-        this.showAt(level, this.middle(), UI.movesBand());
+        this.zoomTo(zoom_level + (out ? -1 : 1));
+    },
+
+    zoomTo: function(level) {
+        if (level < 0 || level > zoom_levels.length - 1 || level === zoom_level) return;
+        var seen = get_visible_freq_range();
+        var tuned = this.tuned();
+        var hz = tuned === null ? null : center_freq + tuned;
+        if (!seen || !seen.bw || hz === null || hz < seen.start || hz > seen.end) {
+            // not seen: about the middle of what is seen
+            this.showAt(level, this.middle(), false);
+            return;
+        }
+        // Where it is on the screen now is where it stays. What is seen is kept inside the band
+        // by what works out where the view begins (zoom_calc), not here.
+        zoom_level = level;
+        zoom_center_rel = tuned;
+        zoom_center_where = (hz - seen.start) / seen.bw;
+        free_to(0);
+        free_redraw();
+    },
+
+    // what is tuned to, in Hz from the middle of the band, or null
+    tuned: function() {
+        var demodulator = UI.getDemodulator();
+        var offset = demodulator ? demodulator.get_offset_frequency() : null;
+        return typeof(offset) === 'number' && isFinite(offset) ? offset : null;
     },
 
     // What is seen at one of the widths the page has, with its middle at a place of the band, in
@@ -1476,10 +1504,11 @@ Phone.touches = function() {
     // ---- Display
     $body.on('click', '[data-zoom]', function() {
         var what = this.getAttribute('data-zoom');
-        if (what === 'in') zoomInOneStep();
-        else if (what === 'out') zoomOutOneStep();
+        // as the buttons of the bar do it: with what is tuned to in the middle
+        if (what === 'in') Phone.band.zoom(false);
+        else if (what === 'out') Phone.band.zoom(true);
         else if (what === 'all') zoomOutTotal();
-        else zoomInTotal();
+        else Phone.band.zoomTo(zoom_levels.length - 1);
     });
     $body.on('change', '#ph-overview-checkbox', function() { Phone.band.set(this.checked); });
     $body.on('click', '[data-levels]', function() {

@@ -718,9 +718,59 @@
     press(document.querySelector('.ph-overview-row [data-view=in]'));
     press(document.querySelector('.ph-overview-row [data-view=in]'));
     var narrow = view();
-    check('the button at its end shows less of the band, about the same middle',
-        zoom_level === 3 && narrow[1] - narrow[0] < all0[1] - all0[0] && Math.abs((narrow[0] + narrow[1]) - (all0[0] + all0[1])) < 2000, [zoom_level, all0, narrow]);
     perPixel = (narrow[1] - narrow[0]) / window.innerWidth;
+    // where what is tuned to is on the screen: that is where it stays while it is seen
+    var tunedHz = function() { return center_freq + UI.getDemodulator().get_offset_frequency(); };
+    var where = function(seen) { return (tunedHz() - seen[0]) / (seen[1] - seen[0]); };
+    var withinBand = function(seen) {
+        return seen[0] >= center_freq - bandwidth / 2 - 1 && seen[1] <= center_freq + bandwidth / 2 + 1;
+    };
+    var twoPixels = 2 / window.innerWidth;
+    var wasAt = where(all0);
+    check('the button at its end shows less of the band, with what is tuned to where it was on the screen',
+        zoom_level === 3 && narrow[1] - narrow[0] < all0[1] - all0[0] && withinBand(narrow)
+            && Math.abs(where(narrow) - wasAt) < twoPixels, [zoom_level, all0, narrow, wasAt, where(narrow)]);
+    press(document.querySelector('.ph-overview-row [data-view=out]'));
+    check('and so does the one that shows more', zoom_level === 2 && Math.abs(where(view()) - wasAt) < twoPixels, [view(), wasAt, where(view())]);
+    // moved away from what is tuned to, so that it is not seen any more: the middle of what is seen stays
+    var tunedThen = tunedHz();
+    var seenThen = view();
+    Phone.band.setView(tunedThen - center_freq + (tunedThen > center_freq ? -1 : 1) * (seenThen[1] - seenThen[0]) * 1.5);
+    var away = view();
+    var middleAway = (away[0] + away[1]) / 2;
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    var back = view();
+    check('what is tuned to not seen at all, the middle of what is seen stays in the middle',
+        (tunedThen < away[0] || tunedThen > away[1]) && zoom_level === 3 && Math.abs((back[0] + back[1]) / 2 - middleAway) < 2 * perPixel,
+        [away, back, middleAway]);
+    // near an edge of the band there is no room to keep it where it was: what is seen stops at the
+    // edge, what is tuned to moves on the screen with it, and the band is not moved
+    var nearEdge = Math.round((center_freq + bandwidth * 0.44) / 1000) * 1000;
+    UI.setFrequency(nearEdge, false);
+    var deep = Math.min(6, zoom_levels.length - 1);
+    zoom_set(deep);
+    Phone.band.setView(nearEdge - center_freq);
+    var atDeep = where(view());
+    press(document.querySelector('.ph-overview-row [data-view=out]'));
+    press(document.querySelector('.ph-overview-row [data-view=out]'));
+    var atEdge = view();
+    check('near an edge of the band, what is seen stops at the edge, with what is tuned to in it, and the band is not moved',
+        zoom_level === deep - 2 && withinBand(atEdge) && Math.abs(atEdge[1] - (center_freq + bandwidth / 2)) < 2
+            && nearEdge >= atEdge[0] && nearEdge <= atEdge[1] && where(atEdge) !== atDeep && free_shift === 0 && !free_asked,
+        [atEdge, nearEdge, center_freq + bandwidth / 2, atDeep, where(atEdge), free_shift]);
+    UI.setFrequency(tunedThen, false);
+    // the buttons of Display do it the same way
+    zoom_set(1);
+    var beforeDisplay = view();
+    var atDisplay = where(beforeDisplay);
+    $('.ph-page [data-zoom=in]').first().click();
+    check('the zoom of the page Display does it the same way',
+        zoom_level === 2 && Math.abs(where(view()) - atDisplay) < twoPixels, [beforeDisplay, view(), atDisplay, where(view())]);
+    zoom_set(0);
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    narrow = view();
     slide(280, 200);
     check('a finger on the scale carried on moves the band by as much as it moves', Math.abs(view()[0] - narrow[0] - 80 * perPixel) < 2 * perPixel, [view()[0] - narrow[0], 80 * perPixel]);
     var zoomBefore = zoom_level;

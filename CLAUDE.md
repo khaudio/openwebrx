@@ -197,7 +197,13 @@ installation. The page is plain JavaScript and CSS without a build step.
   - A bar for all of the band ("Overview" on the page Display; `Phone.band.set`) has what is seen
     marked on it, the bookmarks as lines along it, what is tuned to, and a button at each end for
     wider and narrower. It says how much there is to either side, and is moved itself from
-    anywhere on it. It is under whatever is shown of the band (the waterfall, the spectrum by
+    anywhere on it. Its buttons, and those of the zoom on the page Display, zoom about what is
+    tuned to, which stays where it is on the screen, and never move the band (`Phone.band.zoomTo`,
+    KiwiSDR's way, which the owner chose): they zoomed about the middle of what was seen, as a
+    map's do, and a map has nothing that is listened to. Where what is tuned to is not seen, or
+    nothing is, the middle of what is seen stays in the middle. Near an edge of the band what is
+    seen stops at the edge, and what is tuned to moves on the screen with it. A pinch zooms about
+    the fingers. It is under whatever is shown of the band (the waterfall, the spectrum by
     itself, the scale carried on) and over the controls, unless somebody switches it off, which
     their browser keeps. Off is off: with nothing shown, the scale carried on is still there.
     Behind controls that take all of the page it is not there, as the scale is not.
