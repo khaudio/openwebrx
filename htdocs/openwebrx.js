@@ -975,10 +975,15 @@ function free_arrived(new_center) {
 }
 
 
+// Where a place on the screen is, as a share of what is seen: that is what zoom_center_where is.
+// From the left of the window, as zoom_at counts it, not from the canvases.
 function zoom_center_where_calc(screenposX) {
     return screenposX / waterfallWidth();
 }
 
+// Where a pointer is, in pixels from the left of the canvases, which are as wide as all of the
+// band: that is what says which frequency is under it (UI.getFrequency divides by their width).
+// This is the other of the two ways the page counts along the band; zoom_at has the one.
 function get_relative_x(evt) {
     var relativeX = evt.offsetX || evt.layerX;
 
@@ -1073,9 +1078,12 @@ function zoom_set(level) {
 }
 
 // Zoom to a level and keep the frequency that is under a place on the screen under it: what a
-// pinch means. `screenposX` is pixels from the left of what shows the band, as the wheel counts
-// them. `zoom_set` instead puts what is tuned to where it lies in all of the band, which fetches
-// the view back to it from wherever it was taken: a pinch is for looking elsewhere.
+// pinch means. `screenposX` is pixels from the left of the window, which is where the band begins
+// on the screen (waterfallWidth is the width of the body), so a finger's own clientX is it. It is
+// not counted from the canvases: those are as wide as all of the band and lie to the left of the
+// window once anything is zoomed in. `zoom_set` instead puts what is tuned to where it lies in all
+// of the band, which fetches the view back to it from wherever it was taken: a pinch is for
+// looking elsewhere.
 function zoom_at(level, screenposX) {
     if (!(level >= 0 && level <= zoom_levels.length - 1)) return;
     level = parseInt(level);

@@ -551,6 +551,14 @@ the air, what is not done. In short:
   moved, the canvases of the waterfall that were drawn before lie to the side, and a tap there tuned
   to where that canvas had been. Count from what the position means something in: the container,
   `clientX` less its left edge.
+- There are two such things, and they are not the same one. Which frequency is under a pointer is
+  counted from the left of the canvases, which are as wide as all of the band (`get_relative_x`,
+  `UI.getFrequency`). Where on the screen a zoom holds something still is counted from the left of
+  the window, which is where the band begins on the screen (`zoom_at`, `zoom_center_where_calc`,
+  `waterfallWidth`, the width of the body). Once anything is zoomed in the canvases begin to the
+  left of the window: measured on the receiver at level 5 of 13, a thousand pixels to the left of
+  it. Taking the one for the other reads as a bug in the other direction, and the fix for it would
+  have made the pinch zoom about a place three screens to the right.
 - A fader that counts its stops from its least value puts every stop off the grid of its step when
   the least is not on it: 8 kHz came out as 8.1 once the step was 250.
 
