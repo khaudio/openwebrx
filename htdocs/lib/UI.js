@@ -21,6 +21,8 @@ UI.cwOffset = null;
 UI.opacityBump = false;
 UI.opBumped = null;
 UI.waterfall = true;
+UI.free = false;
+UI.bandMoves = false;
 
 // Foldable UI sections and their initial states
 UI.sections = {
@@ -41,6 +43,7 @@ UI.loadSettings = function() {
     this.toggleWheelSwap(LS.has('ui_wheel')? LS.loadBool('ui_wheel') : false);
     this.toggleBandplan(LS.has('ui_bandplan')? LS.loadBool('ui_bandplan') : false);
     this.loadVisualization();
+    this.toggleFree(LS.has('ui_free')? LS.loadBool('ui_free') : false);
     this.setWfTheme(LS.has('wf_theme')? LS.loadStr('wf_theme') : 'default');
     this.setNR(LS.has('nr_threshold')? LS.loadInt('nr_threshold') : 0);
     this.toggleNR(LS.has('nr_enabled')? LS.loadBool('nr_enabled') : false);
@@ -529,6 +532,22 @@ UI.sendWaterfall = function() {
         'type': 'waterfall',
         'params': { 'on': this.wantsWaterfall() || this.wantsSpectrum() }
     }));
+};
+
+// Take the band along when the view is moved past an edge of it ("Free").
+// The band is the receiver's, so this moves it for everybody who listens,
+// and does so only where the receiver lets listeners move its band.
+UI.toggleFree = function(on) {
+    // If no argument given, toggle
+    if (typeof(on) === 'undefined') on = !this.free;
+
+    this.free = !!on;
+    LS.save('ui_free', this.free);
+};
+
+// Whether moving past an edge of the band takes the band along
+UI.movesBand = function() {
+    return this.free && this.bandMoves;
 };
 
 // Show or hide bandplan display

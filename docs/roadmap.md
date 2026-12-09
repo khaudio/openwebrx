@@ -40,6 +40,9 @@ change, and it was brought in with those changes:
   to move it or to scroll the page.
 - A theme is a handful of colours, and the themes of one colour are that colour in a few strengths.
 - A phone gets this layout by itself, a tablet and a desk the page they had. Anybody can choose.
+- "Free", next to what moves the band: what is seen can be moved past an edge of the band, and the
+  receiver follows when the finger lets go, the way a drag does in programs that have the SDR to
+  themselves. On the page of a desk nothing switches it on yet.
 
 Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
 on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.

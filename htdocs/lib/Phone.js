@@ -342,8 +342,10 @@ Phone.receiverPanel = function() {
             '<span class="ph-row-label">Band</span>' +
             '<button type="button" class="ph-key" data-jump="-1" aria-label="Move the band down">\u2212</button>' +
             '<button type="button" class="ph-key" data-jump="1" aria-label="Move the band up">+</button>' +
+            '<button type="button" class="ph-chip ph-free" title="Moving past an edge of the band takes the band along">Free</button>' +
         '</div>' +
-        '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens.</p>');
+        '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens. ' +
+        'With Free, so does moving past an edge of the band.</p>');
 
     // ---- Gain
     $gain.append($('#openwebrx-gain'));
@@ -669,6 +671,7 @@ Phone.touches = function() {
     $body.on('click', '.ph-key[data-jump]', function() {
         jumpBySteps(parseInt(this.getAttribute('data-jump')));
     });
+    $body.on('click', '.ph-free', function() { UI.toggleFree(); });
 
     // ---- Display
     $body.on('click', '[data-zoom]', function() {
@@ -871,6 +874,10 @@ Phone.follow = function() {
         $('.openwebrx-nr-toggle').toggleClass('on', !!UI.nrEnabled);
         var fader = Fader.of(document.getElementById('openwebrx-panel-nr'));
         if (fader) fader.sync();
+    });
+
+    after(UI, 'toggleFree', function() {
+        $('.ph-free').toggleClass('on', !!UI.free);
     });
 
     after(UI, 'showBubble', Phone.placeBubble);

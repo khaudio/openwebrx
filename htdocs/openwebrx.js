@@ -333,7 +333,7 @@ function get_visible_freq_range() {
     if (!bandwidth) return false;
     var fcalc = function (x) {
         var canvasWidth = waterfallWidth() * zoom_levels[zoom_level];
-        return Math.round(((-zoom_offset_px + x) / canvasWidth) * bandwidth) + (center_freq - bandwidth / 2);
+        return Math.round(((-zoom_offset_px + x) / canvasWidth) * bandwidth) + (center_freq - bandwidth / 2) + free_shift;
     };
     var out = {
         start: fcalc(0),
@@ -596,6 +596,7 @@ function touch_release_mouse() {
     }
     scale_canvas_drag_params.drag = false;
     scale_canvas_drag_params.mouse_down = false;
+    free_ask();
 }
 
 // Ends whatever the fingers were doing.
@@ -809,13 +810,24 @@ function canvas_mousemove(evt) {
             var deltaX = canvas_drag_last_x - evt.pageX;
             var dpx = range.hps * deltaX;
 
+            // What has been taken past an edge of the band comes back first
+            if (free_shift !== 0 && (dpx > 0) !== (free_shift > 0)) {
+                var back = Math.min(Math.abs(dpx), Math.abs(free_shift)) * (dpx > 0 ? 1 : -1);
+                free_shift += back;
+                dpx -= back;
+            }
+
             // The view must stay within the band. A move that would take it
             // past an edge ends at that edge, rather than not happening at all.
             var lowest = -bandwidth / 2 + waterfallWidth() * zoom_center_where * range.hps;
             var highest = bandwidth / 2 - waterfallWidth() * (1 - zoom_center_where) * range.hps;
+            var moved = zoom_center_rel;
             if (lowest <= highest) {
                 zoom_center_rel = Math.min(highest, Math.max(lowest, zoom_center_rel + dpx));
             }
+            // ...unless the band may be taken along: then what it had no
+            // room for is kept, and asked of the receiver when the drag ends
+            if (UI.movesBand()) free_past_edge(dpx - (zoom_center_rel - moved));
             resize_canvases(false);
             mkscale();
             bandplan.draw();
@@ -852,7 +864,114 @@ function canvas_mouseup(evt) {
 function canvas_end_drag() {
     canvas_container.style.cursor = "crosshair";
     canvas_mouse_down = false;
+    free_ask();
 }
+
+// Moving the view past an edge of the band, for whoever has that switched on
+// ("Free") on a receiver that lets listeners move its band. While something
+// is dragged, the page shows the view where it has been taken to: the scale
+// goes on, and where the receiver is not looking yet there is nothing. When
+// the drag ends, the receiver is asked to put its band around what is seen.
+// It is asked once, not all the way there: a new center is a new start for
+// what every listener hears.
+
+// How far the view has been taken past an edge of the band, in Hz
+var free_shift = 0;
+// What the receiver has been asked for and has not answered yet
+var free_asked = null;
+
+function free_past_edge(hz) {
+    // What is left of a move that the band had room for is not nothing
+    // exactly, as numbers go, and less than a hertz is not past the edge
+    if (!(Math.abs(hz) >= 1)) return;
+    // A band starts at nothing or above it
+    var least = bandwidth / 2 - center_freq;
+    free_shift = Math.max(Math.min(least, 0), free_shift + hz);
+}
+
+function free_to(hz) {
+    free_shift = 0;
+    free_past_edge(hz);
+}
+
+function free_redraw() {
+    resize_canvases(true);
+    mkscale();
+    bandplan.draw();
+    bookmarks.position();
+}
+
+function free_ask() {
+    if (Math.abs(free_shift) < 1) free_shift = 0;
+    if (free_shift === 0) return;
+    if (typeof(ws) === 'undefined' || !ws || ws.readyState !== 1) return free_forget();
+    // Around the middle of what is seen, so that there is room to move
+    // either way afterwards. To the kilohertz: what is tuned to is counted
+    // from there.
+    var target = Math.max(Math.round(get_visible_freq_range().center / 1000) * 1000, Math.ceil(bandwidth / 2));
+    // Too little to move for
+    if (target === center_freq) return free_forget();
+    // That is on its way already
+    if (free_asked && free_asked.frequency === target) return;
+    if (free_asked) clearTimeout(free_asked.timer);
+    var asked = free_asked = {
+        frequency: target,
+        answered: false,
+        // A receiver that does not move says nothing
+        timer: setTimeout(function() {
+            if (free_asked === asked) free_asked = null;
+            free_forget();
+            if (!asked.answered) UI.showBubble('The receiver did not move its band.');
+        }, 3000)
+    };
+    ws.send(JSON.stringify({
+        "type": "setfrequency", "params": { "frequency": target, "key": UI.getDemodulatorPanel().getMagicKey() }
+    }));
+    UI.toggleScanner(false);
+}
+
+function free_forget() {
+    if (free_shift === 0) return;
+    free_shift = 0;
+    free_redraw();
+}
+
+// The receiver has said where its band is, which is new_center from now on.
+// The waterfall that is drawn stays where its frequencies are. And if the
+// band was moved from here, what is seen stays what it was: the band has
+// moved under it.
+function free_arrived(new_center) {
+    if (typeof(center_freq) !== 'number' || !bandwidth || new_center === center_freq) return;
+    // What was drawn was of the band where it was. A new canvas takes what
+    // comes now.
+    var by = (new_center - center_freq) / bandwidth * 100;
+    canvases.forEach(function(c) {
+        c.openwebrx_left = (c.openwebrx_left || 0) - by;
+        c.style.left = c.openwebrx_left + '%';
+    });
+    if (canvases.length) canvas_actual_line = 0;
+
+    if (!free_asked) {
+        // Somebody else moved it, or a button did: the view goes with the band
+        free_shift = 0;
+        return;
+    }
+    free_asked.answered = true;
+    if (new_center === free_asked.frequency) {
+        clearTimeout(free_asked.timer);
+        free_asked = null;
+    }
+    var seen = get_visible_freq_range();
+    var half = Math.max(0, (bandwidth - seen.bw) / 2);
+    var rel = seen.center - new_center;
+    zoom_center_where = 0.5;
+    zoom_center_rel = Math.max(-half, Math.min(half, rel));
+    // A finger may have gone on since: that is asked for when it lets go.
+    // Less than the kilohertz the band is put to is nothing to ask for.
+    var left = rel - zoom_center_rel;
+    free_shift = Math.abs(left) <= 500 ? 0 : left;
+}
+
 
 function zoom_center_where_calc(screenposX) {
     return screenposX / waterfallWidth();
@@ -1025,8 +1144,12 @@ function on_ws_recv(evt) {
 
                         if ('samp_rate' in config)
                             bandwidth = config['samp_rate'];
-                        if ('center_freq' in config)
+                        if ('center_freq' in config) {
+                            free_arrived(config['center_freq']);
                             center_freq = config['center_freq'];
+                        }
+                        if ('allow_center_freq_changes' in config)
+                            UI.bandMoves = !!config['allow_center_freq_changes'];
                         if ('fft_size' in config) {
                             fft_size = config['fft_size'];
                             waterfall_clear();
@@ -1492,9 +1615,11 @@ function resize_canvases(zoom) {
     if (typeof zoom === "undefined") zoom = false;
     if (!zoom) mkzoomlevels();
     zoom_calc();
+    var width = waterfallWidth() * zoom_levels[zoom_level];
     $('#webrx-canvas-container').css({
-        width: waterfallWidth() * zoom_levels[zoom_level] + 'px',
-        left: zoom_offset_px + "px"
+        width: width + 'px',
+        // what has been taken past an edge of the band has nothing to show there
+        left: (zoom_offset_px - (bandwidth ? free_shift / bandwidth * width : 0)) + "px"
     });
 }
 

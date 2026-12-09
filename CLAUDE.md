@@ -178,6 +178,21 @@ installation. The page is plain JavaScript and CSS without a build step.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.
     The tests check both.
+- **Moving the band by moving past its edge** ("Free", next to what moves the band on the page Tune
+  of a phone; `UI.toggleFree`, the functions `free_...` in `openwebrx.js`). Where the receiver lets
+  listeners move its band, what is seen can be dragged past an edge of the band. While it is
+  dragged, the page shows it where it has been taken to (`free_shift`, which
+  `get_visible_freq_range` adds): the scale goes on, and where the receiver is not looking yet
+  there is nothing. When the finger lets go, the receiver is asked once for its band around the
+  middle of what is seen, so that there is room to move either way afterwards.
+  - Once, not all the way there: a new center is a new start of the demodulator for every listener,
+    and for everybody it moves what they see.
+  - When the receiver says where its band is, what is seen stays what it was if the move was asked
+    for from here, and the waterfall that is drawn stays where its frequencies are, whoever moved it
+    (`free_arrived`). What is tuned to stays if it is still in the band: the page tunes to the
+    frequency in its address, as it does after any move of the band.
+  - A receiver that does not move says nothing. The page waits three seconds, puts the view back
+    and says so.
 - **Panels at the start** (`index.html`). Chat and Status are closed until somebody opens them with
   their buttons at the top: on a phone they covered a good part of the waterfall. The chat, which is
   also the log, still opens by itself for an error or a chat message. Which panels are open is not
@@ -322,6 +337,9 @@ the air, what is not done. In short:
   rule without an id loses to that whatever else it names: look at what a thing measures in the page,
   not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is
   how this was learned.
+- What is left when a number is taken away from what it was added to is not nothing. A move that
+  the band had room for left a hundred-billionth of a hertz "past the edge", and the receiver was
+  asked to move its band for it. Compare with the least that matters, not with zero.
 - Something that opens has to be seen opening where it is looked at. Behind the dots of the last
   line that could be seen, the mixer opened below the page, and the touch seemed to do nothing.
 - A list (`select`) has a margin of its own. One that is as wide as a section that folds (which cuts
@@ -419,6 +437,9 @@ the air, what is not done. In short:
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 - `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
   log that ends early may not have ended: `grep -a`.
+- A script that replaces what stands between two places in a file takes with it everything that
+  has been put between them since. A file that still parses is not a file that still has its
+  functions: compare their names before and after.
 - To commit a part of what has changed in a file, write the file as it is to be after that commit
   and add that. Cutting the hunks out of a diff without context (`git apply --cached
   --unidiff-zero`) puts lines that are only added in the wrong place as soon as a hunk before them

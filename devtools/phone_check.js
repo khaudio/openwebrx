@@ -1,13 +1,15 @@
 // Checks, in a real page, the layout for phones (htdocs/lib/Phone.js, Fader.js): that the page is laid
 // out, that a fader does what a finger means, that what is touched is large enough to be touched, what
-// the switches for the waterfall and the spectrum do, and how a line of the mixer opens.
+// the switches for the waterfall and the spectrum do, how the band is moved past its edge ("Free"),
+// and how a line of the mixer opens.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
 //         --scale 2 --mobile --wait 10000 --eval "$(cat devtools/phone_check.js)"
 //
 // It tunes and sets the squelch of its own session and puts both back. It changes nothing for anybody
-// else: not the profile, not the gain. This is Chromium: what a finger means is worked out by our own
+// else: not the profile, not the gain, and not where the band is (what the page would ask of the
+// receiver for that is kept from it, and the page is told what a receiver would answer). This is Chromium: what a finger means is worked out by our own
 // code, which is what is checked here, and whether Safari then leaves the page alone is not.
 (async function() {
     var results = [];
@@ -182,6 +184,82 @@
         check('its name is shown under the scale, not over the bookmarks there', bubble.top >= scale.bottom, [bubble.top, scale.bottom]);
     }
 
+    // ---- moving the band, and past its edge. The receiver is not asked anything here: what the
+    // page would ask of it is kept from it, and what it would answer is said to the page in its place.
+    var view = function() { var s = get_visible_freq_range(); return [Math.round(s.start), Math.round(s.end)]; };
+    var fingerY = 0;
+    var touched = 200;
+    // fingers on what the band is moved by: the waterfall, or what stands in for it
+    var fingers = function(type, points) {
+        var list = points.map(function(p) {
+            return new Touch({identifier: p[0], target: canvas_container, clientX: p[1], clientY: fingerY, pageX: p[1], pageY: fingerY, screenX: p[1], screenY: fingerY});
+        });
+        var down = type === 'touchend' ? [] : list;
+        canvas_container.dispatchEvent(new TouchEvent(type, {touches: down, targetTouches: down, changedTouches: list, bubbles: true, cancelable: true}));
+    };
+    var slide = function(from, to, hold) {
+        touched++;
+        fingers('touchstart', [[touched, from]]);
+        for (var n = 1; n <= 8; n++) fingers('touchmove', [[touched, from + (to - from) * n / 8]]);
+        if (!hold) fingers('touchend', [[touched, to]]);
+    };
+    var asked = [];
+    var sending = ws.send;
+    ws.send = function(m) {
+        if (typeof(m) === 'string' && m.indexOf('"setfrequency"') >= 0) { asked.push(JSON.parse(m).params.frequency); return; }
+        return sending.call(ws, m);
+    };
+    var receiverSays = function(config) { on_ws_recv({data: JSON.stringify({type: 'config', value: config})}); };
+    var centerWas = center_freq;
+    var canMove = UI.bandMoves;
+    var freeWas = UI.free;
+    var zoomWas = zoom_level;
+    var shownWas = [UI.waterfall, UI.spectrum];
+    UI.setVisualization(true, false);
+    UI.toggleFree(false);
+    Phone.setDetent('half', false);
+    $('.ph-tabs [data-page=tune]').click();
+    receiverSays({allow_center_freq_changes: true});
+    await sleep(400);
+    var waterfall = document.getElementById('webrx-canvas-background').getBoundingClientRect();
+    fingerY = waterfall.top + waterfall.height / 2;
+    check('where the receiver lets its band be moved, Tune has the button Free next to what moves it',
+        $('.ph-free').is(':visible') && size($('.ph-free')[0]).h >= 32 && !$('.ph-free').hasClass('on'));
+    zoom_set(3);
+    // to the upper edge of the band
+    for (var e = 0; e < 12; e++) slide(340, 40);
+    var here = view();
+    var perPixel = (here[1] - here[0]) / window.innerWidth;
+    check('a finger moves what is seen up to the edge of the band', here[1] === Math.round(center_freq + bandwidth / 2), [here, center_freq + bandwidth / 2]);
+    slide(300, 150);
+    check('without Free, the edge of the band is where it stops', view().join() === here.join() && free_shift === 0 && asked.length === 0, [view(), free_shift, asked]);
+    $('.ph-free').click();
+    check('Free is switched on by its button, and says so', UI.free && UI.movesBand() && $('.ph-free').hasClass('on'));
+    slide(300, 150, true);
+    var held = view();
+    check('with Free, the scale goes on past the edge under the finger, and the receiver is not asked yet',
+        Math.abs(held[0] - here[0] - 150 * perPixel) < 2 * perPixel && asked.length === 0, [held[0] - here[0], 150 * perPixel, asked]);
+    fingers('touchend', [[touched, 150]]);
+    var middle = Math.round((held[0] + held[1]) / 2);
+    check('let go, the receiver is asked once, for its band around what is seen', asked.length === 1 && Math.abs(asked[0] - middle) <= 500, [asked, middle]);
+    var lines = function() { return document.querySelectorAll('#webrx-canvas-container canvas').length; };
+    var drawnBefore = lines();
+    receiverSays({center_freq: asked[0]});
+    check('when the band has moved, what is seen is what it was', center_freq === asked[0] && free_shift === 0 && Math.abs(view()[0] - held[0]) <= 1 && Math.abs(view()[1] - held[1]) <= 1, [view(), held, free_shift]);
+    var moved = Array.prototype.map.call(document.querySelectorAll('#webrx-canvas-container canvas'), function(c) { return parseFloat(c.style.left) || 0; });
+    check('and the waterfall that was drawn has gone with its frequencies', drawnBefore === 0 || moved.some(function(left) { return Math.abs(left + (asked[0] - centerWas) / bandwidth * 100) < 0.01; }), moved);
+    slide(150, 300);
+    check('moved back inside the band, the receiver is not asked again', asked.length === 1 && free_shift === 0, [asked, free_shift]);
+    await sleep(200);
+    // as it was: the page is told that the band is where the receiver has it
+    receiverSays({center_freq: centerWas, allow_center_freq_changes: canMove});
+    ws.send = sending;
+    await sleep(300);
+    UI.toggleFree(freeWas);
+    zoom_set(zoomWas);
+    UI.setVisualization(shownWas[0], shownWas[1]);
+    check('and the page is back where the receiver is', center_freq === centerWas && free_shift === 0, [center_freq, centerWas]);
+
     // ---- the waterfall and the spectrum, and the one switch over both
     var said = [];
     var realSend = ws.send.bind(ws);
@@ -190,7 +268,6 @@
         return realSend(m);
     };
     var wanted = [UI.waterfall, UI.spectrum];
-    var lines = function() { return document.querySelectorAll('#webrx-canvas-container canvas').length; };
     var tall = function(what) {
         var el = document.getElementById(what) || document.querySelector(what);
         return Math.round(el.getBoundingClientRect().height);
