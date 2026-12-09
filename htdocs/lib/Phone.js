@@ -140,7 +140,7 @@ var Phone = {
 
     // -72 dB, with a minus that is one
     dB: function(value) {
-        return (value < 0 ? '−' + Math.abs(value) : String(value)) + ' dB';
+        return (value < 0 ? '\u2212' + Math.abs(value) : String(value)) + ' dB';
     },
 
     say: function(text) {
@@ -220,7 +220,7 @@ Phone.shell = function() {
         '<div class="ph-top">' +
             '<div class="ph-now">' +
                 '<button type="button" class="ph-freq" aria-label="Frequency. Touch to enter one.">' +
-                    '<span class="ph-freq-n">–</span><span class="ph-freq-u">MHz</span>' +
+                    '<span class="ph-freq-n">\u2013</span><span class="ph-freq-u">MHz</span>' +
                 '</button>' +
                 '<div class="ph-sub"><span class="ph-mode"></span><span class="ph-level"></span></div>' +
             '</div>' +
@@ -331,7 +331,7 @@ Phone.receiverPanel = function() {
     $tune.append(
         '<div class="ph-row ph-step-row">' +
             '<span class="ph-row-label">Step</span>' +
-            '<button type="button" class="ph-key" data-steps="-1" aria-label="One step down">−</button>' +
+            '<button type="button" class="ph-key" data-steps="-1" aria-label="One step down">\u2212</button>' +
             '<span class="ph-select ph-step-select"></span>' +
             '<button type="button" class="ph-key" data-steps="1" aria-label="One step up">+</button>' +
         '</div>');
@@ -340,14 +340,14 @@ Phone.receiverPanel = function() {
     $tune.append(
         '<div class="ph-row ph-band-row" hidden>' +
             '<span class="ph-row-label">Band</span>' +
-            '<button type="button" class="ph-key" data-jump="-1" aria-label="Move the band down">−</button>' +
+            '<button type="button" class="ph-key" data-jump="-1" aria-label="Move the band down">\u2212</button>' +
             '<button type="button" class="ph-key" data-jump="1" aria-label="Move the band up">+</button>' +
         '</div>' +
         '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens.</p>');
 
     // ---- Gain
     $gain.append(
-        '<p class="ph-hint ph-gain-hint">The gain is the receiver’s: what is set here is set for everybody who listens.</p>');
+        '<p class="ph-hint ph-gain-hint">The gain is the receiver\u2019s: what is set here is set for everybody who listens.</p>');
     $gain.append($('#openwebrx-gain'));
     $gain.append(
         '<p class="ph-empty ph-gain-none">This receiver does not let listeners set its gain. ' +
@@ -361,7 +361,7 @@ Phone.receiverPanel = function() {
         'get its room. The scanner needs it.</p>' +
         '<div class="ph-row">' +
             '<span class="ph-row-label">Zoom</span>' +
-            '<button type="button" class="ph-key" data-zoom="out" aria-label="Zoom out">−</button>' +
+            '<button type="button" class="ph-key" data-zoom="out" aria-label="Zoom out">\u2212</button>' +
             '<button type="button" class="ph-key" data-zoom="in" aria-label="Zoom in">+</button>' +
             '<button type="button" class="ph-chip" data-zoom="all">All</button>' +
             '<button type="button" class="ph-chip" data-zoom="max">Max</button>' +
@@ -452,7 +452,7 @@ Phone.enhance = function(root) {
 // ------------------------------------------------------------------ bookmarks, as a list
 
 Phone.frequencyText = function(hz) {
-    if (!hz || isNaN(hz)) return {n: '–', u: 'MHz'};
+    if (!hz || isNaN(hz)) return {n: '\u2013', u: 'MHz'};
     var unit = hz < 1e6 ? 'kHz' : 'MHz';
     var text = (hz / (hz < 1e6 ? 1e3 : 1e6)).toFixed(hz < 1e6 ? 3 : 6);
     // down to the kilohertz at least, and further as far as there is something to say
@@ -563,7 +563,7 @@ Phone.keypad = {
     build: function() {
         var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(function(key) {
             return '<button type="button" data-key="' + key + '"' + (key === 'back' ? ' aria-label="Delete"' : '') + '>' +
-                (key === 'back' ? '⌫' : key) + '</button>';
+                (key === 'back' ? '\u232b' : key) + '</button>';
         }).join('');
         this.$el = $(
             '<div class="ph-keypad" hidden><div class="ph-keypad-sheet">' +
@@ -701,7 +701,7 @@ Phone.touches = function() {
         if (!b) return;
         if (this.getAttribute('data-bm') === 'edit') {
             bookmarks.showEditDialog(b);
-        } else if (window.confirm('Delete the bookmark “' + b.name + '”?')) {
+        } else if (window.confirm('Delete the bookmark \u201c' + b.name + '\u201d?')) {
             bookmarks.localBookmarks.deleteBookmark(b);
             bookmarks.loadLocalBookmarks();
         }

@@ -73,7 +73,7 @@ Fader.prototype.build = function() {
             '<span class="ph-fader-label"></span><span class="ph-fader-tools"></span><span class="ph-fader-value"></span>' +
         '</div>' +
         '<div class="ph-fader-row">' +
-            '<button type="button" class="ph-nudge" data-dir="-1" aria-label="One step down">−</button>' +
+            '<button type="button" class="ph-nudge" data-dir="-1" aria-label="One step down">\u2212</button>' +
             '<div class="ph-fader-bar" role="slider" tabindex="0">' +
                 '<div class="ph-fader-fill"></div>' +
                 '<div class="ph-fader-meter"></div>' +
