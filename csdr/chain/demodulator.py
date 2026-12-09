@@ -15,6 +15,26 @@ class FixedIfSampleRateChain(ABC):
         pass
 
 
+class WideIfChain(ABC):
+    """
+    A demodulator that can take its channel at more samples per second than the audio it puts out,
+    so that its filter can be wider than the audio rate allows (at 12000 per second, 12 kHz). It is
+    brought down to the audio rate right after it has demodulated, inside itself, so that what comes
+    after (its AGC, and the listener's audio) runs at the rate it runs at otherwise: an AGC counts
+    its times in samples. It is told the rate of its audio as any demodulator is (setSampleRate), and
+    whether to take its channel wider (setWide). Only where nothing else takes the channel at the
+    audio rate: a decoder on top of it does.
+    """
+    IF_FACTOR = 2
+
+    def getIfSampleRate(self, audioRate: int) -> int:
+        return audioRate * self.IF_FACTOR
+
+    @abstractmethod
+    def setWide(self, wide: bool) -> None:
+        pass
+
+
 class DialFrequencyReceiver(ABC):
     @abstractmethod
     def setDialFrequency(self, frequency: int) -> None:

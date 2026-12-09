@@ -25,6 +25,12 @@ function Filter(demodulator) {
         case 'ism':
             max_bw = 600000;
             break;
+        case 'nfm': case 'am':
+            // Taken at twice the audio rate where no decoder reads its audio (NFm and Am are a
+            // WideIfChain on the server): FM voice with 5 kHz deviation is 16 to 20 kHz wide, and a
+            // broadcast station on medium wave 20 kHz.
+            max_bw = parseInt(audioEngine.getOutputRate() / (mod2 ? 2 : 1));
+            break;
         default:
             max_bw = parseInt(audioEngine.getOutputRate() / 2);
             break;

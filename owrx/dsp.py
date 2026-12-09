@@ -6,7 +6,7 @@ from owrx.rigcontrol import RigControl
 from csdr.chain import Chain
 from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, HdAudio, HdStereo, \
     SecondaryDemodulator, DialFrequencyReceiver, MetaProvider, SlotFilterChain, SecondarySelectorChain, TunerUser, \
-    ChannelScanUser, WidebandUser, \
+    ChannelScanUser, WidebandUser, WideIfChain, \
     DeemphasisTauChain, DemodulatorError, RdsChain, AudioServiceSelector
 from csdr.chain.selector import Selector, SecondarySelector
 from csdr.chain.clientaudio import ClientAudioChain
@@ -56,6 +56,12 @@ class ClientDemodulatorChain(Chain):
         self.audioBuffer = None
         self.demodulator = demod
         self.secondaryDemodulator = None
+        # a demodulator that takes its channel wider does so from the start (WideIfChain): the
+        # first one of a connection is not set as later ones are
+        if self._wideIf():
+            self.selector.setOutputRate(demod.getIfSampleRate(outputRate))
+            demod.setSampleRate(outputRate)
+            self._updateWide()
         self.centerFrequency = None
         self.frequencyOffset = None
         self.wfmDeemphasisTau = 50e-6
@@ -133,6 +139,7 @@ class ClientDemodulatorChain(Chain):
 
         clientRate = self._getClientAudioInputRate()
         self.demodulator.setSampleRate(clientRate)
+        self._updateWide()
 
         if isinstance(self.demodulator, DeemphasisTauChain):
             self.demodulator.setDeemphasisTau(self.wfmDeemphasisTau)
@@ -173,6 +180,15 @@ class ClientDemodulatorChain(Chain):
 
         self.setSecondaryDemodulator(None)
 
+    def _wideIf(self) -> bool:
+        # a demodulator that may take its channel wider than its audio, with nothing on top of it
+        # that takes the channel at the audio rate
+        return isinstance(self.demodulator, WideIfChain) and self.secondaryDemodulator is None
+
+    def _updateWide(self) -> None:
+        if isinstance(self.demodulator, WideIfChain):
+            self.demodulator.setWide(self._wideIf())
+
     def _getSelectorOutputRate(self):
         if isinstance(self.demodulator, FixedIfSampleRateChain):
             return self.demodulator.getFixedIfSampleRate()
@@ -180,6 +196,8 @@ class ClientDemodulatorChain(Chain):
             if isinstance(self.demodulator, FixedAudioRateChain) and self.demodulator.getFixedAudioRate() != self.secondaryDemodulator.getFixedAudioRate():
                 raise ValueError("secondary and primary demodulator chain audio rates do not match!")
             return self.secondaryDemodulator.getFixedAudioRate()
+        elif self._wideIf():
+            return self.demodulator.getIfSampleRate(self.outputRate)
         else:
             return self.hdOutputRate if isinstance(self.demodulator, HdAudio) else self.outputRate
 
@@ -207,6 +225,7 @@ class ClientDemodulatorChain(Chain):
         self.clientAudioChain.setInputRate(clientRate)
         if self.demodulator is not None:
             self.demodulator.setSampleRate(clientRate)
+            self._updateWide()
 
         self._updateDialFrequency()
         self._syncSquelch()
@@ -337,8 +356,12 @@ class ClientDemodulatorChain(Chain):
 
     def _updateDemodulatorOutputRate(self, outputRate):
         if not isinstance(self.demodulator, FixedIfSampleRateChain):
-            self.selector.setOutputRate(outputRate)
+            # what the channel is taken at follows the audio rate, and is a multiple of it where
+            # the demodulator takes its channel wider (WideIfChain)
+            rate = self.demodulator.getIfSampleRate(outputRate) if self._wideIf() else outputRate
+            self.selector.setOutputRate(rate)
             self.demodulator.setSampleRate(outputRate)
+            self._updateWide()
             if self.secondaryDemodulator is not None:
                 self.secondaryDemodulator.setSampleRate(outputRate)
         if not isinstance(self.demodulator, FixedAudioRateChain):

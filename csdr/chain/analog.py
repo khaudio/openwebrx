@@ -1,16 +1,20 @@
 from csdr.chain.demodulator import BaseDemodulatorChain, FixedIfSampleRateChain, HdAudio, \
-    HdStereo, FixedAudioRateChain, DeemphasisTauChain, MetaProvider, RdsChain
+    HdStereo, FixedAudioRateChain, DeemphasisTauChain, MetaProvider, RdsChain, WideIfChain
 from pycsdr.modules import AmDemod, DcBlock, FmDemod, BCFmDemod, Limit, NfmDeemphasis, \
     Agc, Afc, WfmDeemphasis, FractionalDecimator, StereoFractionalDecimator, RealPart, \
-    Writer, Buffer
+    Writer, Buffer, AudioResampler
 from pycsdr.types import Format, AgcProfile
 from csdr.chain.toolbox import RdsDemodulator
 from typing import Optional
 from owrx.feature import FeatureDetector
 
 
-class Am(BaseDemodulatorChain):
+class Am(BaseDemodulatorChain, WideIfChain):
+    # Wide, so that a filter can be as wide as a broadcast station on medium wave, which carries
+    # audio to 10 kHz either side of its carrier. What AmDemod puts out does not depend on the rate.
     def __init__(self, agcProfile: AgcProfile = AgcProfile.SLOW):
+        self.sampleRate = None
+        self.wide = False
         agc = Agc(Format.FLOAT)
         agc.setProfile(agcProfile)
         agc.setInitialGain(200)
@@ -21,26 +25,79 @@ class Am(BaseDemodulatorChain):
         ]
         super().__init__(workers)
 
+    def _down(self):
+        return AudioResampler(Format.FLOAT, self.getIfSampleRate(self.sampleRate), self.sampleRate)
 
-class NFm(BaseDemodulatorChain):
+    def setSampleRate(self, sampleRate: int) -> None:
+        if sampleRate == self.sampleRate:
+            return
+        known = self.sampleRate is not None
+        self.sampleRate = sampleRate
+        if self.wide:
+            if known:
+                self.replace(1, self._down())
+            else:
+                self.insert(1, self._down())
+
+    def setWide(self, wide: bool) -> None:
+        if wide == self.wide:
+            return
+        self.wide = wide
+        if self.sampleRate is None:
+            # what brings it down is put in when it is known to what
+            return
+        if wide:
+            self.insert(1, self._down())
+        else:
+            self.remove(1)
+
+
+class NFm(BaseDemodulatorChain, WideIfChain):
+    # Wide, so that a filter can be as wide as FM voice with 5 kHz deviation (GMRS, marine, amateur
+    # FM in the Americas, the weather radio), which is 16 to 20 kHz wide. At the audio rate its
+    # peaks were cut off.
+    MAX_GAIN = 3
+
     def __init__(self, sampleRate: int, agcProfile: AgcProfile = AgcProfile.SLOW):
         self.sampleRate = sampleRate
-        agc = Agc(Format.FLOAT)
-        agc.setProfile(agcProfile)
-        agc.setMaxGain(3)
+        self.wide = False
+        self.agc = Agc(Format.FLOAT)
+        self.agc.setProfile(agcProfile)
+        self.agc.setMaxGain(self.MAX_GAIN)
         workers = [
             FmDemod(),
             Limit(Format.FLOAT),
             NfmDeemphasis(sampleRate),
-            agc,
+            self.agc,
         ]
         super().__init__(workers)
+
+    def _down(self):
+        return AudioResampler(Format.FLOAT, self.getIfSampleRate(self.sampleRate), self.sampleRate)
 
     def setSampleRate(self, sampleRate: int) -> None:
         if sampleRate == self.sampleRate:
             return
         self.sampleRate = sampleRate
-        self.replace(2, NfmDeemphasis(sampleRate))
+        if self.wide:
+            self.replace(2, self._down())
+            self.replace(3, NfmDeemphasis(sampleRate))
+        else:
+            self.replace(2, NfmDeemphasis(sampleRate))
+
+    def setWide(self, wide: bool) -> None:
+        if wide == self.wide:
+            return
+        self.wide = wide
+        if wide:
+            self.insert(2, self._down())
+        else:
+            self.remove(2)
+        # FmDemod puts out how far the phase turned in a sample, which is half as far at twice the
+        # rate: the AGC makes up for it, with as much more gain to go to and to start from
+        factor = self.IF_FACTOR if wide else 1
+        self.agc.setMaxGain(self.MAX_GAIN * factor)
+        self.agc.setInitialGain(factor)
 
 
 class BaseWFm(BaseDemodulatorChain, FixedIfSampleRateChain, DeemphasisTauChain, MetaProvider, RdsChain):
