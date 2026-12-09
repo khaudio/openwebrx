@@ -317,6 +317,83 @@ sample rate and to know which ones its device takes.
 
 **Not built:** typing a width; shifting the passband without changing its width.
 
+### Bookmarks that lie over each other on the scale (2026-12-09)
+
+**Asked:** "Think upon ways to improve the overlapping bookmarks in the spectral view."
+
+**The numbers:** a flag is 60 to 70 pixels wide, so four or five fit side by side on a phone. With all
+of a band of 10 MHz in sight, a block of channels 12.5 kHz apart is a pixel or two per channel. Thirty
+flags lay in one place, and the one on top could be read and touched. Neighbours of such a block
+stand apart only when the view is some hundred times narrower, so for most of the way no arrangement
+of single flags can show them.
+
+**Weighed:** (A) flags that would touch become one, with a count; a touch shows more of that part.
+(B) Rows: what does not fit goes into a second and a third row. (C) A line on the scale for every
+bookmark, and a name only where it fits, the one that is tuned to first. (D) A touch on a crowded
+place spreads the flags out. (E) Names pushed apart sideways, with a line to where each belongs.
+(F) Names turned on their side. (G) A touch on a crowded place brings up a list of what is there.
+
+**What others do** (the table further down has them):
+
+- Radio programs mostly do nothing, drop names, or stack rows. SDR++ paints them over each other
+  [76]. Gqrx fills rows up the plot, and what fits in none is not drawn and cannot be clicked [73].
+  KiwiSDR sends fewer when zoomed out ("reduce dx label clutter"), staggers two rows, and brings
+  one to the front when a pointer is over it [74]. WebSDR shows none at all in a wide view and cuts
+  each off at its neighbour [75]. Upstream cuts names at 50 pixels and raises one under a pointer,
+  which a phone does not have [33].
+- The one phone program that could be read, RF Analyzer, does most: up to seven rows, then names cut
+  down to four letters, then merged into one that says how many; a touch on a single one tunes, a
+  touch on a merged one brings up a list [72].
+- Maps join what is close into one mark with a number, and a touch shows that part larger
+  [70][71]. Apple names such a mark after one of its members, with "+N more" [69].
+- Editors for audio stack lanes (REAPER, up to 48) or cut a name off at the next marker (Logic), and
+  keep the full names in a list [81][82]. None joins them.
+
+**What the reading says:**
+
+- Against a bare number that zooms, the one finding that was tested, and on phones: an app "tried to
+  solve this problem of crowded pins by aggregating multiple pins into a single icon with a number
+  ... This solution to reduce the number of targets displayed is tempting, but is confusing to most
+  users and should not be implemented." What people saw after the touch was "a confusing combination
+  of house icons and more numbers" [68].
+- For joining them: "Cluster overlapping points of interest to improve map legibility" [69]. That is
+  a guideline, not a study.
+- Names that come and go while a view is moved are what to avoid: "labels should not vanish or
+  appear during panning", and what is shown should depend on where the view is, "not ... on the
+  history of how we arrived at that state" [77]. Those rules are their authors' own, not tested.
+- A zoomed-out view may show something else than a smaller copy: "it is potentially more effective
+  to see a different representation" [84]; for groups, their names [83].
+- No study of spreading flags out on a touch was found. Maps do it only when showing more cannot
+  part what is there [70].
+
+**Decided: A with a name, C for which one is named, and G for the touch.**
+
+- Flags that would be nearer to each other than 8 pixels are one flag. It has a name and, set apart
+  from it, how many it stands for: what their names begin with alike ("GMRS", 15), or the first of
+  them and how many more. Never a number alone [68][69].
+- **The one that is tuned to names its flag**, which is then marked and stands over its frequency.
+- **A touch on such a flag brings up what it stands for**, a line each as the list of the page
+  Channels has them, from the lower edge where a thumb is; a touch on a line tunes. Not a zoom: one
+  step cannot part a block of twenty, so the touch would show more flags with numbers, which is what
+  was seen to confuse [68]. The list is two touches to any of them and leaves the view alone. "Zoom
+  in" is in the list for whoever wants what a map does, and goes to where the widest gap among them
+  parts.
+- **Which ones go together is read off the gaps between neighbours** over all of the band, not off
+  what is in sight. So they part only as the view gets narrower, join only as it gets wider, and
+  moving sideways changes nothing [77].
+- Under such a flag, a line along the scale from the first to the last of what it stands for, with a
+  short one for each: where they are is not lost with their names.
+- A flag that has room is as it was, and a touch on it tunes.
+
+**What speaks against it:** the tested finding is against joining at all [68], and with all of a band
+in sight the row may hold little but joined flags, none of which tunes by itself: WebSDR and KiwiSDR
+show less there instead. A list on a touch is not what maps have taught. And a name for several can
+mislead where their names have nothing in common.
+
+**Not built:** rows (each costs 30 pixels of a waterfall that has 150 to 250, and multiplies what
+fits only by their number); cutting a name in its middle so that what tells two apart stays; fading
+what joins and parts.
+
 ### Moving past the edge of the band: "Free" (2026-12-08)
 
 **Asked:** "scrolling the spectrum to also move the center frequency when it is scrolled and the edge
@@ -404,6 +481,23 @@ None of the manuals that were read says how narrow the window may become.
 The word is "Center" nearly everywhere: SDR++, SDR#, CubicSDR, SDRangel, RF Analyzer, upstream,
 instruments, Icom, Yaesu. "LO" in HDSDR and SDRuno. "VFO" is what is tuned to in some and the center in
 others, so it is not used here.
+
+### Names that lie over each other, in other programs
+
+| Program | What it does with them | A click or touch on a crowded place | Read |
+|---|---|---|---|
+| Gqrx | rows up the plot; what fits in none is not drawn | tunes to the one under the pointer | read (source) [73] |
+| SDR++ | nothing: painted over each other | the one drawn last; a pointer over one shows more | read (source) [76] |
+| OpenWebRX+ (upstream) | nothing: one row, names cut at 50 pixels | the one on top; a pointer over one raises it | read (source) [33] |
+| KiwiSDR | fewer sent when zoomed out, two staggered rows | the one on top; a pointer over one raises it | read (source) [74] |
+| WebSDR | none in a wide view; each cut off at the next | tunes | read (source) [75] |
+| RF Analyzer (Android) | up to seven rows, then names cut to four letters, then joined into one with a count | a single one tunes; a joined one brings up a list | read (source) [72] |
+| Leaflet, Google Maps, Mapbox | one mark with a number | shows that part larger; Leaflet spreads them when that cannot part them | read [70][71] |
+| Apple MapKit | one mark named after a member, "+N more" | not found out | read [69] |
+| REAPER | lanes, up to 48 | does not apply | read [81] |
+| Logic Pro | a name is cut off at the next marker | does not apply | read [82] |
+| vis-timeline | stacked, or joined ("cluster") | two clicks center what was joined | read [79] |
+| Highcharts flags | pushed sideways; stacked where on one value | does not apply | read [80] |
 
 ## Not known
 
@@ -507,3 +601,24 @@ Editors, charts and maps
 65. HDSDR, its questions and answers and its keys (read). https://www.hdsdr.de/faq.html and https://hdsdr.de/hdsdr_keyboard_shortcuts.htm
 66. KiwiSDR, README (read). https://github.com/jks-prv/KiwiSDR
 67. PhantomSDR, README (read). https://github.com/PhantomSDR/PhantomSDR
+
+Names that lie over each other
+
+68. Nielsen Norman Group, "Maps and Location Finders on Mobile Devices", 2014 (read). https://www.nngroup.com/articles/mobile-maps-locations/
+69. Apple, Human Interface Guidelines, "Maps", and MapKit on clustering annotations (read). https://developer.apple.com/design/human-interface-guidelines/maps and https://developer.apple.com/documentation/mapkitjs/clustering-annotations
+70. Leaflet.markercluster, README (read). https://github.com/Leaflet/Leaflet.markercluster/blob/master/README.md
+71. Google Maps Platform, "Marker clustering", and the source of its clusterer (read). https://developers.google.com/maps/documentation/javascript/marker-clustering
+72. RF Analyzer, `AnalyzerSurface.kt` and `MainViewModel.kt` (read). https://github.com/demantz/RFAnalyzer/blob/HEAD/app/src/main/java/com/mantz_it/rfanalyzer/ui/AnalyzerSurface.kt
+73. Gqrx, `src/qtgui/plotter.cpp` (read). https://github.com/gqrx-sdr/gqrx/blob/master/src/qtgui/plotter.cpp
+74. KiwiSDR, `web/openwebrx/openwebrx.js` and `rx/rx_cmd.cpp` (read). https://github.com/jks-prv/Beagle_SDR_GPS/blob/master/web/openwebrx/openwebrx.js
+75. WebSDR, the script of one public receiver (read). http://websdr.ewi.utwente.nl:8901/websdr-base.js
+76. SDR++, `misc_modules/frequency_manager/src/main.cpp` (read). https://github.com/AlexandreRouma/SDRPlusPlus/blob/master/misc_modules/frequency_manager/src/main.cpp
+77. Been, Daiches and Yap, "Dynamic Map Labeling", 2006 (read). https://cs.nyu.edu/visual/home/pub/infovis06.pdf
+78. Vogel and Baudisch, "Shift: A Technique for Operating Pen-Based Interfaces Using Touch", 2007 (read). https://projects.csail.mit.edu/hci-reading/papers/chi2007-vogel.pdf
+79. vis-timeline, its options (read). https://visjs.github.io/vis-timeline/docs/timeline/
+80. Highcharts Stock, flags: `allowOverlapX` and `stackDistance` (read). https://api.highcharts.com/highstock/plotOptions.flags.allowOverlapX
+81. REAPER, what is new in its versions (read). https://www.reaper.fm/whatsnew.txt
+82. Apple, Logic Pro, "Rename markers" (read). https://support.apple.com/guide/logicpro/rename-markers-lgcp4d438ec1/mac
+83. Microsoft, "Semantic zoom" (read). https://learn.microsoft.com/en-us/windows/apps/design/controls/semantic-zoom
+84. Bederson and Hollan, "Pad++: A Zooming Graphical Interface for Exploring Alternate Interface Physics", 1994 (read). http://www.cs.umd.edu/hcil/pad++/papers/uist-94-pad/uist-94-pad.pdf
+85. Nielsen Norman Group, "Touch Targets on Touchscreens" (read). https://www.nngroup.com/articles/touch-target-size/

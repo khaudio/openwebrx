@@ -194,6 +194,20 @@ class PhoneLayoutTest(unittest.TestCase):
         # the layout for phones leaves the place of the name empty then
         self.assertIn("hasClass('openwebrx-no-profile')", self.phone)
 
+    def testTheFlagsOverTheScaleAreThePagesOwn(self):
+        # Flags that would lie over each other are shown as one, which is ours. The flags themselves stay
+        # what the page makes and where it puts them: it is asked where they are, by the class it gives
+        # them and by where it positions them, and both have to be as they are leaned on here.
+        bar = read("htdocs", "lib", "BookmarkBar.js")
+        self.assertIn('<div class="bookmark"', bar)
+        self.assertIn("$(this).css('left', scale_px_from_freq($(this).data('frequency'), range));", bar)
+        # the page clears out its own flags only, so ours stay
+        self.assertIn("this.$container.find('.bookmark').remove();", bar)
+        self.assertIn("after(BookmarkBar.prototype, 'position'", self.phone)
+        self.assertIn("after(BookmarkBar.prototype, 'render'", self.phone)
+        # one of ours is not one of the page's: a touch on it must not be taken for a touch on a bookmark
+        self.assertNotRegex(self.phone, r"className = '[^']*\bbookmark\b")
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)

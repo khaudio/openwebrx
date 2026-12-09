@@ -457,6 +457,93 @@ html.ph #openwebrx-bookmarks-container .bookmark .bookmark-actions {
     display: none !important;
 }
 
+/* Flags that would lie over each other are shown as one (Phone.flags). The ones it stands for
+   stay where the page has them, unseen. */
+html.ph #openwebrx-bookmarks-container .bookmark.ph-grouped {
+    display: none;
+}
+
+html.ph #openwebrx-bookmarks-container {
+    --ph-flag-tick: var(--ph-muted);
+}
+
+/* one flag for several: a name, and set apart from it how many */
+html.ph .ph-cluster {
+    position: absolute;
+    bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    max-width: 124px;
+    height: 32px;
+    padding: 0 5px 0 9px;
+    border-radius: 8px;
+    background: var(--ph-raised-2);
+    color: var(--ph-text);
+    font-size: 13px;
+    line-height: 16px;
+    white-space: nowrap;
+    transform: translate(-50%, 0);
+}
+
+/* more to touch than there is to see, as a flag by itself has */
+html.ph .ph-cluster::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    right: -3px;
+    top: -5px;
+    bottom: -8px;
+}
+
+html.ph .ph-cluster-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+html.ph .ph-cluster-count {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 11px;
+    background: var(--ph-bg);
+    color: var(--ph-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* what is tuned to is one of them */
+html.ph .ph-cluster.selected {
+    z-index: 102;
+    background: var(--ph-accent);
+    color: var(--ph-on-accent);
+}
+
+html.ph .ph-cluster.selected .ph-cluster-count {
+    background: color-mix(in srgb, var(--ph-on-accent) 24%, transparent);
+    color: inherit;
+}
+
+/* What such a flag stands for: a line along the scale from the first of them to the last, and
+   a short one up from it for each. */
+html.ph .ph-cluster-span {
+    position: absolute;
+    bottom: 0;
+    height: 5px;
+    box-sizing: content-box;
+    border-bottom: 1px solid var(--ph-flag-tick);
+    background-repeat: no-repeat;
+    background-size: 1px 100%;
+    pointer-events: none;
+}
+
 /* it is there or it is not: a second of opening is a second of waiting */
 html.ph .openwebrx-spectrum-container {
     transition-duration: 0.16s;
@@ -512,6 +599,30 @@ html.ph body[class*="theme-phosphor-"] #openwebrx-bookmarks-container .bookmark 
 html.ph body[class*="theme-phosphor-"] #openwebrx-bookmarks-container .bookmark.selected {
     background: #fff;
     color: #000;
+}
+
+html.ph body[class*="theme-phosphor-"] #openwebrx-bookmarks-container {
+    --ph-flag-tick: #9a9a9a;
+}
+
+html.ph body[class*="theme-phosphor-"] .ph-cluster {
+    background: #3a3a3a;
+    color: #fff;
+}
+
+html.ph body[class*="theme-phosphor-"] .ph-cluster-count {
+    background: #000;
+    color: #cfcfcf;
+}
+
+html.ph body[class*="theme-phosphor-"] .ph-cluster.selected {
+    background: #fff;
+    color: #000;
+}
+
+html.ph body[class*="theme-phosphor-"] .ph-cluster.selected .ph-cluster-count {
+    background: #000;
+    color: #fff;
 }
 
 /* ---------------------------------------------------------------- the controls: one page at a time */
@@ -2131,6 +2242,73 @@ html.ph .ph-keypad-go button.go {
     background: var(--ph-accent);
     color: var(--ph-on-accent);
     font-weight: 600;
+}
+
+/* several to choose from: a sheet from the lower edge, where a thumb is */
+html.ph .ph-sheet {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 400;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+html.ph .ph-sheet-card {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 480px;
+    max-height: 72%;
+    margin: 0 auto;
+    padding: 16px var(--ph-gutter) calc(12px + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+    background: var(--ph-surface);
+}
+
+html.ph .ph-sheet-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 0 12px;
+}
+
+html.ph .ph-sheet-title {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+html.ph .ph-sheet-sub {
+    font-size: 13px;
+    color: var(--ph-muted);
+}
+
+html.ph .ph-sheet-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+html.ph .ph-sheet-foot {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 10px;
+}
+
+html.ph .ph-sheet-foot .ph-chip {
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 20px;
 }
 
 /* what the receiver has to say for a moment: at the top, where a thumb does not cover it */

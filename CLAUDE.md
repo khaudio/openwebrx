@@ -207,6 +207,14 @@ installation. The page is plain JavaScript and CSS without a build step.
     (`Phone.markBookmark`): the same whether the list was touched, the flag, or the frequency
     entered, and nothing stays marked that is not tuned to. The flags are made anew whenever the
     receiver sends bookmarks, so they are marked again then.
+  - Bookmarks that are close to each other lay over each other over the scale: of thirty within a
+    few pixels one could be read and touched. Flags that would touch are shown as one
+    (`Phone.flags`), which has a name and says how many it stands for; a touch on it brings them
+    up to choose from (`Phone.chooser`), and a flag that has room is as it was. Which ones go
+    together is read off the gaps between neighbours over all of the band, so they part only as
+    what is seen gets narrower, and nothing comes or goes while it is moved sideways. The flags
+    themselves stay the page's own, where the page puts them, unseen while one of ours stands for
+    them: the page makes them anew whenever bookmarks arrive, and they are read again then.
   - How wide what is listened to is has a fader on the page Tune ("Bandwidth", `Phone.passband`).
     On the page of a desk the two edges of the passband are dragged on the scale, where a finger
     tunes. The fader moves them the way they are moved there (`Demodulator.moveBandpass`), so the

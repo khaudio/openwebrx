@@ -69,7 +69,8 @@
     check('what is touched at the top and on Tune is 40 pixels or more (32 for what stands next to something)', small.length === 0, small);
     var profile = size($('#openwebrx-sdr-profiles-listbox')[0]);
     check('the list of the profiles takes a touch on all of its name', profile.h >= 44 && profile.w >= 72, profile);
-    var flag = $('#openwebrx-bookmarks-container .bookmark')[0];
+    // one that is shown: a flag by itself, or one that stands for several
+    var flag = $('#openwebrx-bookmarks-container').find('.bookmark:not(.ph-grouped), .ph-cluster').filter(':visible')[0];
     if (flag) check('a bookmark over the scale is 30 pixels tall or more', size(flag).h >= 30, size(flag));
 
     // ---- the fader
@@ -247,7 +248,9 @@
         var bubble = document.getElementById('openwebrx-message-bubble').getBoundingClientRect();
         var scale = document.getElementById('openwebrx-frequency-container').getBoundingClientRect();
         check('its name is shown under the scale, not over the bookmarks there', bubble.top >= scale.bottom, [bubble.top, scale.bottom]);
-        // its flag over the scale
+        // its flag over the scale, with the view as narrow as it gets, where a flag stands by itself
+        var zoomBefore = zoom_level;
+        zoom_set(zoom_levels.length - 1);
         var flags = function() { return $('#openwebrx-bookmarks-container .bookmark'); };
         var marked = function() { return flags().filter('.selected'); };
         var its = flags().filter(function() { return $(this).data('frequency') === UI.getFrequency(); });
@@ -264,6 +267,75 @@
         check('tuned to something else, no flag is marked that is not tuned to', marked().length === stillOn && !b.hasClass('current'), [marked().length, stillOn]);
         its.first().click();
         check('a touch on the flag marks it, and its line in the list', UI.getFrequency() === onIt && its.first().hasClass('selected') && b.hasClass('current'), UI.getFrequency());
+        check('with the view that narrow, the flag of what is tuned to stands by itself and is seen', !its.first().hasClass('ph-grouped') && its.first().is(':visible'));
+
+        // ---- flags that would lie over each other are one flag
+        zoom_set(0);
+        var seenFlags = function() {
+            return $('#openwebrx-bookmarks-container').find('.bookmark, .ph-cluster').filter(function() {
+                var r = this.getBoundingClientRect();
+                return r.width > 0 && r.right > 0 && r.left < window.innerWidth;
+            }).toArray().sort(function(p, q) { return p.getBoundingClientRect().left - q.getBoundingClientRect().left; });
+        };
+        var lieOver = function() {
+            var s = seenFlags(), n = 0;
+            for (var i = 1; i < s.length; i++) if (s[i].getBoundingClientRect().left < s[i - 1].getBoundingClientRect().right - 0.5) n++;
+            return n;
+        };
+        var grouping = function() { return Phone.flags.groups.map(function(g) { return g.length; }).join(); };
+        var largest = function() {
+            return Phone.flags.made.filter(function(m) { return m.group; }).sort(function(p, q) { return q.group.length - p.group.length; })[0];
+        };
+        var stoodFor = Phone.flags.groups.reduce(function(sum, g) { return sum + g.length; }, 0);
+        check('with all of the band in sight, no flag over the scale lies over another, and every bookmark is stood for by one',
+            lieOver() === 0 && stoodFor === Phone.flags.all.length && seenFlags().length > 0, [lieOver(), stoodFor, Phone.flags.all.length, seenFlags().length]);
+        var several = largest();
+        if (several) {
+            var members = several.group;
+            var says = several.el.children[1].textContent;
+            check('a flag that stands for several has a name, says how many they are, and is large enough to touch',
+                several.el.children[0].textContent !== '' && (/^\+/.test(says) ? parseInt(says.slice(1)) + 1 : parseInt(says)) === members.length && size(several.el).h >= 30 && size(several.el).w >= 44,
+                [several.el.textContent, members.length, size(several.el)]);
+            // moved sideways, nothing joins and nothing parts
+            zoom_set(2);
+            var groupedAs = grouping();
+            Phone.band.setView(-bandwidth / 4);
+            var movedAs = grouping();
+            Phone.band.setView(bandwidth / 4);
+            check('moving what is seen sideways joins nothing and parts nothing', groupedAs === movedAs && grouping() === groupedAs, [groupedAs, movedAs, grouping()]);
+            zoom_set(0);
+            several = largest();
+            members = several.group;
+            several.el.click();
+            var lines = $('.ph-sheet .ph-bm');
+            var order = lines.toArray().map(function(el) { return parseFloat(el.getAttribute('data-frequency')); });
+            check('a touch on it brings up what it stands for, in the order of their frequencies',
+                !$('.ph-sheet').prop('hidden') && lines.length === members.length && order.join() === order.slice().sort(function(p, q) { return p - q; }).join(), [lines.length, members.length]);
+            var pick = lines.filter(function() { return !$(this).hasClass('current'); }).first();
+            var pickHz = parseFloat(pick.attr('data-frequency'));
+            var pickName = pick.find('.ph-bm-name').text();
+            pick.click();
+            check('a touch on one of them tunes to it, and puts them away', UI.getFrequency() === pickHz && $('.ph-sheet').prop('hidden'), [UI.getFrequency(), pickHz]);
+            var named = Phone.flags.made.filter(function(m) { return m.group && m.group.some(function(f) { return f.hz === pickHz; }); })[0];
+            check('the flag is then named after what is tuned to, and marked', !!named && named.el.children[0].textContent === pickName && named.el.classList.contains('selected') && lieOver() === 0,
+                named && named.el.textContent);
+            if (named) {
+                named.el.click();
+                var closer = $('.ph-sheet [data-sheet=zoom]');
+                if (closer.is(':visible')) {
+                    var groupsWere = Phone.flags.groups.length;
+                    closer.click();
+                    check('"Zoom in" shows that part of the band so wide that they begin to stand apart',
+                        zoom_level > 0 && Phone.flags.groups.length > groupsWere && $('.ph-sheet').prop('hidden') && lieOver() === 0 && seenFlags().length > 1,
+                        [zoom_level, groupsWere, Phone.flags.groups.length, lieOver(), seenFlags().length]);
+                } else {
+                    $('.ph-sheet [data-sheet=close]').click();
+                }
+            }
+        } else {
+            results.push('      no bookmarks of this band are close enough to each other to be shown as one');
+        }
+        zoom_set(zoomBefore);
     }
 
     // ---- moving the band, and past its edge. The receiver is not asked anything here: what the

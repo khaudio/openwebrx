@@ -55,6 +55,8 @@ change, and it was brought in with those changes:
   layouts, and choosing the profile puts the band back.
 - The bookmark that is tuned to is marked over the scale as it is in the list.
 - "Bandwidth" on the page Tune: how wide what is listened to is, as a fader.
+- Bookmarks that would lie over each other on the scale are one flag, with a name and how many it
+  stands for; a touch on it brings them up to choose from.
 
 Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
 on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.
@@ -75,8 +77,8 @@ Why each of these is the way it is, what else was thought of, and what was read 
    narrow screen.
 5. *A secure connection*, described in `docs/install.md`: without one a browser gives the page no
    audio thread of its own and does not keep the screen awake, and both matter most on a phone.
-6. *Bookmarks that lie over each other* on the scale. Of twenty in a few pixels one can be touched;
-   the list is the way around it, not a cure.
+6. *Bookmarks that lie over each other* on the page of a desk, where a pointer over one raises it
+   and nothing else helps. (In the layout for phones they are one flag for several.)
 
 **Not decided:** whether a tablet gets the phone's layout with more room or the desk's with larger
 controls (today: the desk's, unless chosen); how dense the mixer is (a channel is 133 pixels tall,

@@ -379,12 +379,19 @@ Phone.band = {
     zoom: function(out) {
         var level = zoom_level + (out ? -1 : 1);
         if (level < 0 || level > zoom_levels.length - 1) return;
-        var middle = this.middle();
+        this.showAt(level, this.middle(), UI.movesBand());
+    },
+
+    // What is seen at one of the widths the page has, with its middle at a place of the band, in
+    // Hz from the middle of the band. `past`: what the band has no room for is kept, to take the
+    // band along; without it the view stays inside the band.
+    showAt: function(level, rel, past) {
+        level = Math.max(0, Math.min(zoom_levels.length - 1, level));
         var half = Math.max(0, (bandwidth - bandwidth / zoom_levels[level]) / 2);
         zoom_level = level;
         zoom_center_where = 0.5;
-        zoom_center_rel = Math.max(-half, Math.min(half, middle));
-        free_to(UI.movesBand() ? middle - zoom_center_rel : 0);
+        zoom_center_rel = Math.max(-half, Math.min(half, rel));
+        free_to(past ? rel - zoom_center_rel : 0);
         free_redraw();
     },
 
@@ -838,24 +845,29 @@ Phone.modeName = function(modulation, underlying) {
 
 Phone.bookmarkList = [];
 
+// a bookmark as a line to touch: in the list of the page Channels, and where several are to choose from
+Phone.bookmarkRow = function(b, tuned) {
+    var f = Phone.frequencyText(b.frequency);
+    var $b = $('<button type="button" class="ph-bm"><span class="ph-bm-name"></span><span class="ph-bm-what"></span></button>');
+    $b.find('.ph-bm-name').text(b.name);
+    $b.find('.ph-bm-what').text(f.n + ' ' + f.u + (b.modulation ? ', ' + Phone.modeName(b.modulation) : ''));
+    $b.attr('data-frequency', b.frequency).toggleClass('current', b.frequency === tuned);
+    if (b.description) $b.attr('title', b.description);
+    $b.data('bookmark', b);
+    return $b;
+};
+
 Phone.renderBookmarks = function() {
     var $list = $('.ph-bm-list');
     if (!$list.length) return;
     var find = ($('.ph-bm-filter').val() || '').trim().toLowerCase();
-    var tuned = 0;
-    try { tuned = UI.getFrequency(); } catch (e) { /* not tuned yet */ }
+    var tuned = Phone.tuned();
     var shown = Phone.bookmarkList.filter(function(b) {
         return !find || String(b.name || '').toLowerCase().indexOf(find) >= 0;
     });
     $list.empty();
     shown.forEach(function(b) {
-        var f = Phone.frequencyText(b.frequency);
-        var $b = $('<button type="button" class="ph-bm"><span class="ph-bm-name"></span><span class="ph-bm-what"></span></button>');
-        $b.find('.ph-bm-name').text(b.name);
-        $b.find('.ph-bm-what').text(f.n + ' ' + f.u + (b.modulation ? ', ' + Phone.modeName(b.modulation) : ''));
-        $b.attr('data-frequency', b.frequency).toggleClass('current', b.frequency === tuned);
-        if (b.description) $b.attr('title', b.description);
-        $b.data('bookmark', b);
+        var $b = Phone.bookmarkRow(b, tuned);
         if (b.editable) {
             var $row = $('<div class="ph-bm-row"></div>').append($b,
                 '<button type="button" class="ph-chip" data-bm="edit">Edit</button>',
@@ -883,11 +895,255 @@ Phone.markBookmark = function(hz) {
         var $flag = $(this);
         $flag.toggleClass('selected', $flag.data('frequency') === hz);
     });
+    // a flag that stands for several is named after the one that is tuned to
+    Phone.flags.lay();
 };
 
 // what is tuned to, or nothing while nothing is
 Phone.tuned = function() {
     try { return UI.getFrequency(); } catch (e) { return 0; }
+};
+
+// ------------------------------------------------------------------ the bookmarks over the scale
+
+// Bookmarks that are close to each other lay over each other over the scale: of thirty within
+// a few pixels, one could be read and touched. Flags that would touch are shown as one, which
+// has a name and says how many it stands for, and a touch on it brings them up to choose from.
+// A flag that has room stands by itself, and a touch on it tunes, as it did.
+//
+// Which ones go together is read off the gaps between neighbours, over all of the band and
+// not only what is seen of it. So they part only as what is seen gets narrower and join only
+// as it gets wider, and nothing changes while the view is moved sideways: what is shown
+// depends on where the view is, not on how it got there. Nothing comes and goes under a finger
+// that only moves along the band.
+Phone.flags = {
+    // flags that would be nearer to each other than this go together, in pixels
+    GAP: 8,
+    // the flags the page has made, by frequency, and how they are grouped as the view is
+    all: [],
+    groups: [],
+    // the flags for several, which are ours: made once and used again
+    made: [],
+
+    box: function() {
+        return document.getElementById('openwebrx-bookmarks-container');
+    },
+
+    // The flags as the page has made them, each with how wide it is by itself. Read when they
+    // are made: one that is not shown has no width to ask for.
+    read: function() {
+        var box = this.box();
+        if (!box) return;
+        var all = [];
+        var before = null;
+        Array.prototype.forEach.call(box.querySelectorAll('.bookmark'), function(el) {
+            el.classList.remove('ph-grouped');
+            var b = $(el).data();
+            var name = String(b.name || '');
+            // the same bookmark from two places is one
+            if (before && before.hz === b.frequency && before.name === name) {
+                el.classList.add('ph-grouped');
+                return;
+            }
+            before = {el: el, hz: b.frequency, name: name, bookmark: b, w: el.offsetWidth || 60, x: 0};
+            all.push(before);
+        });
+        this.all = all;
+        this.lay();
+    },
+
+    // what the names of some bookmarks begin with alike, if that says anything
+    common: function(group) {
+        var name = group[0].name;
+        for (var i = 1; i < group.length && name; i++) {
+            var other = group[i].name;
+            var n = 0;
+            while (n < name.length && n < other.length && name.charAt(n) === other.charAt(n)) n++;
+            name = name.slice(0, n);
+        }
+        // not half of a number, and nothing that only hangs on its end
+        name = name.replace(/[\d\s\-_.#:\/]+$/, '');
+        return name.length >= 2 ? name : '';
+    },
+
+    flag: function(n) {
+        var box = this.box();
+        while (this.made.length <= n) {
+            var el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'ph-cluster';
+            el.innerHTML = '<span class="ph-cluster-name"></span><span class="ph-cluster-count"></span>';
+            var span = document.createElement('i');
+            span.className = 'ph-cluster-span';
+            this.made.push({el: el, span: span, says: '', w: 0, ticks: ''});
+        }
+        var made = this.made[n];
+        // the page clears its flags out of here when it makes them anew, and may take ours along
+        if (made.el.parentNode !== box) box.appendChild(made.el);
+        if (made.span.parentNode !== box) box.appendChild(made.span);
+        return made;
+    },
+
+    lay: function() {
+        var box = this.box();
+        if (!box) return;
+        var range = get_visible_freq_range();
+        var gap = this.GAP;
+        var groups = [];
+        var last = null;
+        if (range) {
+            this.all.forEach(function(f) {
+                f.x = scale_px_from_freq(f.hz, range);
+                if (last && (f.x - f.w / 2) - (last.x + last.w / 2) < gap) groups[groups.length - 1].push(f);
+                else groups.push([f]);
+                last = f;
+            });
+        }
+        this.groups = groups;
+        var tuned = Phone.tuned();
+        var wide = box.clientWidth;
+        var used = 0;
+        var self = this;
+        groups.forEach(function(group) {
+            if (group.length === 1) {
+                group[0].el.classList.remove('ph-grouped');
+                return;
+            }
+            var on = null;
+            group.forEach(function(f) {
+                f.el.classList.add('ph-grouped');
+                if (f.hz === tuned) on = f;
+            });
+            var made = self.flag(used++);
+            var common = self.common(group);
+            // Named after what is tuned to, if that is one of them. Else after what their names
+            // have in common, with how many they are; else after the first, with how many more.
+            var name = on ? on.name : (common || group[0].name);
+            var count = on || !common ? '+' + (group.length - 1) : String(group.length);
+            var says = name + '|' + count + '|' + (on ? 1 : 0);
+            if (made.says !== says) {
+                made.says = says;
+                made.el.children[0].textContent = name;
+                made.el.children[1].textContent = count;
+                made.el.classList.toggle('selected', !!on);
+                made.el.setAttribute('aria-label', name + ', ' + group.length + ' bookmarks. Touch to choose one.');
+                made.el.hidden = made.span.hidden = false;
+                made.w = made.el.offsetWidth;
+            }
+            made.el.hidden = made.span.hidden = false;
+            made.group = group;
+            var first = group[0].x;
+            var end = group[group.length - 1].x;
+            // Over what is tuned to, if it stands for that. Else in the middle of what it stands
+            // for, and in sight as long as any of that is.
+            var x = on ? on.x : (first + end) / 2;
+            if (!on) {
+                var half = made.w / 2 + 4;
+                if (end >= 0 && first <= wide) x = Math.max(half, Math.min(wide - half, x));
+                x = Math.max(first, Math.min(end, x));
+            }
+            made.el.style.left = x + 'px';
+            // from the first of them to the last, with a line for each
+            made.span.style.left = first + 'px';
+            made.span.style.width = Math.max(1, end - first) + 'px';
+            var ticks = group.map(function(f) { return Math.round(f.x - first); }).join();
+            if (made.ticks !== ticks) {
+                made.ticks = ticks;
+                made.span.style.backgroundImage = group.map(function() {
+                    return 'linear-gradient(var(--ph-flag-tick), var(--ph-flag-tick))';
+                }).join(', ');
+                made.span.style.backgroundPosition = group.map(function(f) { return Math.round(f.x - first) + 'px 0'; }).join(', ');
+            }
+        });
+        for (var n = used; n < this.made.length; n++) {
+            this.made[n].el.hidden = this.made[n].span.hidden = true;
+            this.made[n].group = null;
+        }
+    },
+
+    // the bookmarks a flag of ours stands for
+    of: function(el) {
+        for (var n = 0; n < this.made.length; n++) {
+            if (this.made[n].el === el) return this.made[n].group;
+        }
+        return null;
+    }
+};
+
+// Several bookmarks to choose from: those that one flag over the scale stands for. A sheet from
+// the lower edge, where a thumb is, with a line for each as the list of the page Channels has
+// them; a touch on one tunes to it, and the sheet has done its work.
+Phone.chooser = {
+    group: null,
+
+    build: function() {
+        this.$el = $(
+            '<div class="ph-sheet" hidden><div class="ph-sheet-card" role="dialog" aria-label="Bookmarks to choose from">' +
+                '<div class="ph-sheet-head"><span class="ph-sheet-title"></span><span class="ph-sheet-sub"></span></div>' +
+                '<div class="ph-sheet-list"></div>' +
+                '<div class="ph-sheet-foot">' +
+                    '<button type="button" class="ph-chip" data-sheet="zoom" title="Shows this part of the band so wide that these begin to stand apart">Zoom in</button>' +
+                    '<button type="button" class="ph-chip" data-sheet="close">Close</button>' +
+                '</div>' +
+            '</div></div>').appendTo(document.body);
+        var self = this;
+        // a touch next to it puts it away
+        this.$el.on('click', function(e) { if (e.target === self.$el[0]) self.close(); });
+        this.$el.on('click', '[data-sheet=close]', function() { self.close(); });
+        this.$el.on('click', '[data-sheet=zoom]', function() { self.zoom(); });
+        // a line is tuned to the way the lines of the list are, by what listens for those
+        this.$el.on('click', '.ph-bm', function() { self.close(); });
+    },
+
+    open: function(group) {
+        if (!group || !group.length) return;
+        this.group = group;
+        var tuned = Phone.tuned();
+        var $list = this.$el.find('.ph-sheet-list').empty();
+        group.forEach(function(f) { $list.append(Phone.bookmarkRow(f.bookmark, tuned)); });
+        var from = Phone.frequencyText(group[0].hz);
+        var to = Phone.frequencyText(group[group.length - 1].hz);
+        this.$el.find('.ph-sheet-title').text(Phone.flags.common(group) || group.length + ' bookmarks');
+        this.$el.find('.ph-sheet-sub').text(group[0].hz === group[group.length - 1].hz
+            ? from.n + ' ' + from.u
+            : from.n + ' to ' + to.n + ' ' + to.u);
+        // nothing to gain where they are on one frequency, or the view is as narrow as it gets
+        this.$el.find('[data-sheet=zoom]').prop('hidden', this.level() === null);
+        this.$el.prop('hidden', false);
+        var on = this.$el.find('.ph-bm.current')[0];
+        if (on && on.scrollIntoView) on.scrollIntoView({block: 'center'});
+    },
+
+    close: function() {
+        this.$el.prop('hidden', true);
+    },
+
+    // How narrow what is seen has to be for these to begin to stand apart: the widest gap among
+    // them is what parts first. The least narrow that does it, and narrower than now.
+    level: function() {
+        var g = this.group;
+        var most = zoom_levels.length - 1;
+        if (!g || zoom_level >= most) return null;
+        var widest = 0;
+        for (var i = 1; i < g.length; i++) widest = Math.max(widest, g[i].hz - g[i - 1].hz);
+        if (!(widest > 0)) return null;
+        var box = Phone.flags.box();
+        var apart = (g[0].w + g[g.length - 1].w) / 2 + Phone.flags.GAP + 2;
+        var seen = widest * (box.clientWidth || window.innerWidth) / apart;
+        var level = most;
+        for (var l = most; l > zoom_level; l--) {
+            if (bandwidth / zoom_levels[l] <= seen) level = l;
+        }
+        return level;
+    },
+
+    zoom: function() {
+        var g = this.group;
+        var level = this.level();
+        this.close();
+        if (!g || level === null) return;
+        Phone.band.showAt(level, (g[0].hz + g[g.length - 1].hz) / 2 - center_freq, false);
+    }
 };
 
 // ------------------------------------------------------------------ what the receiver is on
@@ -1226,6 +1482,8 @@ Phone.touches = function() {
         if (Phone.detent !== 'full') Phone.setDetent('full', false);
     });
     $body.on('click', '.ph-bm-add', function() { bookmarks.showEditDialog(); });
+    // a flag over the scale that stands for several: those are what there is to choose from
+    $body.on('click', '.ph-cluster', function() { Phone.chooser.open(Phone.flags.of(this)); });
     $body.on('click', '.ph-bm', function() {
         var b = $(this).data('bookmark');
         if (UI.tuneBookmark(b)) UI.toggleScanner(false);
@@ -1399,9 +1657,14 @@ Phone.follow = function() {
         Phone.bookmarkList = all;
         Phone.renderBookmarks();
         Phone.band.marks();
-        // the flags are made anew with the list: the one that is tuned to is marked again
+        // the flags are made anew with the list: which of them go together is found again, and
+        // the one that is tuned to is marked again
+        Phone.flags.read();
         Phone.markBookmark(Phone.tuned());
     });
+
+    // the flags have been put where their frequencies are, as what is seen is now
+    after(BookmarkBar.prototype, 'position', function() { Phone.flags.lay(); });
 
     // the bookmarks say which mode they are in by its name, which is known when the modes are
     after(Modes, 'setModes', Phone.renderBookmarks);
@@ -1501,6 +1764,7 @@ $(function() {
         Phone.receiverPanel();
         Phone.enhance(document.getElementById('openwebrx-panels-container'));
         Phone.keypad.build();
+        Phone.chooser.build();
         Phone.follow();
         Phone.touches();
 
