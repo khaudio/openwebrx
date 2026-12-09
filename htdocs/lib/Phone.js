@@ -784,10 +784,11 @@ Phone.passband = {
         return kind === 'above' ? limits.high - e.low : e.high - limits.low;
     },
 
-    // what the mode has it at if nobody sets it
+    // what the mode has it at if nobody sets it, or the service that is tuned to
     usual: function() {
         var d = this.demodulator();
         if (!d || !this.edges()) return null;
+        if (d.width && !d.get_secondary_demod()) return d.width.width;
         var mode = d.get_secondary_demod() && Modes.findByModulation(d.get_secondary_demod());
         var pass = mode && mode.bandpass;
         if (!pass) {
@@ -1647,6 +1648,8 @@ Phone.follow = function() {
     after(Demodulator.prototype, 'setBandpass', passbandSet);
     after(Demodulator.prototype, 'disableBandpass', passbandSet);
     after(Demodulator.prototype, 'set_secondary_demod', passbandSet);
+    // tuned into the channels of another service, whose width the filter takes
+    after(Demodulator.prototype, 'followWidth', passbandSet);
 
     after(window, 'setSmeterRelativeValue', function(value) {
         var el = document.querySelector('.ph-smeter i');

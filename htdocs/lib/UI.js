@@ -292,13 +292,13 @@ UI.resetAllBandpasses = function() {
 };
 
 // Set bandpass for given modulation.
-UI.saveBandpass = function(mode, low, high) {
+UI.saveBandpass = function(mode, low, high, width) {
     // Get current frequency
     var cwFreq = mode === 'cw'? this.getFrequency() : null;
 
-    // Save new bandpass boundaries
+    // Save new bandpass boundaries: for the service that is tuned to, if there is one
     var bp = { low_cut: low, high_cut: high };
-    LS.save('bp-' + mode, JSON.stringify(bp));
+    LS.save('bp-' + mode + (width ? '@' + width.key : ''), JSON.stringify(bp));
 
     // If changing CW bandpass...
     if (cwFreq != null) {
@@ -310,9 +310,59 @@ UI.saveBandpass = function(mode, low, high) {
 };
 
 // Get saved bandpass for given modulation.
-UI.loadBandpass = function(mode) {
-    // Load bandpass from storage as needed
-    return JSON.parse(LS.loadStr('bp-' + mode)) || null;
+UI.loadBandpass = function(mode, width) {
+    // Load bandpass from storage as needed: for the service that is tuned to, if there is one
+    try {
+        var bp = JSON.parse(LS.loadStr('bp-' + mode + (width ? '@' + width.key : '')));
+        return bp && typeof(bp.low_cut) === 'number' && typeof(bp.high_cut) === 'number' ? bp : null;
+    } catch (e) {
+        return null;
+    }
+};
+
+//
+// How wide the channels of a service are (owrx.widths): what the receiver says of the services
+// in the band it receives. A filter starts at that width where it is tuned into one of them.
+//
+
+UI.widths = [];
+
+// SAM is AM to a filter
+UI.widthMode = function(mode) {
+    return mode === 'sam' ? 'am' : mode;
+};
+
+// The receiver has said which services there are in the band. What is tuned to follows.
+UI.setWidths = function(entries) {
+    this.widths = Array.isArray(entries) ? entries : [];
+    var demodulator = this.getDemodulator();
+    if (demodulator) demodulator.followWidth();
+};
+
+// the entry a frequency is in for a mode: a single channel before a range, a narrow range first
+UI.widthAt = function(mode, frequency) {
+    mode = this.widthMode(mode);
+    var NEAR = 1500;
+    var found = null, span = Infinity;
+    this.widths.forEach(function(w) {
+        if (w.mode !== mode) return;
+        var holds = w.channels
+            ? w.channels.some(function(c) { return Math.abs(frequency - c) <= NEAR; })
+            : frequency >= w.low && frequency <= w.high;
+        var s = w.channels ? 0 : w.high - w.low;
+        if (holds && s < span) {
+            found = w;
+            span = s;
+        }
+    });
+    return found;
+};
+
+// What the filter is in a service: what a listener set there, or the service's own width.
+UI.bandpassFor = function(mode, width) {
+    var bp = this.loadBandpass(mode, width);
+    if (bp) return bp;
+    return {low_cut: -Math.round(width.width / 2), high_cut: Math.round(width.width / 2)};
 };
 
 //

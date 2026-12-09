@@ -99,6 +99,7 @@ class ProfileBandConfigTest(unittest.TestCase):
             write_config=Mock(),
             write_zones=Mock(),
             write_bands=Mock(),
+            write_widths=Mock(),
             write_bookmarks=Mock(),
             write_dial_frequencies=Mock(),
         )

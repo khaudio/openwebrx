@@ -238,6 +238,40 @@
         check('where there is no passband to set, the fader cannot be moved', !width || widthInput.disabled);
     }
 
+    // ---- how wide a channel is, by its service: the receiver says which services there are in the
+    // band (owrx.widths). Said here for it, about two made-up services, and put back afterwards.
+    if (UI.getModulation() === 'nfm' && !UI.getDemodulator().get_secondary_demod()) {
+        var widthsWere = UI.widths, tunedWas = UI.getFrequency();
+        var wideAt = Math.round((center_freq + bandwidth / 8) / 1000) * 1000;
+        var keysOf = ['bp-nfm@Check wide:nfm', 'bp-nfm@Check FM:nfm'];
+        var storedWere = keysOf.map(function(k) { return localStorage.getItem(k); });
+        keysOf.forEach(function(k) { localStorage.removeItem(k); });
+        UI.setWidths([
+            {name: 'Check FM', mode: 'nfm', width: 12500, key: 'Check FM:nfm', low: 0, high: 1e12},
+            {name: 'Check wide', mode: 'nfm', width: 16000, key: 'Check wide:nfm', channels: [wideAt]}
+        ]);
+        var cut = function() { var d = UI.getDemodulator(); return [d.low_cut, d.high_cut]; };
+        UI.setFrequency(wideAt + 25000, false);
+        check('where no service says otherwise, FM starts at 12.5 kHz', cut().join() === '-6250,6250', cut());
+        UI.setFrequency(wideAt, false);
+        check('tuned to a channel of a wide service, it is 16 kHz, and the fader says so',
+            cut().join() === '-8000,8000' && parseFloat(widthInput.value) === 16000 && width.valueEl.textContent === '16 kHz', [cut(), widthInput.value]);
+        check('FM may go as wide as twice what is heard is taken at', UI.getDemodulator().filter.limits.high === audioEngine.getOutputRate(), UI.getDemodulator().filter.limits);
+        Phone.passband.set(14000);
+        UI.setFrequency(wideAt + 25000, false);
+        check('set there, and tuned away, it is what is said elsewhere', cut().join() === '-6250,6250', cut());
+        UI.setFrequency(wideAt, false);
+        check('and back on that service, what was set there', cut().join() === '-7000,7000', cut());
+        tap(width.bar, 74);
+        tap(width.bar, 74);
+        check('two taps put it back to what the service has', cut().join() === '-8000,8000', cut());
+        UI.setWidths(widthsWere);
+        keysOf.forEach(function(k, i) { if (storedWere[i] === null) localStorage.removeItem(k); else localStorage.setItem(k, storedWere[i]); });
+        UI.setFrequency(tunedWas, false);
+    } else {
+        results.push('      not FM here, so how wide a channel of a service is was not tried');
+    }
+
     // ---- a channel that somebody is on is marked, in one column and in two. Two lines as the page
     // makes them, put where the page puts them: what colours they are given does not depend on
     // their being seen.

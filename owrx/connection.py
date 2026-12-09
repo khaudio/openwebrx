@@ -7,6 +7,7 @@ from owrx.client import ClientRegistry, TooManyClientsException, BannedClientExc
 from owrx.feature import FeatureDetector
 from owrx.version import openwebrx_version
 from owrx.bands import Bandplan
+from owrx import widths
 from owrx.bookmarks import Bookmarks
 from owrx.zones import Zones, summary as zoneSummary, MARGIN as ZONE_MARGIN
 from owrx.web.repeaters import Repeaters
@@ -361,6 +362,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                     "high_bound" : x.getBounds()[1],
                     "tags"       : x.getTags()
                 } for x in bands])
+                # how wide a filter the channels of the services in the band want (owrx.widths)
+                region = stack["bandplan_region"] if "bandplan_region" in stack else 0
+                self.write_widths([w.__dict__() for w in widths.within(cf - srh, cf + srh, region)])
 
         def updateBookmarkSubscription(*args):
             if self.bookmarkSub is not None:
@@ -792,6 +796,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
 
     def write_bands(self, bands):
         self.send({"type": "bands", "value": bands})
+
+    def write_widths(self, entries):
+        self.send({"type": "widths", "value": entries})
 
     def write_log_message(self, message):
         self.send({"type": "log_message", "value": message})

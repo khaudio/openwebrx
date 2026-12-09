@@ -1417,6 +1417,10 @@ function on_ws_recv(evt) {
                         // Feed bandplan display with data
                         bandplan.update(json['value']);
                         break;
+                    case "widths":
+                        // How wide the channels of the services in the band are
+                        UI.setWidths(json['value']);
+                        break;
                     case "profiles":
                         var listbox = $("#openwebrx-sdr-profiles-listbox");
                         listbox.html(json['value'].map(function (profile) {

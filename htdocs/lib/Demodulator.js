@@ -267,8 +267,14 @@ function Demodulator(offset_frequency, modulation) {
     var mode = Modes.findByModulation(modulation);
     this.ifRate = mode && mode.ifRate;
 
+    // Where the channel that is tuned to belongs to a service that the receiver knows the width
+    // of, the filter starts at that width (UI.widthAt), and what a listener sets there is kept for
+    // that service. Elsewhere it is as it always was: what was set for the mode, or the mode's own.
+    this.width = UI.widthAt(modulation, center_freq + offset_frequency);
+    var bp = this.width ? this.withinLimits(UI.bandpassFor(modulation, this.width)) : null;
+
     // Get bandpass from local storage first
-    var bp = UI.loadBandpass(modulation);
+    if (!bp) bp = UI.loadBandpass(modulation);
 
     // In CW mode, use bandpass that depends on tone
     if (!bp && modulation === 'cw') bp = UI.getCwBandpass();
@@ -322,8 +328,30 @@ Demodulator.prototype.set_offset_frequency = function(to_what) {
         return;
     }
     this.offset_frequency = to_what;
+    this.followWidth(false);
     this.set();
     this.emit("frequencychange", to_what);
+    mkenvelopes(get_visible_freq_range());
+};
+
+// Tuned into the channels of another service, or the receiver has said anew which services there
+// are: the filter takes the width of the one it is in now, or what was set there before. Out of
+// all of them, what was set for the mode. Told nothing new, it stays as it is.
+Demodulator.prototype.followWidth = function(tell) {
+    if (this.secondary_demod || typeof(this.low_cut) !== 'number') return;
+    var width = UI.widthAt(this.modulation, center_freq + this.offset_frequency);
+    if ((width && width.key) === (this.width && this.width.key)) return;
+    this.width = width;
+    var bp = width ? this.withinLimits(UI.bandpassFor(this.modulation, width)) : UI.loadBandpass(this.modulation);
+    if (!bp && this.modulation === 'cw') bp = UI.getCwBandpass();
+    if (!bp) {
+        var mode = Modes.findByModulation(this.modulation);
+        bp = mode && mode.bandpass;
+    }
+    if (!bp || (bp.low_cut === this.low_cut && bp.high_cut === this.high_cut)) return;
+    this.low_cut = bp.low_cut;
+    this.high_cut = bp.high_cut;
+    if (tell !== false) this.set();
     mkenvelopes(get_visible_freq_range());
 };
 
@@ -445,14 +473,23 @@ Demodulator.prototype.moveBandpass = function(low_new, high_new) {
     // Sanity check to prevent GNU Radio "firdes check failed: fa <= fb"
     if (high_new <= this.low_cut) return;
 
-    // Save modified bandpass, but only in analog modes
+    // Save modified bandpass, but only in analog modes: for the service it is in, if it is in one
     if (!this.secondary_demod)
-        UI.saveBandpass(this.modulation, low_new, high_new);
+        UI.saveBandpass(this.modulation, low_new, high_new, this.width);
 
     // Set new bounds
     this.low_cut  = low_new;
     this.high_cut = high_new;
     this.set();
+};
+
+// A width that the demodulator cannot take is as wide as it can.
+Demodulator.prototype.withinLimits = function(bp) {
+    if (!bp || !this.filter) return bp;
+    return {
+        low_cut: Math.max(bp.low_cut, this.filter.limits.low),
+        high_cut: Math.min(bp.high_cut, this.filter.limits.high)
+    };
 };
 
 Demodulator.prototype.getBandpass = function() {
