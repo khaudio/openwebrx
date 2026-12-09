@@ -1645,6 +1645,14 @@ body.openwebrx-mixer-shown .openwebrx-zones {
     display: flex;
 }
 
+/* Open, a line and what came out of it are one block, so that it is plain whose the second
+   line is. It is drawn a little past the line all around, and takes no room for that. */
+.openwebrx-mixer-channel.open, .openwebrx-mixer-line.open {
+    background-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08);
+    border-radius: 1px;
+}
+
 /* a few words on what a switch does, where there is no pointer to hover with */
 .openwebrx-mixer-says {
     flex: 1 1 0;

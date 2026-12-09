@@ -15,6 +15,9 @@ var Mixer = {
     // how far the meters go: a channel over its noise, and audio below full scale, in dB
     OVER: 40,
     DEPTH: 40,
+    // how long what is behind the dots of a line takes to open out of it, in milliseconds: long
+    // enough to be seen coming out of that line, and not so long that anybody waits for it
+    UNFOLD: 150,
     shown: false,
     table: null,
     waiting: [],
@@ -183,6 +186,60 @@ var Mixer = {
         });
     },
 
+    // What is behind the dots of a line is that line's, and has to look it: it opens out of the
+    // line and goes back into it, the dots stay lit while it is open, and the line and what came
+    // out of it are one block (the stylesheets do that, by the class "open").
+    unfold: function($row, on) {
+        var self = this;
+        var extra = $row.children('.openwebrx-mixer-extra')[0];
+        $row.children('.openwebrx-mixer-more').toggleClass('highlighted', on).attr('aria-expanded', on ? 'true' : 'false');
+        if (!extra) return;
+        if (extra.unfolding) extra.unfolding.cancel();
+        extra.unfolding = null;
+        var still = !extra.animate || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if (on || still) $row.toggleClass('open', on);
+        if (still) {
+            if (on) this.reveal($row[0], 0);
+            return;
+        }
+        // between nothing and what it measures when it is open
+        var style = window.getComputedStyle(extra);
+        var open = {height: extra.offsetHeight + 'px', paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, opacity: 1};
+        var shut = {height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0};
+        extra.style.overflow = 'hidden';
+        var run = extra.animate(on ? [shut, open] : [open, shut], {
+            duration: this.UNFOLD,
+            easing: on ? 'cubic-bezier(0.2, 0.8, 0.2, 1)' : 'ease-in'
+        });
+        extra.unfolding = run;
+        run.onfinish = function() {
+            // one that was overtaken by the next touch has nothing to say any more
+            if (extra.unfolding !== run) return;
+            extra.unfolding = null;
+            extra.style.overflow = '';
+            if (!on) $row.removeClass('open');
+        };
+        if (on) this.reveal($row[0], this.UNFOLD);
+    },
+
+    // Keeps a line in sight while it opens. The last line that can be seen would open below what
+    // can be seen, and whoever touched its dots would see nothing happen.
+    reveal: function(row, during) {
+        var box = row.parentElement;
+        while (box && !/auto|scroll/.test(window.getComputedStyle(box).overflowY)) box = box.parentElement;
+        if (!box) return;
+        var until = Date.now() + during + 80;
+        var step = function() {
+            var r = row.getBoundingClientRect();
+            var b = box.getBoundingClientRect();
+            // by as much as it is out of sight below, and never so far that its top is out of sight above
+            var over = Math.min(r.bottom + 8 - b.bottom, r.top - b.top);
+            if (over > 0) box.scrollTop += over;
+            if (Date.now() < until) window.requestAnimationFrame(step);
+        };
+        step();
+    },
+
     // somebody moves or touches something
     change: function(name, value) {
         var mix = Zones.mix();
@@ -231,7 +288,9 @@ var Mixer = {
         });
         // what is seldom set is behind the dots: of a channel, and of what goes out
         $panel.on('click', '.openwebrx-mixer-more', function() {
-            $(this).closest('.openwebrx-mixer-channel, .openwebrx-mixer-line').toggleClass('open');
+            // the dots are lit from the touch that opens to the touch that closes, which says more
+            // than the line does while it is on its way
+            self.unfold($(this).closest('.openwebrx-mixer-channel, .openwebrx-mixer-line'), !$(this).hasClass('highlighted'));
         });
         $panel.on('click', '.openwebrx-mixer-open', function() {
             var frequency = parseInt($(this).closest('.openwebrx-mixer-channel').attr('data-frequency'));

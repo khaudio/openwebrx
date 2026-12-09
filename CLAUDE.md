@@ -169,6 +169,11 @@ installation. The page is plain JavaScript and CSS without a build step.
     that has rested has hold of it), and the browser is told not to scroll in the one place it asks,
     the first `touchmove`. Left to the browser (`touch-action: pan-y`), anything past the diagonal
     scrolled, which is what a thumb does when it starts to push.
+  - What belongs to a switch or a line stands under it and looks it. What a switch switches is
+    set in under it, with a line down its side (`.ph-under`). What is behind the dots of a line
+    of the mixer opens out of that line (`Mixer.unfold`, 150 ms), the dots stay lit and turn
+    into what closes it, and the line and what came out of it have one edge around both. A line
+    that would open below what can be seen is kept in sight while it opens (`Mixer.reveal`).
   - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.
@@ -313,6 +318,8 @@ the air, what is not done. In short:
   rule without an id loses to that whatever else it names: look at what a thing measures in the page,
   not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is
   how this was learned.
+- Something that opens has to be seen opening where it is looked at. Behind the dots of the last
+  line that could be seen, the mixer opened below the page, and the touch seemed to do nothing.
 - A list (`select`) has a margin of its own. One that is as wide as a section that folds (which cuts
   off what is too tall, and so scrolls what is too wide) gives that section a bar to scroll sideways.
 - A function that is declared at the top of a script belongs to `window`, and whoever calls it by

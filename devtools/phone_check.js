@@ -1,6 +1,6 @@
 // Checks, in a real page, the layout for phones (htdocs/lib/Phone.js, Fader.js): that the page is laid
-// out, that a fader does what a finger means, that what is touched is large enough to be touched, and
-// what the switches for the waterfall and the spectrum do.
+// out, that a fader does what a finger means, that what is touched is large enough to be touched, what
+// the switches for the waterfall and the spectrum do, and how a line of the mixer opens.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
@@ -266,6 +266,61 @@
     check('one of the two switched on switches on the one over both', are() === '11010' && said.join() === 'true', [are(), said]);
     UI.setVisualization(wanted[0], wanted[1]);
     ws.send = realSend;
+
+    // ---- the mixer: the dots of a line, and what is behind them
+    var faked = !Phone.mixer;
+    if (faked) {
+        // what a receiver would say that is listened to in the mode Zones: nothing is sent for this
+        Mixer.available(true);
+    }
+    $('.ph-tabs [data-page=mixer]').click();
+    if (faked) {
+        Mixer.channels({margin: [12], channels: [1, 2, 3, 4, 5, 6, 7, 8].map(function(n) {
+            return {zone: 'Made up', id: 'made-up', frequency: 462537500 + n * 25000, name: 'Channel ' + n, trim: 0, sq: 0};
+        })});
+    }
+    Phone.setDetent('half', false);
+    await sleep(300);
+    var mixerBox = document.querySelector('.ph-mixer-box');
+    var channels = document.querySelectorAll('.openwebrx-mixer-channel');
+    check('the mixer has a line for every channel', $(mixerBox).is(':visible') && channels.length > 0, channels.length);
+    if (channels.length) {
+        var smallDots = [];
+        $('.openwebrx-mixer-more:visible').each(function() { var s = size(this); if (s.w < 44 || s.h < 44) smallDots.push(s.w + 'x' + s.h); });
+        check('the dots of a line are 44 pixels or more each way', smallDots.length === 0, smallDots);
+        // the last line that there is: what opens out of it would be below what can be seen
+        var line = channels[channels.length - 1];
+        var dots = line.querySelector('.openwebrx-mixer-more');
+        var extra = line.querySelector('.openwebrx-mixer-extra');
+        mixerBox.scrollTop = 0;
+        mixerBox.scrollTop = Math.max(0, line.getBoundingClientRect().bottom - mixerBox.getBoundingClientRect().bottom + 6);
+        var at = function() {
+            var n = line.querySelector('.name').getBoundingClientRect(), f = line.querySelector('.ph-fader').getBoundingClientRect();
+            return [Math.round(n.left), Math.round(f.left), Math.round(f.width)].join();
+        };
+        var where = at();
+        dots.click();
+        var moving = !!extra.unfolding;
+        check('a touch on the dots opens what is behind them at once, and the dots say so', line.classList.contains('open') && dots.classList.contains('highlighted') && $(extra).is(':visible'));
+        check('nothing in the line moves aside for that', at() === where, [where, at()]);
+        await sleep(Mixer.UNFOLD + 250);
+        var lb = line.getBoundingClientRect(), bb = mixerBox.getBoundingClientRect();
+        check('it opens out of its line, quickly, and all of it is in sight when it has',
+            (moving || window.matchMedia('(prefers-reduced-motion: reduce)').matches) && !extra.unfolding && extra.style.overflow === ''
+                && lb.bottom <= bb.bottom && lb.top >= bb.top && tall('openwebrx-panels-container') > 0 && extra.getBoundingClientRect().height > 60,
+            [moving, !!extra.unfolding, Math.round(lb.top - bb.top), Math.round(bb.bottom - lb.bottom), Math.round(extra.getBoundingClientRect().height)]);
+        var edge = getComputedStyle(line);
+        check('the line and what came out of it are one block, with an edge around both', edge.boxShadow !== 'none' && edge.backgroundColor !== getComputedStyle(channels[0]).backgroundColor, [edge.boxShadow, edge.backgroundColor]);
+        dots.click();
+        dots.click();
+        await sleep(Mixer.UNFOLD + 250);
+        check('touched again while it closes, it is open', line.classList.contains('open') && dots.classList.contains('highlighted') && extra.getBoundingClientRect().height > 60);
+        dots.click();
+        check('closing, the dots say so at once', !dots.classList.contains('highlighted'));
+        await sleep(Mixer.UNFOLD + 250);
+        check('and it is closed', !line.classList.contains('open') && !$(extra).is(':visible'));
+    }
+    if (faked) Mixer.available(false);
 
     // as it was
     UI.setFrequency(frequency, false);

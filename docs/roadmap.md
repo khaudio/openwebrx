@@ -60,8 +60,8 @@ on an iPhone as a prototype. As part of the receiver it has not been on an iPhon
    the list is the way around it, not a cure.
 
 **Not decided:** whether a tablet gets the phone's layout with more room or the desk's with larger
-controls (today: the desk's, unless chosen); how dense the mixer is (a channel is 124 pixels tall,
-which is 30 channels in 3700).
+controls (today: the desk's, unless chosen); how dense the mixer is (a channel is 133 pixels tall,
+which is 30 channels in 4000).
 
 ## 2. The waterfall, per listener
 
