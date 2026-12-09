@@ -550,7 +550,9 @@ UI.toggleFree = function(on) {
 
 // Whether moving past an edge of the band takes the band along
 UI.movesBand = function() {
-    return this.free && this.bandMoves;
+    // Its switch is on the page Tune of a phone. A browser that switched it on there and opens
+    // the page of a desk would move the band for everybody with nothing on the page to say so.
+    return this.free && this.bandMoves && !!(window.Phone && Phone.active);
 };
 
 // Show or hide bandplan display

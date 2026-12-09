@@ -980,7 +980,12 @@ function zoom_center_where_calc(screenposX) {
 function get_relative_x(evt) {
     var relativeX = evt.offsetX || evt.layerX;
 
-    if ($(evt.target).closest(canvas_container).length) return relativeX;
+    if ($(evt.target).closest(canvas_container).length) {
+        // From the container, not from the canvas that was touched: after a move of the band what
+        // was drawn before it lies to the side (free_arrived), and a canvas's own x is not the band's.
+        if (typeof(evt.clientX) === 'number') return evt.clientX - canvas_container.getBoundingClientRect().left;
+        return relativeX;
+    }
 
     // Compensate for the frequency scale, as it is not resized by the browser.
     var relatives = $(evt.target).closest('#openwebrx-frequency-container');
@@ -1100,6 +1105,29 @@ function band_moved() {
     return moved || resized;
 }
 
+// How far from an edge of the band a frequency has to be to be listened to,
+// as a part of how wide the band is: an SDR filters its edges away.
+var BAND_EDGE = 0.05;
+
+// The frequency in the address of the page, where the page tunes to when the
+// band changes, brought inside of the band if it is outside. Without telling
+// the page that its address changed: told, it would tune before the band is.
+function address_within_band() {
+    var match = /(?:^#|,)freq=(\d+)/.exec(location.hash);
+    if (!match || typeof(center_freq) !== 'number' || !bandwidth) return;
+    var hz = parseInt(match[1]);
+    var half = bandwidth / 2 * (1 - 2 * BAND_EDGE);
+    var inside = Math.round(Math.max(center_freq - half, Math.min(center_freq + half, hz)));
+    if (inside === hz) return;
+    var parts = location.hash.replace(/^#/, '').split(',').filter(function(part) {
+        return part && part.indexOf('freq=') !== 0;
+    });
+    parts.unshift('freq=' + inside);
+    try {
+        history.replaceState(null, '', '#' + parts.join(','));
+    } catch (e) { /* then it tunes where the profile starts */ }
+}
+
 // 10 MHz, 12.5 MHz, 2.048 MHz, 250 kHz: a sample rate as how wide a band it
 // is, with no more digits than it has
 function sample_rate_text(rate) {
@@ -1123,12 +1151,22 @@ function sample_rate_show() {
 
 // Somebody has chosen a width. It is the receiver's to set: the list goes
 // back to what is set until the receiver says that it is otherwise.
+// Narrower, it may leave what they listen to outside. Where the band may be
+// moved it is moved first, by as little as keeps that inside.
 function sample_rate_changed() {
     var rate = parseInt($('#openwebrx-samp-rate-listbox').val());
     sample_rate_show();
     if (isNaN(rate) || rate === bandwidth) return;
-    var params = { 'rate': rate };
     var key = UI.getDemodulatorPanel().getMagicKey();
+    var tuned = UI.getFrequency();
+    var half = rate / 2 * (1 - 2 * BAND_EDGE);
+    if (UI.bandMoves && tuned && Math.abs(tuned - center_freq) > half) {
+        var to = Math.round((tuned - (tuned > center_freq ? half : -half)) / 1000) * 1000;
+        var move = { 'frequency': to };
+        if (key) move.key = key;
+        ws.send(JSON.stringify({ 'type': 'setfrequency', 'params': move }));
+    }
+    var params = { 'rate': rate };
     if (key) params.key = key;
     ws.send(JSON.stringify({ 'type': 'setsamplerate', 'params': params }));
 }
@@ -1222,6 +1260,10 @@ function on_ws_recv(evt) {
                             free_arrived(config['center_freq']);
                             center_freq = config['center_freq'];
                         }
+                        // What is listened to may now lie outside of the band. The page tunes by its
+                        // address after this, and drops mode and squelch with a frequency that is
+                        // outside: the frequency is brought inside instead, and they stay.
+                        if (band_resized) address_within_band();
                         if ('allow_center_freq_changes' in config)
                             UI.bandMoves = !!config['allow_center_freq_changes'];
                         if ('profile_center_freq' in config)

@@ -811,9 +811,10 @@ Phone.passband = {
             if (!input.disabled) input.disabled = true;
             return;
         }
-        var least = this.demodulator().filter.min_passband;
         var widest = Math.max(this.widest(), e.high - e.low);
         var step = widest <= 15000 ? 50 : widest <= 60000 ? 250 : 1000;
+        // on the grid of the step, or every width it stops at is off by what the least is off
+        var least = Math.ceil(this.demodulator().filter.min_passband / step) * step;
         var set = function(name, value) {
             if (input.getAttribute(name) !== String(value)) input.setAttribute(name, value);
         };

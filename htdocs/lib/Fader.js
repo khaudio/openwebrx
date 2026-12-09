@@ -210,7 +210,11 @@ Fader.prototype.listen = function() {
 
     bar.addEventListener('pointerdown', function(e) {
         if (self.disabled() || (e.pointerType === 'mouse' && e.button !== 0)) return;
-        if (self.drag) release(self.drag);
+        if (self.drag) {
+            // another finger takes over from one that had hold of it: that one has let go
+            if (self.drag.moved) self.hold(false);
+            release(self.drag);
+        }
         var d = self.drag = {
             id: e.pointerId,
             type: e.pointerType,
@@ -333,6 +337,13 @@ Fader.repeating = function(button, what, holding) {
         var mine = press = {again: false, timer: null};
         var again = function() {
             if (press !== mine) return;
+            // it went off under the finger (the narrowest view, the end of a range): a browser
+            // may say nothing more of a finger on a button that cannot be pressed
+            if (button.disabled) {
+                stop();
+                if (mine.again) said(false);
+                return;
+            }
             if (!mine.again) {
                 mine.again = true;
                 said(true);

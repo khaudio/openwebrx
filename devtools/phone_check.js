@@ -523,6 +523,17 @@
     // nothing is said to the page: a receiver that does not move its band says nothing
     await sleep(3400);
     check('a receiver that does not move its band is said to not have', asked.length === 1 && center_freq === middle2 && /did not move/.test($('#openwebrx-message-bubble').text()), [asked, $('#openwebrx-message-bubble').text()]);
+    // What was drawn before a move of the band lies to the side. A touch on it is where it is on the
+    // band, not where it is on that drawing.
+    var aside = canvases.filter(function(c) { return c.openwebrx_left; })[0];
+    if (aside) {
+        var cr = aside.getBoundingClientRect(), wr = canvas_container.getBoundingClientRect();
+        var xAt = Math.round(wr.left + wr.width * 0.4);
+        var touchedAt = get_relative_x({target: aside, clientX: xAt, offsetX: xAt - cr.left});
+        check('a touch on what was drawn before the band moved is where it is on the band', Math.abs(touchedAt - (xAt - wr.left)) < 1, [touchedAt, xAt - wr.left]);
+    } else {
+        results.push('      nothing drawn before a move of the band was there to be touched');
+    }
 
     // ---- the band is still somewhere its profile does not have it: the way back is the profile
     check('however the band was moved, no profile is named', band_moved() && profileName() === '', [center_freq, profile_center_freq, profileName()]);
@@ -562,10 +573,18 @@
         [$(rateRow).find('.ph-row-label').text(), rateList.value, size(rateRow)]);
     check('a width is said as what it is, with no more digits than it has',
         sample_rate_text(10000000) === '10 MHz' && sample_rate_text(12500000) === '12.5 MHz' && sample_rate_text(2048000) === '2.048 MHz' && sample_rate_text(250000) === '250 kHz');
+    // tuned to where the narrower band will not reach
+    var modeBeforeRate = UI.getModulation();
+    var farOut = Math.round((center_freq + wideWas * 0.4) / 1000) * 1000;
+    UI.setFrequency(farOut, false);
+    asked.length = 0;
     rateList.value = String(halfAsWide);
     rateList.dispatchEvent(new Event('change', {bubbles: true}));
     check('another width is asked of the receiver, and the list says what is set until the receiver says otherwise',
         ratesAsked.length === 1 && ratesAsked[0] === halfAsWide && parseInt(rateList.value) === wideWas && bandwidth === wideWas, [ratesAsked, rateList.value]);
+    var usableHalf = halfAsWide / 2 * (1 - 2 * BAND_EDGE);
+    check('narrower, and where the band can be moved, it is moved by as little as keeps what is listened to inside',
+        asked.length === 1 && Math.abs(farOut - asked[0]) <= usableHalf + 500 && Math.abs(farOut - asked[0]) >= usableHalf - 1500, [asked, farOut, usableHalf]);
     // a receiver that refuses says what is set
     on_ws_recv({data: JSON.stringify({type: 'samp_rate', value: wideWas})});
     check('refused, the list is where it was', parseInt(rateList.value) === wideWas && !band_moved());
@@ -576,7 +595,11 @@
     var seenAfter = get_visible_freq_range();
     check('made narrower, the band is that wide on the page, and all of it is shown',
         bandwidth === halfAsWide && parseInt(rateList.value) === halfAsWide && zoom_level === 0 && Math.abs(seenAfter.bw - halfAsWide) < 2, [bandwidth, rateList.value, zoom_level, seenAfter.bw]);
-    check('what is tuned to is inside of it', Math.abs(UI.getFrequency() - center_freq) <= halfAsWide / 2, [UI.getFrequency(), center_freq]);
+    // the receiver did not move the band here (what was asked was kept from it): what was listened
+    // to is outside, and the page goes to the nearest it can, in the same mode
+    check('what is tuned to is inside of it, as near as it can be to where it was, in the same mode',
+        Math.abs(UI.getFrequency() - center_freq) <= halfAsWide / 2 && Math.abs(UI.getFrequency() - (center_freq + usableHalf)) < 2000 && UI.getModulation() === modeBeforeRate,
+        [UI.getFrequency(), center_freq + usableHalf, UI.getModulation(), modeBeforeRate]);
     check('a band that is not as wide as its profile has it is no profile\'s: none is named', band_moved() && profileName() === '', [profileName()]);
     profilesAsked.length = 0;
     var sendingProfiles = ws.send;
