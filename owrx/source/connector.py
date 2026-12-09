@@ -52,6 +52,17 @@ class ConnectorSource(SdrSource):
         ):
             changes["center_freq"] = self.sdrProps["center_freq"] + self.sdrProps["lfo_offset"]
             changes.pop("lfo_offset", None)
+        if "samp_rate" in changes and changes["samp_rate"] is not PropertyDeleted:
+            # A device may place its oscillator by the rate it samples at. A HackRF Pro that was
+            # given another rate and nothing else was 2 MHz off afterwards, a quarter of the new
+            # rate, until it was told its frequency again. So the rate goes first, and where to
+            # tune is said after it, whether that has changed or not.
+            ordered = {"samp_rate": changes["samp_rate"]}
+            ordered.update({prop: value for prop, value in changes.items() if prop not in ("samp_rate", "center_freq")})
+            ordered["center_freq"] = (
+                changes["center_freq"] if "center_freq" in changes else self.getCommandValues()["tuner_freq"]
+            )
+            changes = ordered
         self.sendControlMessage(changes)
 
     def postStart(self):

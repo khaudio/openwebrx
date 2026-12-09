@@ -403,7 +403,8 @@ the air, what is not done. In short:
 - It is not written to the profile. It lies in the same layer of the source's settings as a center
   and a gain that were set from the page (`SdrSource.setSampleRate`, `resetSampleRate`), and is
   dropped when a profile is chosen, the active one included. The device is told the way it is told
-  when a profile changes, over the connection it is controlled by, without being started anew.
+  when a profile changes, over the connection it is controlled by, without being started anew, and
+  is told where to tune again after it (see "About external decoders" below for why).
 - A band that is not as wide as its profile has it is no profile's, like one that was moved: the
   receiver says how wide the profile has it (`profile_samp_rate`) with every word about how wide
   the band is, and the list of profiles shows none then (`band_moved`).
@@ -536,6 +537,14 @@ the air, what is not done. In short:
   change and every few seconds, and let the page show what it is sent.
 - What this does has to work with any SDR. What a particular SDR can do better belongs behind its
   source (`owrx/source/`), where the rest does not see it.
+- A device may place its oscillator by the rate it samples at. A HackRF Pro that was given
+  another rate and nothing else received everything 2 MHz off afterwards, a quarter of the new
+  rate, until it was told its frequency again. A change of profile had hidden that: there, where
+  to tune follows the rate as a word of its own, unless two profiles have the same center. A
+  running device is told where to tune after every new rate, whether that has changed or not
+  (`ConnectorSource.onPropertyChange`). Nothing said that anything was wrong: the band was as wide
+  as asked, the audio ran. It was found by looking at where carriers that are always there stood
+  before and after.
 - What the description of a device says it takes is not what it does well. The HackRF takes
   sample rates from half a megahertz, and its maker advises against less than 8 MHz: the filter
   before its converter is no narrower than 1.75 MHz, and at a low rate what is next to the band
