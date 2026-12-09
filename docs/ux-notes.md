@@ -594,6 +594,76 @@ that end after a time; "all back" that can be taken back; lines at the top for w
 right now, with what mutes them (every scanner acts on what is talking, and none of what was read
 does it for several at once).
 
+### How wide the band is: "Sample rate" (2026-12-09)
+
+**Asked:** "By bandwidth I meant what the SDR can see. That number can be set in settings, but I'd
+like it to be accessible in the receiver." Later: "Keep both sample rate and bandwidth."
+
+**What was there:** the width of the band was a setting of each profile, typed in the settings
+("Sample rate", "S/s"). A listener could change it only by choosing another profile, which also
+moves the band and resets the gain.
+
+**What others do** (a table further down has them):
+
+- Where the received width has a label, the label has "rate" in it: 13 of 18 programs and libraries
+  that were read, SoapySDR among them ("Set the baseband sample rate of the chain") [139][140].
+  Two call it "Bandwidth" (HDSDR, SDR Console) [141].
+- "Bandwidth" alone is the filter of the demodulator in 7 of them, and an analog filter of the tuner
+  in 7 or 8 [139][140]. A guide to SDR# has to warn "don't confuse this with the bandwidth/sample
+  rate that is set in the configure menu" [142], and on SDR Console's forum two experienced users
+  talked past each other until one wrote "Oh THAT bandwidth" [141].
+- It is a list everywhere it is a control: SDR++, Gqrx, CubicSDR, SDR#, SDR Console, RF Analyzer
+  [140][143]. Nobody has a slider; nobody has minus and plus. The list is the device's own, and the
+  rate that is stored is in it whatever it is (Gqrx adds it) [140].
+- Two of three desktop programs do not change it while they run: SDR++ disables the list, Gqrx stops
+  its processing around the change. CubicSDR changes it and keeps the center [140].
+- No receiver that several people share lets a listener set it. SpyServer locks even the center and
+  the gain "when there are more than one client connected" [144].
+- The maker of the HackRF: "Using a sampling rate of less than 8MHz is not recommended", because the
+  filter before its converter is no narrower than 1.75 MHz and what is next to the band folds into
+  it [145].
+
+**Decided:**
+
+- **"Sample rate"**, the word of the trade and of this receiver's own settings, with the width in
+  MHz as the scale writes it ("10 MHz"). The filter of the demodulator keeps "Bandwidth" (the owner
+  asked for both). The two cannot be taken for each other on the page: one is a list next to where
+  the band is moved, the other a fader next to the step.
+- **A list**, with what is set in it whatever it is. Every change is a gap in what every listener
+  hears, so nothing goes a step at a time and nothing moves while a finger moves.
+- **Between the narrowest and the widest profile of the device**: the rates of the profiles, the
+  single rates a device takes, and a short series between. That is what whoever runs the receiver
+  has tried there: beyond the widest the machine has not been shown to keep up, below the narrowest
+  a device may take a rate it does not filter for [145].
+- **Allowed by its own switch** in the settings, off unless switched on, with the magic key if there
+  is one, and the caution where it is allowed: "Sample rate is global".
+- **As a moved band is**: in the layer of what listeners set, dropped when a profile is chosen. A
+  band that is not as wide as its profile has it names no profile, and choosing the profile is the
+  way back.
+- **When it changes**, every page clears what it drew of the old band and shows all of the new one
+  (SDR++ does the same [140]); the center stays (CubicSDR [140]).
+
+**Found on the device:** a HackRF Pro that was given another rate and nothing else received every
+signal 2 MHz off, a quarter of the new rate, and a frequency that equals the one it has does not
+retune it. Nothing on the page said so. It was found by measuring where carriers that are always on
+the air stood before and after, and fixed by telling the device a frequency one hertz to the side
+and then its own after every new rate. See `CLAUDE.md`.
+
+**What speaks against it:**
+
+- The name: "Sample rate" names how the receiver works, not what a listener gets, and every manual
+  read has to translate it ("The 'sample rate' determines how much of the radio frequency spectrum
+  your SDR receiver can show at the same time" [143]). Somebody who wants "wider" does not look
+  under "rate".
+- The control: nothing read lets a listener change this under other listeners, and the reading's
+  answer for a shared receiver is profiles of the same center and other widths. What a profile does
+  not give is a width at a center that a listener has moved the band to.
+- A listener who narrows the band past what they are tuned to loses that frequency; the reading
+  recommends moving the band by as little as keeps it. Not built yet.
+
+**Not built:** a pause after a change in which no other is taken; typing a rate; "only while nobody
+else listens", which SpyServer does.
+
 ### Moving past the edge of the band: "Free" (2026-12-08)
 
 **Asked:** "scrolling the spectrum to also move the center frequency when it is scrolled and the edge
@@ -747,6 +817,22 @@ Nobody among these asks for a mute to be confirmed.
 wherever it was read. "Mute" is the word where the thing is a mixer or plays something, which is
 what this is: the channel is still received and still shown, and only this listener's mix leaves it
 out.
+
+### The received width, and what is called bandwidth, in other programs
+
+| Program | The received width | The demodulator's filter | How the width is set | Read |
+|---|---|---|---|---|
+| SoapySDR, hackrf_transfer, rtl_sdr | sample rate | none; "bandwidth" is the analog filter | a call or an option | read (source) [139][145] |
+| SDR++ | a list without a label; "Sample rate" in the manual | "Bandwidth" | a list per device, off while it runs; the zoom is reset | read (source, manual) [140][143] |
+| Gqrx | "Input rate" | "Filter width"; "Bandwidth" is the analog filter | a list that takes typing, in a dialog | read (source) [140] |
+| CubicSDR | "Sample Rate" | "bandwidth" of the modem | a menu, while it runs; the center is kept | read (source, manual) [140] |
+| SDRangel | "Sample rate" | "RF bandwidth" | digits on wheels | read [140] |
+| SDR# | "Sample Rate" | "Bandwidth" | a list | second hand [142] |
+| HDSDR, SDR Console | "Bandwidth" | "filter" (SDR Console) | behind a button; a list | read, second hand [141] |
+| RF Analyzer (Android) | "Sample Rate", automatic by default: it follows the zoom | "Channel Bandwidth" | a list when not automatic | read [140] |
+| KiwiSDR | fixed | "passband" | not at all | read [140] |
+| SpyServer | the operator's file | | not by a client; center and gain locked with more than one | read [144] |
+| Analysers | "Span", with "Center" | "RBW" | typed, turned, or 1-2-5 | read [140] |
 
 ## Not known
 
@@ -940,3 +1026,13 @@ Silencing one of many, in scanners and their programs
 136. trunk-player, `trunkplayer.js` and its stylesheet (read). https://github.com/ScanOC/trunk-player
 137. OpenMHz, its source (read). https://github.com/openmhz/trunk-server
 138. RadioReference, its wiki and its forums, on avoids and on lockouts that were forgotten (second hand). https://wiki.radioreference.com/index.php/Avoids
+
+How wide the band is
+
+139. SoapySDR, `Device.hpp`; librtlsdr and rtl_sdr (read). https://github.com/pothosware/SoapySDR/blob/master/include/SoapySDR/Device.hpp and https://github.com/osmocom/rtl-sdr
+140. SDR++, Gqrx, CubicSDR, SDRangel, RF Analyzer and KiwiSDR, their sources and manuals on the sample rate and the filter, and the analysers tinySA and Anritsu on span (read). https://github.com/AlexandreRouma/SDRPlusPlus , https://github.com/gqrx-sdr/gqrx , https://github.com/cjcliffe/CubicSDR , https://github.com/f4exb/sdrangel , https://github.com/demantz/RFAnalyzer , https://tinysa.org/wiki/pmwiki.php?n=Main.FREQ
+141. HDSDR, its questions and answers (read), and SDR Console's forum (second hand). https://www.hdsdr.de/faq.html and https://forum.sdr-radio.com/viewtopic.php?p=5788
+142. rtl-sdr.com, "SDRSharp Users Guide" (second hand: not Airspy's own). https://www.rtl-sdr.com/sdrsharp-users-guide/
+143. SDR++, its manual (read). https://www.sdrpp.org/manual.pdf
+144. Airspy, SpyServer quick start (read). https://airspy.com/quickstart/
+145. Great Scott Gadgets, HackRF, "Sampling Rate and Baseband Filters", and `hackrf_transfer.c` (read). https://github.com/greatscottgadgets/hackrf/blob/main/docs/source/sampling_rate.rst
