@@ -189,6 +189,23 @@
         var bubble = document.getElementById('openwebrx-message-bubble').getBoundingClientRect();
         var scale = document.getElementById('openwebrx-frequency-container').getBoundingClientRect();
         check('its name is shown under the scale, not over the bookmarks there', bubble.top >= scale.bottom, [bubble.top, scale.bottom]);
+        // its flag over the scale
+        var flags = function() { return $('#openwebrx-bookmarks-container .bookmark'); };
+        var marked = function() { return flags().filter('.selected'); };
+        var its = flags().filter(function() { return $(this).data('frequency') === UI.getFrequency(); });
+        check('the flag of that bookmark over the scale is marked, and no other', its.length > 0 && marked().length === its.length && marked().toArray().every(function(f) { return $(f).data('frequency') === UI.getFrequency(); }),
+            [its.length, marked().length]);
+        var others = flags().not('.selected').first();
+        check('it stands out, and lies over the others', !others.length || (getComputedStyle(marked()[0]).backgroundColor !== getComputedStyle(others[0]).backgroundColor
+            && parseInt(getComputedStyle(marked()[0]).zIndex) > (parseInt(getComputedStyle(others[0]).zIndex) || 0)),
+            [getComputedStyle(marked()[0]).zIndex, others.length && getComputedStyle(others[0]).zIndex]);
+        // tuned away from it by a step, and back by its flag
+        var onIt = UI.getFrequency();
+        UI.setFrequency(onIt + (onIt + 12500 <= center_freq + bandwidth / 2 ? 12500 : -12500), false);
+        var stillOn = flags().filter(function() { return $(this).data('frequency') === UI.getFrequency(); }).length;
+        check('tuned to something else, no flag is marked that is not tuned to', marked().length === stillOn && !b.hasClass('current'), [marked().length, stillOn]);
+        its.first().click();
+        check('a touch on the flag marks it, and its line in the list', UI.getFrequency() === onIt && its.first().hasClass('selected') && b.hasClass('current'), UI.getFrequency());
     }
 
     // ---- moving the band, and past its edge. The receiver is not asked anything here: what the

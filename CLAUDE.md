@@ -203,6 +203,10 @@ installation. The page is plain JavaScript and CSS without a build step.
     band, and takes mode and squelch from there too. So where to tune after a move is written into
     the address before the receiver is asked (`Phone.keypad.address`), without telling the page
     that its address changed: told, it would tune at once, where the band is not yet.
+  - The bookmark that is tuned to is marked in the list and over the scale, by its frequency
+    (`Phone.markBookmark`): the same whether the list was touched, the flag, or the frequency
+    entered, and nothing stays marked that is not tuned to. The flags are made anew whenever the
+    receiver sends bookmarks, so they are marked again then.
   - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.

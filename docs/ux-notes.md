@@ -280,6 +280,18 @@ is empty.
 
 No reading was done for this one.
 
+### The bookmark that is tuned to is marked on the scale (2026-12-09)
+
+**Asked:** "If a bookmark is selected from the list on the channels page, its corresponding bookmark
+on the spectral view should be highlighted."
+
+**Decided:** by the frequency, not by what was touched. The flag over the scale and the line in the
+list are marked whenever what is tuned to is a bookmark's frequency, whether the list was touched,
+the flag, or the frequency entered; and nothing stays marked after something else is tuned to, which
+the page of a desk does. The marked flag is in the colour that says "this is on" and lies over its
+neighbours. If it is outside of what is seen, the view is not moved to it: the bar for all of the
+band shows where it is. No reading was done for this one.
+
 
 ### Moving past the edge of the band: "Free" (2026-12-08)
 

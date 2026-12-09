@@ -53,6 +53,7 @@ change, and it was brought in with those changes:
   moved: to move the band there is offered. On the page of a desk there is neither.
 - A band that has been moved is no profile's: the list of profiles shows none then, on both
   layouts, and choosing the profile puts the band back.
+- The bookmark that is tuned to is marked over the scale as it is in the list.
 
 Checked in a headless Chromium with scripted fingers (`devtools/phone_check.js`), and by the owner
 on an iPhone as a prototype. As part of the receiver it has not been on an iPhone yet.

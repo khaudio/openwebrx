@@ -753,10 +753,23 @@ Phone.renderBookmarks = function() {
     $('.ph-bm-none').text(none).prop('hidden', !none);
 };
 
+// Which bookmark is tuned to: its line in the list, and its flag over the scale, which then
+// stands out and lies over the others. By the frequency, so that it is the same whether the
+// list was touched, the flag, or a frequency entered that a bookmark is on; and no flag stays
+// marked when something else is tuned to.
 Phone.markBookmark = function(hz) {
     $('.ph-bm').each(function() {
         $(this).toggleClass('current', parseFloat(this.getAttribute('data-frequency')) === hz);
     });
+    $('#openwebrx-bookmarks-container .bookmark').each(function() {
+        var $flag = $(this);
+        $flag.toggleClass('selected', $flag.data('frequency') === hz);
+    });
+};
+
+// what is tuned to, or nothing while nothing is
+Phone.tuned = function() {
+    try { return UI.getFrequency(); } catch (e) { return 0; }
 };
 
 // ------------------------------------------------------------------ what the receiver is on
@@ -1255,6 +1268,8 @@ Phone.follow = function() {
         Phone.bookmarkList = all;
         Phone.renderBookmarks();
         Phone.band.marks();
+        // the flags are made anew with the list: the one that is tuned to is marked again
+        Phone.markBookmark(Phone.tuned());
     });
 
     // the bookmarks say which mode they are in by its name, which is known when the modes are
