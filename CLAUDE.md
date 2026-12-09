@@ -29,6 +29,11 @@ installation. The page is plain JavaScript and CSS without a build step.
 - How something on the page looks or is handled is not decided by taste. `docs/ux-notes.md` says how
   to go about it (several ways laid out, what is known read first, the choice with what speaks against
   it) and has every such decision so far, with what was read for it and how. Add to it.
+- What is learned here about designing interfaces and holds for other programs too is also kept
+  outside of this repository, as skills of whoever works here with an assistant (`ux-foundations`,
+  `ux-mobile-web`, `ux-audio-tools`). After a decision of that kind: the case into the first, what a
+  phone or a browser taught into the second, what is about audio, radio or instruments into the
+  third. Each says at its end how it is kept current.
 - Say what has been verified and how, and what has not. If what was built is not what was said
   beforehand, say that first, with what it means.
 
