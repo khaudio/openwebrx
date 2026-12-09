@@ -772,6 +772,13 @@ img.openwebrx-mirror-img
     flex-direction: row;
 }
 
+/* a line that belongs to the one over it: what a switch there switches */
+.openwebrx-panel-subline {
+    margin-left: 6px;
+    padding-left: 14px;
+    border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+
 .openwebrx-panel-line:first-child {
     padding-top: 0;
 }

@@ -354,11 +354,15 @@ Phone.receiverPanel = function() {
         'Whoever runs it can allow that in the settings, under General.</p>');
     $gain.attr('data-allowed', '0');
 
-    // ---- Display: the waterfall and how the page looks
-    $display.append(Phone.switchRow('Waterfall', $('#openwebrx-waterfall-checkbox')));
+    // ---- Display: what is shown of the band, and how the page looks
+    // one switch for both ways of showing it, and under it one for each
+    $display.append(Phone.switchRow('Visualization', $('#openwebrx-visualization-checkbox')));
+    $display.append($('<div class="ph-under"></div>').append(
+        Phone.switchRow('Waterfall', $('#openwebrx-waterfall-checkbox')),
+        Phone.switchRow('Spectrum', $('#openwebrx-spectrum-checkbox'))));
     $display.append(
-        '<p class="ph-hint">Off, the receiver stops sending it, which is nearly all of the data, and the controls ' +
-        'get its room. The scanner needs it.</p>' +
+        '<p class="ph-hint">With both off, the receiver stops sending what they are drawn from, which is nearly ' +
+        'all of the data. The scanner needs one of them.</p>' +
         '<div class="ph-row">' +
             '<span class="ph-row-label">Zoom</span>' +
             '<button type="button" class="ph-key" data-zoom="out" aria-label="Zoom out">\u2212</button>' +
@@ -376,7 +380,6 @@ Phone.receiverPanel = function() {
     $display.append(Phone.control($('#openwebrx-waterfall-color-max')));
     $display.append(Phone.selectRow('Colours', $('#openwebrx-wf-themes-listbox')));
     $display.append(Phone.selectRow('Theme', $('#openwebrx-themes-listbox')));
-    $display.append(Phone.switchRow('Spectrum', $('<input type="checkbox" class="ph-spectrum-switch">')));
     $display.append(Phone.switchRow('Band plan', $('#openwebrx-bandplan-checkbox')));
     // which layout: said in a word here, where the line it stands in says what it is
     var $layout = $('#openwebrx-layout-listbox');
@@ -670,7 +673,6 @@ Phone.touches = function() {
     });
 
     // ---- Display
-    $body.on('change', '.ph-spectrum-switch', function() { UI.toggleSpectrum(this.checked); });
     $body.on('click', '[data-zoom]', function() {
         var what = this.getAttribute('data-zoom');
         if (what === 'in') zoomInOneStep();
@@ -873,10 +875,6 @@ Phone.follow = function() {
         if (fader) fader.sync();
     });
 
-    after(UI, 'toggleSpectrum', function() {
-        $('.ph-spectrum-switch').prop('checked', !!UI.spectrum);
-    });
-
     after(UI, 'showBubble', Phone.placeBubble);
 
     after(Waterfall, 'toggleContinuousRange', function() {
@@ -949,7 +947,7 @@ $(function() {
         Phone.touches();
 
         // without the waterfall its room is the controls': from the start, not once the receiver has spoken
-        UI.toggleWaterfall(UI.wantsWaterfall());
+        UI.loadVisualization();
         Phone.setDetent(Phone.store.get('detent', 'half'), false);
         Phone.setList('now');
         Phone.nowChanged();

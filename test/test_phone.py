@@ -124,6 +124,27 @@ class PhoneLayoutTest(unittest.TestCase):
                 continue
             self.assertEqual(plain[name], colours, "the theme {0} has other colours in phone.css".format(name))
 
+    def testTheWaterfallAndTheSpectrumStandUnderOneSwitch(self):
+        # one switch over both, and the two set in under it, on the page of a desk; the layout for
+        # phones moves the three, so they have to be there by these names
+        lines = re.findall(r'<div class="(openwebrx-panel-line[^"]*)">\s*<label[^>]*>\s*<input id="openwebrx-(\w+)-checkbox"[^>]*onchange="([^"]*)"', self.html)
+        found = {name: (classes, does) for classes, name, does in lines}
+        self.assertEqual("UI.toggleVisualization(this.checked);", found["visualization"][1])
+        self.assertNotIn("openwebrx-panel-subline", found["visualization"][0])
+        for name, does in (("waterfall", "UI.toggleWaterfall(this.checked);"), ("spectrum", "UI.toggleSpectrum(this.checked);")):
+            self.assertEqual(does, found[name][1])
+            self.assertIn("openwebrx-panel-subline", found[name][0], "{0} is not set in under the switch over both".format(name))
+        order = [name for _, name, _ in lines]
+        self.assertEqual(["visualization", "waterfall", "spectrum"], order[order.index("visualization"):][:3])
+        for name in ("visualization", "waterfall", "spectrum"):
+            self.assertIn("$('#openwebrx-{0}-checkbox')".format(name), self.phone)
+        # both are set at once as the page starts: one after the other, the first stores the second as it is not yet
+        ui = read("htdocs", "lib", "UI.js")
+        loading = ui[ui.index("UI.loadSettings = function"):ui.index("UI.loadAudioSettings")]
+        self.assertIn("this.loadVisualization();", loading)
+        self.assertNotIn("toggleSpectrum", loading)
+        self.assertNotIn("toggleWaterfall", loading)
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)

@@ -1267,9 +1267,10 @@ function on_ws_recv(evt) {
         switch (type) {
             case 1:
                 // FFT data
-                // A few lines may still be on their way after the waterfall has
-                // been switched off, and a receiver may not know the switch
-                if (!UI.waterfall) break;
+                // A few lines may still be on their way after the waterfall and
+                // the spectrum have been switched off, and a receiver may not
+                // know the switch
+                if (!UI.waterfall && !UI.spectrum) break;
                 if (fft_compression === "none") {
                     waterfall_f32 = new Float32Array(data);
                 } else if (fft_compression === "adpcm") {
@@ -1279,8 +1280,13 @@ function on_ws_recv(evt) {
                     waterfall_f32 = new Float32Array(waterfall_i16.length - COMPRESS_FFT_PAD_N);
                     for (i = 0; i < waterfall_i16.length; i++) waterfall_f32[i] = waterfall_i16[i + COMPRESS_FFT_PAD_N] / 100;
                 }
-                // Feed waterfall display with data
-                waterfall_add(waterfall_f32);
+                // Feed waterfall display with data, if it is shown. If it is
+                // not, the levels are still the spectrum's to be drawn by.
+                if (UI.waterfall) {
+                    waterfall_add(waterfall_f32);
+                } else if (waterfall_setup_done) {
+                    Waterfall.measureRange(waterfall_f32);
+                }
                 // Feed spectrum display with data
                 spectrum.update(waterfall_f32);
                 // Feed scanner with data

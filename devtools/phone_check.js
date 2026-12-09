@@ -1,5 +1,6 @@
 // Checks, in a real page, the layout for phones (htdocs/lib/Phone.js, Fader.js): that the page is laid
-// out, that a fader does what a finger means, and that what is touched is large enough to be touched.
+// out, that a fader does what a finger means, that what is touched is large enough to be touched, and
+// what the switches for the waterfall and the spectrum do.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
@@ -178,40 +179,92 @@
         check('its name is shown under the scale, not over the bookmarks there', bubble.top >= scale.bottom, [bubble.top, scale.bottom]);
     }
 
-    // ---- the waterfall, switched off and on
+    // ---- the waterfall and the spectrum, and the one switch over both
     var said = [];
     var realSend = ws.send.bind(ws);
     ws.send = function(m) {
-        if (typeof(m) === 'string' && m.indexOf('"waterfall"') >= 0) said.push(JSON.parse(m));
+        if (typeof(m) === 'string' && m.indexOf('"waterfall"') >= 0) said.push(JSON.parse(m).params.on);
         return realSend(m);
     };
-    var wanted = UI.waterfall;
+    var wanted = [UI.waterfall, UI.spectrum];
     var lines = function() { return document.querySelectorAll('#webrx-canvas-container canvas').length; };
-    var tall = function(id) { return Math.round(document.getElementById(id).getBoundingClientRect().height); };
+    var tall = function(what) {
+        var el = document.getElementById(what) || document.querySelector(what);
+        return Math.round(el.getBoundingClientRect().height);
+    };
     $('.ph-tabs [data-page=display]').click();
-    var sw = document.getElementById('openwebrx-waterfall-checkbox');
-    check('Display has the switch for the waterfall', $(sw).is(':visible') && sw.checked === UI.waterfall);
-    if (!sw.checked) sw.click();
+    var all = document.getElementById('openwebrx-visualization-checkbox');
+    var wf = document.getElementById('openwebrx-waterfall-checkbox');
+    var sp = document.getElementById('openwebrx-spectrum-checkbox');
+    var are = function() { return [all.checked, wf.checked, sp.checked, UI.waterfall, UI.spectrum].map(Number).join(''); };
+    check('Display has a switch for the waterfall, one for the spectrum, and one over both',
+        $(all).is(':visible') && $(wf).is(':visible') && $(sp).is(':visible') && all.checked === (UI.waterfall || UI.spectrum), are());
+    var under = wf.closest('.ph-under');
+    check('the two stand set in under the one that switches both',
+        !!under && under.contains(sp) && !under.contains(all) && wf.getBoundingClientRect().top > all.getBoundingClientRect().top
+            && $(wf).closest('.ph-row').find('.ph-row-label')[0].getBoundingClientRect().left > $(all).closest('.ph-row').find('.ph-row-label')[0].getBoundingClientRect().left);
+    UI.setVisualization(true, false);
     await sleep(1500);
     var drawn = lines();
     var deckBefore = tall('openwebrx-panels-container');
+
+    // the waterfall is the only one that is on: off, there is nothing left to send
     said.length = 0;
-    sw.click();
-    check('switched off, the receiver is told', said.length === 1 && said[0].type === 'waterfall' && said[0].params.on === false, said);
+    wf.click();
+    check('the last of the two switched off, the one over both is off, and the receiver is told', are() === '00000' && said.join() === 'false', [are(), said]);
     await sleep(1200);
     check('nothing of it is drawn any more', drawn > 0 && lines() === 0, [drawn, lines()]);
     check('its room goes to the controls, and the scale stays',
         tall('webrx-canvas-background') === 0 && tall('openwebrx-frequency-container') > 40 && tall('openwebrx-panels-container') > deckBefore,
         [tall('webrx-canvas-background'), tall('openwebrx-frequency-container'), deckBefore, tall('openwebrx-panels-container')]);
     UI.toggleScanner(true);
-    check('the scanner says that it needs the waterfall, and does not start', !scanner.isRunning() && /waterfall/.test($('#openwebrx-message-bubble').text()), $('#openwebrx-message-bubble').text());
-    check('what is chosen is kept by this browser', UI.wantsWaterfall() === false);
+    check('the scanner says what it needs, and does not start', !scanner.isRunning() && /Visualization/.test($('#openwebrx-message-bubble').text()), $('#openwebrx-message-bubble').text());
+    check('what is chosen is kept by this browser', UI.wantsWaterfall() === false && UI.wantsSpectrum() === false);
     said.length = 0;
-    sw.click();
-    check('switched on, the receiver is told', said.length === 1 && said[0].params.on === true, said);
+    all.click();
+    check('switched on again, what was on comes back, and the receiver is told', are() === '11010' && said.join() === 'true', [are(), said]);
     await sleep(1500);
     check('and it is drawn again', lines() > 0, lines());
-    if (!wanted) sw.click();
+
+    // both, then the spectrum by itself: the receiver goes on sending, which nobody has to tell it
+    said.length = 0;
+    sp.click();
+    check('the spectrum switched on as well changes nothing for the receiver', are() === '11111' && said.length === 0, [are(), said]);
+    await sleep(900);
+    var strip = tall('.openwebrx-spectrum-container');
+    wf.click();
+    check('the waterfall switched off with the spectrum on leaves the one over both on, and the receiver sending', are() === '10101' && said.length === 0, [are(), said]);
+    await sleep(1300);
+    check('the spectrum is not left as it was: it goes on being drawn', lines() === 0 && spectrum.timer && spectrum.data.length > 0, [lines(), !!spectrum.timer, spectrum.data.length]);
+    var before = Array.prototype.slice.call(spectrum.data, 0, 400).join();
+    await sleep(700);
+    check('and it is of now', before !== Array.prototype.slice.call(spectrum.data, 0, 400).join());
+    check('by itself it is taller than as a strip over the waterfall', strip > 30 && tall('.openwebrx-spectrum-container') > strip + 30, [strip, tall('.openwebrx-spectrum-container')]);
+    var refused = [];
+    var realBubble = UI.showBubble;
+    UI.showBubble = function(text) { refused.push(text); return realBubble.apply(this, arguments); };
+    UI.toggleScanner(true);
+    UI.showBubble = realBubble;
+    // it starts only where a bookmark is marked to be scanned
+    var toScan = bookmarks.getAllBookmarks().some(function(b) { return !!b.scannable && !!b.frequency && !!b.modulation; });
+    check('with the spectrum alone the scanner is not turned away', refused.length === 0 && scanner.isRunning() === toScan, [refused, scanner.isRunning(), toScan]);
+    if (!toScan) results.push('      no bookmark here is marked to be scanned, so it had nothing to start for');
+    UI.toggleScanner(false);
+
+    // off and on by the one over both
+    said.length = 0;
+    all.click();
+    check('the one over both switched off, both are off', are() === '00000' && said.join() === 'false', [are(), said]);
+    await sleep(600);
+    check('and the spectrum is gone, not standing still', tall('.openwebrx-spectrum-container') === 0 && !spectrum.timer, [tall('.openwebrx-spectrum-container'), !!spectrum.timer]);
+    said.length = 0;
+    all.click();
+    check('switched on, it is the spectrum by itself again, as it was when it was last on', are() === '10101' && said.join() === 'true', [are(), said]);
+    all.click();
+    said.length = 0;
+    wf.click();
+    check('one of the two switched on switches on the one over both', are() === '11010' && said.join() === 'true', [are(), said]);
+    UI.setVisualization(wanted[0], wanted[1]);
     ws.send = realSend;
 
     // as it was

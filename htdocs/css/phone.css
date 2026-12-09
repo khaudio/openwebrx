@@ -456,8 +456,19 @@ html.ph #openwebrx-bookmarks-container .bookmark .bookmark-actions {
     display: none !important;
 }
 
+/* it is there or it is not: a second of opening is a second of waiting */
+html.ph .openwebrx-spectrum-container {
+    transition-duration: 0.16s;
+}
+
 html.ph .openwebrx-spectrum-container.expanded {
     border-bottom: 1px solid var(--ph-line);
+}
+
+/* By itself it has the room to be read. With the waterfall it is a strip over it. */
+html.ph body.openwebrx-waterfall-off .openwebrx-spectrum-container.expanded {
+    height: 112px;
+    max-height: 112px;
 }
 
 html.ph #webrx-canvas-background {
@@ -711,6 +722,17 @@ html.ph label.ph-row .ph-row-label {
 /* lists under each other are of one width, whatever is in them */
 html.ph label.ph-row .ph-select {
     flex: 0 0 62%;
+}
+
+/* what a switch switches stands under it, set in, with a line down its side that says whose it is */
+html.ph .ph-under {
+    margin-left: 5px;
+    padding-left: 15px;
+    border-left: 2px solid var(--ph-line);
+}
+
+html.ph .ph-under .ph-row {
+    margin-top: 0;
 }
 
 html.ph .ph-key {

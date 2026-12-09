@@ -63,8 +63,8 @@ browser to another page. That is how to get to a settings page, which wants a lo
 a list and a table, saves, and removes what it made. How to run it is at its top.
 `phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
 a fader (sideways, at an angle, up and down, after resting), the buttons at its ends, the keys for a
-frequency, the bookmarks, the switch for the waterfall, and how large what is touched is. It tunes and
-sets the squelch of its own session and puts both back.
+frequency, the bookmarks, the switches for the waterfall and the spectrum and the one over both, and
+how large what is touched is. It tunes and sets the squelch of its own session and puts both back.
 
     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval "$(cat devtools/phone_check.js)"
 

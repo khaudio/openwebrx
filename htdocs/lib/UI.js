@@ -39,9 +39,8 @@ UI.loadSettings = function() {
     this.toggleCrossFreq(LS.has('ui_crossfreq')? LS.loadBool('ui_crossfreq') : false);
     this.toggleFrame(LS.has('ui_frame')? LS.loadBool('ui_frame') : false);
     this.toggleWheelSwap(LS.has('ui_wheel')? LS.loadBool('ui_wheel') : false);
-    this.toggleSpectrum(LS.has('ui_spectrum')? LS.loadBool('ui_spectrum') : false);
     this.toggleBandplan(LS.has('ui_bandplan')? LS.loadBool('ui_bandplan') : false);
-    this.toggleWaterfall(this.wantsWaterfall());
+    this.loadVisualization();
     this.setWfTheme(LS.has('wf_theme')? LS.loadStr('wf_theme') : 'default');
     this.setNR(LS.has('nr_threshold')? LS.loadInt('nr_threshold') : 0);
     this.toggleNR(LS.has('nr_enabled')? LS.loadBool('nr_enabled') : false);
@@ -381,9 +380,10 @@ UI.toggleScanner = function(on) {
     // Do not change scanner state if not needed
     if (scanner.isRunning() == on) return;
 
-    // The scanner finds signals in what the waterfall is drawn from
-    if (on && !this.waterfall) {
-        this.showBubble('The scanner looks for signals in the waterfall, which is switched off.');
+    // The scanner finds signals in what the waterfall and the spectrum
+    // are drawn from, which is not sent while neither is shown
+    if (on && !this.waterfall && !this.spectrum) {
+        this.showBubble('The scanner needs Visualization, which is switched off.');
         return;
     }
 
@@ -425,55 +425,110 @@ UI.toggleSection = function(el, on) {
     }
 };
 
+//
+// Visualization: the waterfall and the spectrum
+//
+// What the receiver sees of the band is shown two ways, as the waterfall
+// and as the spectrum, and both are drawn from the same data. That data
+// is nearly all of what a listener is sent, so with neither shown the
+// receiver is told not to send it: that is the point of this on a phone,
+// and on a slow line. "Visualization" is the two together. It is on
+// while either is on; switched off, both go; switched on again, what was
+// on when it was last on comes back. What reads the data besides the
+// eye goes with it: the scanner, and tuning to the next signal.
+//
+
 // Whether this browser has the waterfall switched on. It has, unless somebody switched it off.
 UI.wantsWaterfall = function() {
     return LS.has('ui_waterfall')? LS.loadBool('ui_waterfall') : true;
 };
 
-// Show the waterfall, or do without it. The waterfall is nearly all of
-// what a listener is sent, so without it the receiver sends a fraction:
-// that is the point of this on a phone, and on a slow line. What reads
-// the waterfall besides the eye goes with it: the scanner, and tuning
-// to the next signal.
+// Whether this browser has the spectrum switched on. It has not, unless somebody switched it on.
+UI.wantsSpectrum = function() {
+    return LS.has('ui_spectrum')? LS.loadBool('ui_spectrum') : false;
+};
+
+// What this browser was left with: both are set at once, since setting
+// one stores the other as it is at that moment.
+UI.loadVisualization = function() {
+    this.setVisualization(this.wantsWaterfall(), this.wantsSpectrum());
+};
+
+// Show the waterfall, or do without it
 UI.toggleWaterfall = function(on) {
     // If no argument given, toggle waterfall
     if (typeof(on) === 'undefined') on = !this.waterfall;
-    on = !!on;
-
-    var changed = this.waterfall !== on;
-    this.waterfall = on;
-    LS.save('ui_waterfall', on);
-    $('#openwebrx-waterfall-checkbox').prop('checked', on);
-    $('body').toggleClass('openwebrx-waterfall-off', !on);
-
-    if (changed && !on) {
-        // What is on the page is of a moment that is over
-        if (scanner && scanner.isRunning()) this.toggleScanner(false);
-        waterfall_clear();
-        wf_data = null;
-    }
-
-    if (changed) this.sendWaterfall();
-};
-
-// Tell the receiver whether this listener looks at the waterfall. Every
-// connection is told anew: a receiver takes a new one to want it.
-UI.sendWaterfall = function() {
-    if (typeof(ws) === 'undefined' || !ws || ws.readyState !== 1) return;
-    ws.send(JSON.stringify({
-        'type': 'waterfall',
-        'params': { 'on': this.wantsWaterfall() }
-    }));
+    this.setVisualization(on, this.spectrum);
 };
 
 // Show or hide spectrum display
 UI.toggleSpectrum = function(on) {
     // If no argument given, toggle spectrum
     if (typeof(on) === 'undefined') on = !this.spectrum;
+    this.setVisualization(this.waterfall, on);
+};
 
-    this.spectrum = on;
-    LS.save('ui_spectrum', on);
-    if (spectrum) spectrum.toggle(on);
+// Both at once: off, or back to what was on when it was last on
+UI.toggleVisualization = function(on) {
+    var shown = this.waterfall || this.spectrum;
+    // If no argument given, toggle visualization
+    if (typeof(on) === 'undefined') on = !shown;
+
+    if (!on) {
+        this.setVisualization(false, false);
+    } else if (shown) {
+        // It is on already; the switches may not say so
+        this.setVisualization(this.waterfall, this.spectrum);
+    } else {
+        // The waterfall, if this browser has never had either
+        var last = LS.has('ui_visualization')? LS.loadStr('ui_visualization') : 'w';
+        var spectrum = last.indexOf('s') >= 0;
+        this.setVisualization(last.indexOf('w') >= 0 || !spectrum, spectrum);
+    }
+};
+
+UI.setVisualization = function(wf, sp) {
+    wf = !!wf;
+    sp = !!sp;
+
+    var shown = this.waterfall || this.spectrum;
+    var show = wf || sp;
+    var cleared = this.waterfall && !wf;
+
+    this.waterfall = wf;
+    this.spectrum = sp;
+    LS.save('ui_waterfall', wf);
+    LS.save('ui_spectrum', sp);
+    // What comes back when it is switched on again
+    if (show) LS.save('ui_visualization', (wf? 'w' : '') + (sp? 's' : ''));
+
+    $('#openwebrx-visualization-checkbox').prop('checked', show);
+    $('#openwebrx-waterfall-checkbox').prop('checked', wf);
+    $('#openwebrx-spectrum-checkbox').prop('checked', sp);
+    $('body').toggleClass('openwebrx-waterfall-off', !wf);
+    if (spectrum) spectrum.toggle(sp);
+
+    // What is on the page is of a moment that is over
+    if (cleared) waterfall_clear();
+
+    if (shown && !show) {
+        // Nothing arrives any more for these to read
+        if (scanner && scanner.isRunning()) this.toggleScanner(false);
+        wf_data = null;
+    }
+
+    if (shown !== show) this.sendWaterfall();
+};
+
+// Tell the receiver whether this listener looks at what the waterfall
+// and the spectrum are drawn from. Every connection is told anew: a
+// receiver takes a new one to want it.
+UI.sendWaterfall = function() {
+    if (typeof(ws) === 'undefined' || !ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({
+        'type': 'waterfall',
+        'params': { 'on': this.wantsWaterfall() || this.wantsSpectrum() }
+    }));
 };
 
 // Show or hide bandplan display

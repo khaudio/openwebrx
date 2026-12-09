@@ -425,9 +425,21 @@
                             </select>
                         </div>
                         <div class="openwebrx-panel-line">
-                            <label class="openwebrx-checkbox" title="Without it, the receiver sends a fraction of the data. The scanner needs it.">
+                            <label class="openwebrx-checkbox" title="The waterfall and the spectrum together. With both off, the receiver sends a fraction of the data. The scanner needs one of them.">
+                                <input id="openwebrx-visualization-checkbox" type="checkbox" checked onchange="UI.toggleVisualization(this.checked);" />
+                                Visualization
+                            </label>
+                        </div>
+                        <div class="openwebrx-panel-line openwebrx-panel-subline">
+                            <label class="openwebrx-checkbox" title="The band over time, under the scale">
                                 <input id="openwebrx-waterfall-checkbox" type="checkbox" checked onchange="UI.toggleWaterfall(this.checked);" />
-                                Show waterfall
+                                Waterfall
+                            </label>
+                        </div>
+                        <div class="openwebrx-panel-line openwebrx-panel-subline">
+                            <label class="openwebrx-checkbox" title="The band as it is now, over the scale">
+                                <input id="openwebrx-spectrum-checkbox" type="checkbox" onchange="UI.toggleSpectrum(this.checked);" />
+                                Spectrum
                             </label>
                         </div>
                         <div class="openwebrx-panel-line">
