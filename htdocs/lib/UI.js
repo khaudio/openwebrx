@@ -23,6 +23,8 @@ UI.opBumped = null;
 UI.waterfall = true;
 UI.free = false;
 UI.bandMoves = false;
+// Whether the receiver lets listeners make its band wider and narrower
+UI.rateChanges = false;
 
 // Foldable UI sections and their initial states
 UI.sections = {

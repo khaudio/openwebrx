@@ -1029,6 +1029,30 @@ img.openwebrx-mirror-img
     font-size: 10pt;
 }
 
+/* How wide the band is, under the profile whose band it is: there where the receiver lets
+   listeners choose */
+.openwebrx-samp-rate-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.openwebrx-samp-rate-line label {
+    flex: 0 0 auto;
+    font-size: 13px;
+}
+
+/* by the line it stands in, not by its own name: on a phone it stands somewhere else, and what
+   is said of a thing by its name goes before whatever is said of it there */
+.openwebrx-samp-rate-line select {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 27px;
+    font-size: 10pt;
+}
+
 /* wide enough for the longest name in the list, or one could not tell "Phosphor Green" from "Phosphor Red" */
 #openwebrx-themes-listbox {
     font-size: 10pt;

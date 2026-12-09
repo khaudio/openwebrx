@@ -54,6 +54,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/zones.py` | Zones: lists of channels with a mode each. What one is, storing, importing, which are listened to. |
 | `owrx/slices.py` | Which channels are cut out of a slice of the band that they share, so that many are affordable. |
 | `owrx/squelch.py` | Finding the level a channel has to reach to be heard, among many. |
+| `owrx/samplerate.py` | How wide the band of an SDR can be made while listening: what is offered, and what is refused. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings (`settings/zones.py`: the page for zones). |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -388,6 +389,37 @@ the air, what is not done. In short:
 - A request is fitted to what the stages take before it goes anywhere near the device: only known
   stages, only numbers, within range, on the step (`owrx.gain.fit`).
 
+### How wide the band is, while listening (`owrx/samplerate.py`, `sample_rate_show` in `openwebrx.js`)
+
+- How wide the band is that an SDR receives is its sample rate, which could only be set in the
+  settings, per profile. The owner asked for it in the receiver. Where the receiver allows it
+  (`allow_samp_rate_changes`, off unless switched on in the general settings), the page has a list
+  of widths ("Sample rate"): under the list of profiles on the page of a desk, and with what moves
+  the band on the page Tune of a phone.
+- It is the SDR's, so another width is another band for every listener, whose demodulators all
+  start anew for it, and more or less work for the machine. That is why it has to be allowed, why
+  it takes the magic key if one is set, and why it is said where it is allowed ("Sample rate is
+  global").
+- It is not written to the profile. It lies in the same layer of the source's settings as a center
+  and a gain that were set from the page (`SdrSource.setSampleRate`, `resetSampleRate`), and is
+  dropped when a profile is chosen, the active one included. The device is told the way it is told
+  when a profile changes, over the connection it is controlled by, without being started anew.
+- A band that is not as wide as its profile has it is no profile's, like one that was moved: the
+  receiver says how wide the profile has it (`profile_samp_rate`) with every word about how wide
+  the band is, and the list of profiles shows none then (`band_moved`).
+- What can be chosen lies between the narrowest and the widest profile of the device
+  (`owrx.samplerate.limits`). Beyond the widest, nobody has shown the machine to keep up: every
+  listener's share of the work grows with the rate. Below the narrowest, a device may take a rate
+  that it does not filter for, so that what is next to the band folds into it, and its description
+  does not say where that begins. Between the two: the rates of the profiles, the single rates a
+  device takes, and a short series (`choices`). A rate that the device does not take is refused,
+  not rounded to one it does: that would be another band than the one that was asked for.
+- A receiver whose profiles are all of one width has nothing to choose from, and the list is not
+  there.
+- When the width changes, the page clears what it has drawn, which was of another band, and shows
+  all of the new one. What is tuned to stays if it is still inside.
+- A list, and nothing that goes a step at a time: every change is a gap in what everybody hears.
+
 ## Learned the hard way
 
 **About phones**
@@ -453,6 +485,9 @@ the air, what is not done. In short:
 - What is dimmed is taken for something that cannot be touched, and text at half strength is below
   what can be read by many. What has to be touched to get something back is not dimmed: it steps
   back in the colour of what is read second.
+- Every word of the receiver about its configuration starts the demodulator of the page anew
+  (`setCenterFrequency` in the handler of `config`), whatever the word is about. What only puts
+  something on the page back to what is set is sent as a message of its own (`samp_rate`).
 - A function that is declared at the top of a script belongs to `window`, and whoever calls it by
   name gets what is there at that moment. That is what lets `Phone.js` run after such a function, or
   stand in for it, without the script it is in being touched.
@@ -501,6 +536,10 @@ the air, what is not done. In short:
   change and every few seconds, and let the page show what it is sent.
 - What this does has to work with any SDR. What a particular SDR can do better belongs behind its
   source (`owrx/source/`), where the rest does not see it.
+- What the description of a device says it takes is not what it does well. The HackRF takes
+  sample rates from half a megahertz, and its maker advises against less than 8 MHz: the filter
+  before its converter is no narrower than 1.75 MHz, and at a low rate what is next to the band
+  folds into it. What the profiles of a receiver have is what somebody has tried there.
 
 **About the DSP library (csdr, pycsdr)**
 

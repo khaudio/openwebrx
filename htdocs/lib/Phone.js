@@ -138,6 +138,9 @@ var Phone = {
         }
     },
 
+    // what the line is called that says how wide the band of the receiver is
+    RATE: 'Sample rate',
+
     // -72 dB, with a minus that is one
     dB: function(value) {
         return (value < 0 ? '\u2212' + Math.abs(value) : String(value)) + ' dB';
@@ -599,6 +602,12 @@ Phone.receiverPanel = function() {
         '</div>' +
         '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens. ' +
         'With Free, so does moving past an edge of the band.</p>');
+    // How wide the band is, where the receiver lets listeners choose: with where it is, which it
+    // belongs to. The list is the page's own, which says what is set whoever set it.
+    $tune.find('p.ph-band-row').before(
+        Phone.selectRow(Phone.RATE, $('#openwebrx-samp-rate-listbox').attr('aria-label', Phone.RATE))
+            .addClass('ph-rate-row').prop('hidden', true)
+            .attr('title', 'How wide the band is that the receiver looks at, for everybody who listens'));
 
     // ---- Gain
     $gain.append($('#openwebrx-gain'));
@@ -1172,7 +1181,7 @@ Phone.showProfile = function() {
     var $chosen = $('#openwebrx-sdr-profiles-listbox option:selected');
     var none = $chosen.hasClass('openwebrx-no-profile');
     $('.ph-profile-name').text(none ? '' : ($chosen.text() || 'Profile'));
-    $('#openwebrx-sdr-profiles-listbox').attr('aria-label', none ? 'Profile: none, the band has been moved' : 'Profile');
+    $('#openwebrx-sdr-profiles-listbox').attr('aria-label', none ? 'Profile: none, the band is not as a profile has it' : 'Profile');
 };
 
 Phone.showMode = function() {
@@ -1690,6 +1699,11 @@ Phone.follow = function() {
 
     after(UI, 'toggleFree', function() {
         $('.ph-free').toggleClass('on', !!UI.free);
+    });
+
+    // how wide the band is can be chosen where the receiver offers more than one width
+    after(window, 'sample_rate_show', function() {
+        $('.ph-rate-row').prop('hidden', !(UI.rateChanges && samp_rates.length > 1));
     });
 
     // whenever the scale is drawn anew, or what is tuned to has moved on it

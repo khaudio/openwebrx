@@ -90,6 +90,8 @@ class ProfileBandConfigTest(unittest.TestCase):
         self.sdr.getId.return_value = "test"
         self.sdr.getGainStages.return_value = []
         self.sdr.getProfileCenterFreq.return_value = 146000000
+        self.sdr.getProfileSampleRate.return_value = 2400000
+        self.sdr.getSampleRates.return_value = [1200000, 2400000]
         self.client = SimpleNamespace(
             sdr=self.sdr,
             configSubs=[],
@@ -146,3 +148,19 @@ class ProfileBandConfigTest(unittest.TestCase):
         self.client.sdr = None
         self.band["center_freq"] = 147500000
         self.assertNotIn("profile_center_freq", self.told())
+        self.assertNotIn("profile_samp_rate", self.told())
+
+    def testAPageIsToldHowWideTheProfileHasTheBand(self):
+        # and with a change of how wide it is, so that a band that was made wider or narrower is
+        # known not to be the profile's, like one that was moved
+        self.client.write_config.reset_mock()
+        self.band["samp_rate"] = 1200000
+        config = self.told()
+        self.assertEqual(1200000, config["samp_rate"])
+        self.assertEqual(2400000, config["profile_samp_rate"])
+        self.assertEqual(146000000, config["profile_center_freq"])
+
+    def testAndWhatItCanBeMadeWithEveryProfile(self):
+        self.client.write_config.reset_mock()
+        self.band["profile_id"] = "b"
+        self.assertEqual([1200000, 2400000], self.told()["samp_rates"])

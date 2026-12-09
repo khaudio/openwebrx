@@ -305,6 +305,11 @@
                         <select id="openwebrx-sdr-profiles-listbox" onchange="sdr_profile_changed();">
                         </select>
                     </div>
+                    <div class="openwebrx-panel-line openwebrx-samp-rate-line" style="display: none;" title="How wide the band is that the receiver looks at, for all listeners. Choosing the profile puts it back.">
+                        <label for="openwebrx-samp-rate-listbox">Sample rate</label>
+                        <select id="openwebrx-samp-rate-listbox" class="openwebrx-panel-listbox" onchange="sample_rate_changed();">
+                        </select>
+                    </div>
                     <div id="openwebrx-section-modes" class="openwebrx-section-divider" onclick="UI.toggleSection(this);">&blacktriangledown;&nbsp;Modes</div>
                     <div class="openwebrx-section">
                         <div class="openwebrx-modes openwebrx-panel-line"></div>

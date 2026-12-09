@@ -69,7 +69,8 @@ a list and a table, saves, and removes what it made. How to run it is at its top
 `phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
 a fader (sideways, at an angle, up and down, after resting), the buttons at its ends, the keys for a
 frequency (for tuning, for the middle of the band, and what they offer for a frequency outside of the
-band), the bookmarks, moving what is seen past the edge of the band ("Free"), what the band is
+band), how wide the band is (the list of sample rates, with what a receiver would answer made up), the
+bookmarks, moving what is seen past the edge of the band ("Free"), what the band is
 moved by while neither the waterfall nor the spectrum is shown, the bar for all of the band and its
 switch ("Overview"), the switches for the
 waterfall and the spectrum and the one over both, how a line of the mixer opens and how a channel is

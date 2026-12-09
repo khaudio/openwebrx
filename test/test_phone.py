@@ -252,6 +252,26 @@ class PhoneLayoutTest(unittest.TestCase):
                     if re.search(r"\.openwebrx-(mixer-)?channel\.muted(\.\w+)*\s*$", selector.strip()):
                         self.assertNotRegex(rules, r"(?<![\w-])opacity\s*:", "{0} dims all of a muted line: {1}".format(name, selector.strip()))
 
+    def testHowWideTheBandIsIsThePagesOwnList(self):
+        # The list that says how wide the band of the receiver is, and takes another width, is the
+        # page's own on both layouts: the layout for phones moves it to where the band is moved.
+        self.assertIn('id="openwebrx-samp-rate-listbox"', self.html)
+        self.assertIn("$('#openwebrx-samp-rate-listbox')", self.phone)
+        self.assertIn("after(window, 'sample_rate_show'", self.phone)
+        page = read("htdocs", "openwebrx.js")
+        self.assertRegex(page, r"(?m)^function sample_rate_show\(")
+        # What the page of a desk says of the list, it says by the line the list stands in there.
+        # Said by the list's own name, it would go before what is said of it where it stands on a
+        # phone: that is how a list came to be 27 pixels tall under a finger.
+        desk = re.sub(r"/\*.*?\*/", "", read("htdocs", "css", "openwebrx.css"), flags=re.S)
+        self.assertNotIn("#openwebrx-samp-rate-listbox", desk)
+        # a band that is not as wide as its profile has it is no profile's, like one that was moved
+        moved = page[page.index("function band_moved()"):page.index("function sample_rate_text(")]
+        self.assertIn("profile_samp_rate !== bandwidth", moved)
+        self.assertIn("return moved || resized;", moved)
+        # nothing is asked of the receiver but by the list
+        self.assertEqual(1, len(re.findall(r"'setsamplerate'", page + self.phone)))
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)

@@ -1,7 +1,7 @@
 // Checks, in a real page, the layout for phones (htdocs/lib/Phone.js, Fader.js): that the page is laid
 // out, that a fader does what a finger means, that what is touched is large enough to be touched, what
 // the keys for a frequency do (for tuning, for the middle of the band, for a frequency outside of the
-// band), what the switches for the waterfall and the spectrum do, how the band is moved while neither
+// band), how wide the band is, what the switches for the waterfall and the spectrum do, how the band is moved while neither
 // is shown and past its edge ("Free"), the bar for all of the band and its switch ("Overview"), how
 // a line of the mixer opens, and muting a channel at the mixer and in the list of its zone.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
@@ -537,6 +537,61 @@
     check('with the band back where the profile has it, the profile is named again, and nothing else is in the list',
         !band_moved() && profileName() === profileWas && profileList.value === currentprofile.toString() && !$(profileList).find('.openwebrx-no-profile').length,
         [profileName(), profileWas, profileList.value]);
+
+    // ---- how wide the band is. The receiver is not asked for another width: that would be for
+    // everybody. What the page would ask is kept, and the page is told what a receiver would say.
+    var ratesAsked = [];
+    var sendingRates = ws.send;
+    ws.send = function(m) {
+        if (typeof(m) === 'string' && m.indexOf('"setsamplerate"') >= 0) { ratesAsked.push(JSON.parse(m).params.rate); return; }
+        return sendingRates.call(ws, m);
+    };
+    var wideWas = bandwidth, ratesWere = samp_rates.slice(), mayWas = UI.rateChanges;
+    var rateList = document.getElementById('openwebrx-samp-rate-listbox');
+    var rateRow = document.querySelector('.ph-rate-row');
+    var halfAsWide = Math.round(wideWas / 2);
+    $('.ph-tabs [data-page=tune]').click();
+    receiverSays({allow_samp_rate_changes: false, samp_rates: [halfAsWide, wideWas], profile_samp_rate: wideWas});
+    await sleep(120);
+    check('where the receiver does not let listeners choose how wide its band is, Tune has nothing for it', !!rateRow && !$(rateRow).is(':visible'));
+    receiverSays({allow_samp_rate_changes: true, samp_rates: [halfAsWide, wideWas], profile_samp_rate: wideWas});
+    await sleep(120);
+    check('where it does, Tune has a list for it, with where the band is, that says how wide it is',
+        $(rateRow).is(':visible') && $(rateRow).closest('.ph-page').attr('data-page') === 'tune' && $(rateRow).find('.ph-row-label').text() === Phone.RATE
+            && parseInt(rateList.value) === wideWas && $(rateList).find('option:selected').text() === sample_rate_text(wideWas) && size(rateRow).h >= 44,
+        [$(rateRow).find('.ph-row-label').text(), rateList.value, size(rateRow)]);
+    check('a width is said as what it is, with no more digits than it has',
+        sample_rate_text(10000000) === '10 MHz' && sample_rate_text(12500000) === '12.5 MHz' && sample_rate_text(2048000) === '2.048 MHz' && sample_rate_text(250000) === '250 kHz');
+    rateList.value = String(halfAsWide);
+    rateList.dispatchEvent(new Event('change', {bubbles: true}));
+    check('another width is asked of the receiver, and the list says what is set until the receiver says otherwise',
+        ratesAsked.length === 1 && ratesAsked[0] === halfAsWide && parseInt(rateList.value) === wideWas && bandwidth === wideWas, [ratesAsked, rateList.value]);
+    // a receiver that refuses says what is set
+    on_ws_recv({data: JSON.stringify({type: 'samp_rate', value: wideWas})});
+    check('refused, the list is where it was', parseInt(rateList.value) === wideWas && !band_moved());
+    // a receiver that does it says the new width, and what the profile has
+    zoom_set(Math.min(3, zoom_levels.length - 1));
+    receiverSays({samp_rate: halfAsWide, profile_samp_rate: wideWas, profile_center_freq: centerWas});
+    await sleep(400);
+    var seenAfter = get_visible_freq_range();
+    check('made narrower, the band is that wide on the page, and all of it is shown',
+        bandwidth === halfAsWide && parseInt(rateList.value) === halfAsWide && zoom_level === 0 && Math.abs(seenAfter.bw - halfAsWide) < 2, [bandwidth, rateList.value, zoom_level, seenAfter.bw]);
+    check('what is tuned to is inside of it', Math.abs(UI.getFrequency() - center_freq) <= halfAsWide / 2, [UI.getFrequency(), center_freq]);
+    check('a band that is not as wide as its profile has it is no profile\'s: none is named', band_moved() && profileName() === '', [profileName()]);
+    profilesAsked.length = 0;
+    var sendingProfiles = ws.send;
+    ws.send = function(m) {
+        if (typeof(m) === 'string' && m.indexOf('"selectprofile"') >= 0) { profilesAsked.push(JSON.parse(m).params.profile); return; }
+        return sendingProfiles.call(ws, m);
+    };
+    profileList.value = currentprofile.toString();
+    profileList.dispatchEvent(new Event('change', {bubbles: true}));
+    check('and the profile is what is chosen to get it back', profilesAsked.length === 1 && profilesAsked[0] === currentprofile.toString(), profilesAsked);
+    // as it was
+    receiverSays({samp_rate: wideWas, profile_samp_rate: wideWas, profile_center_freq: centerWas, allow_samp_rate_changes: mayWas, samp_rates: ratesWere});
+    await sleep(400);
+    check('as wide as the profile has it again, the profile is named again', !band_moved() && profileName() === profileWas && bandwidth === wideWas, [profileName(), bandwidth]);
+
     ws.send = sending;
     await sleep(300);
     UI.toggleFree(freeWas);

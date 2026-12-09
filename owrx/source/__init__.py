@@ -21,6 +21,7 @@ from owrx.reporting import ReportingEngine
 from owrx.feature import FeatureDetector
 from owrx.log import LogPipe, HistoryHandler
 from owrx.gain import GainStage, fit as fitGain
+from owrx import samplerate
 from datetime import datetime
 from typing import List
 from enum import Enum
@@ -124,6 +125,8 @@ class SdrSource(ABC):
         self.stderrPipe = None
 
         self.props = PropertyStack()
+        # what the device is set up with, under what its profiles say
+        self.deviceProps = props
         self.profileCarousel = SdrProfileCarousel(props)
 
         # initialize center_freq from profile or given properties
@@ -138,7 +141,7 @@ class SdrSource(ABC):
             logger.debug("No center frequency yet, leaving at %d" % cf)
 
         # layer 0 contains center_freq so that it can be changed
-        # independently of the profile. A gain set while listening goes here as well.
+        # independently of the profile. A gain and a sample rate set while listening go here as well.
         self.transientProps = PropertyLayer(center_freq=cf)
         self.props.addLayer(0, self.transientProps)
 
@@ -287,6 +290,8 @@ class SdrSource(ABC):
                 self.setCenterFreq(center)
             # a gain that was set while listening was set for what the old profile receives
             self.resetGain()
+            # and the band is as wide as the profile has it, as it is where the profile has it
+            self.resetSampleRate()
             self.reportProfileChange()
         except KeyError:
             self.logger.warning("invalid profile %s for sdr %s. ignoring", profile_id, self.getId())
@@ -299,6 +304,53 @@ class SdrSource(ABC):
         if "center_freq" in self.profileCarousel:
             return self.profileCarousel["center_freq"]
         return None
+
+    def getProfileSampleRate(self):
+        """How wide the active profile has the band, whatever a listener has set since."""
+        for props in (self.profileCarousel, self.deviceProps):
+            if "samp_rate" in props:
+                return props["samp_rate"]
+        return None
+
+    def _sampleRates(self):
+        """What the device takes, and what the profiles of the device have."""
+        try:
+            taken = samplerate.ranges(SdrDeviceDescription.getByType(self.props["type"]))
+        except (KeyError, SdrDeviceDescriptionMissing):
+            taken = []
+        profiles = []
+        for profile in (self.props["profiles"] if "profiles" in self.props else {}).values():
+            if "samp_rate" in profile:
+                profiles.append(profile["samp_rate"])
+        if not profiles and "samp_rate" in self.deviceProps:
+            profiles.append(self.deviceProps["samp_rate"])
+        return taken, profiles
+
+    def getSampleRates(self) -> list:
+        """The sample rates a listener can choose from while listening. None for a device that does not say."""
+        taken, profiles = self._sampleRates()
+        if not taken:
+            return []
+        return samplerate.choices(taken, profiles, self.props["samp_rate"] if "samp_rate" in self.props else None)
+
+    def setSampleRate(self, rate) -> int:
+        """
+        Sets how wide the band is that the device receives, while it runs. This is not written to
+        the profile: it lasts until a profile is chosen or the receiver restarts. Raises ValueError
+        for a rate the device does not take, or one that no profile of the device reaches.
+        """
+        taken, profiles = self._sampleRates()
+        rate = samplerate.fit(rate, taken, profiles)
+        if rate == self.getProfileSampleRate():
+            # what the profile has is not something a listener has set
+            self.resetSampleRate()
+        else:
+            self.transientProps["samp_rate"] = rate
+        return rate
+
+    def resetSampleRate(self):
+        if "samp_rate" in self.transientProps:
+            del self.transientProps["samp_rate"]
 
     def getGainStages(self) -> list:
         """The amplifiers of this device that can be set one by one, with the values they take."""

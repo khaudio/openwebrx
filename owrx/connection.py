@@ -235,6 +235,7 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
         "tuning_precision",
         "allow_center_freq_changes",
         "allow_gain_changes",
+        "allow_samp_rate_changes",
         "allow_audio_recording",
         "allow_chat",
         "callsign_url",
@@ -315,10 +316,16 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 config["sdr_id"] = self.sdr.getId()
                 # what a page needs to offer the gain of this device for setting
                 config["gain_stages"] = [stage.__dict__() for stage in self.sdr.getGainStages()]
-            if (changes is None or "profile_id" in changes or "center_freq" in changes) and self.sdr is not None:
-                # Where the profile has the band. A page that is told another center knows by this
-                # that the band has been moved, by whomever, and is not the profile's any more.
+                # and how wide the band can be
+                config["samp_rates"] = self.sdr.getSampleRates()
+            if (
+                changes is None or "profile_id" in changes or "center_freq" in changes or "samp_rate" in changes
+            ) and self.sdr is not None:
+                # Where the profile has the band, and how wide. A page that is told another center
+                # or another width knows by this that the band has been changed, by whomever, and
+                # is not the profile's any more.
                 config["profile_center_freq"] = self.sdr.getProfileCenterFreq()
+                config["profile_samp_rate"] = self.sdr.getProfileSampleRate()
             self.write_config(config)
 
         def sendBookmarks(*args):
@@ -474,6 +481,9 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
                 elif message["type"] == "setgain":
                     self.handleSetGain(message["params"] if "params" in message else None)
 
+                elif message["type"] == "setsamplerate":
+                    self.handleSetSampleRate(message["params"] if "params" in message else None)
+
                 elif message["type"] == "waterfall":
                     self.handleWaterfall(message["params"] if "params" in message else None)
 
@@ -526,6 +536,34 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             # put the page's controls back to what is set
             props = sdr.getProps()
             self.write_config({"rf_gain": props["rf_gain"] if "rf_gain" in props else None})
+
+    def handleSetSampleRate(self, params):
+        """
+        A page wants the band of the SDR wider or narrower. That is another band for every listener
+        of that SDR, whose demodulators all start anew for it, and more or less work for the
+        machine. So it has to be allowed in the settings, and takes the key if there is one.
+        """
+        sdr = self.sdr
+        if sdr is None:
+            return
+        try:
+            if not self.stack["allow_samp_rate_changes"] or not self._allowed(params):
+                raise ValueError("changing the sample rate is not allowed")
+            if not isinstance(params, dict) or "rate" not in params:
+                raise ValueError("no sample rate given")
+            rate = sdr.setSampleRate(params["rate"])
+            logger.info(
+                "client %s set the sample rate of %s to %s", getattr(self.conn, "client", "unknown"), sdr.getName(), rate
+            )
+        except ValueError as e:
+            self.write_log_message("Sample rate not changed: {}.".format(e))
+            # put what the page shows back to what is set
+            self.write_sample_rate(sdr.getProps()["samp_rate"] if "samp_rate" in sdr.getProps() else None)
+
+    def write_sample_rate(self, rate):
+        # Not as part of the configuration: a page takes every word about that as a reason to start
+        # its demodulator anew, and nothing has changed here.
+        self.send({"type": "samp_rate", "value": rate})
 
     def setProfile(self, sdr: str, profile: str, allowed: bool = False):
         # Set new SDR source

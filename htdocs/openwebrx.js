@@ -1081,15 +1081,56 @@ var currentprofile = {
     }
 };
 
-// Where the profile has the band, as the receiver says it. A receiver that
-// does not say it has a band that is always its profile's.
+// Where the profile has the band, and how wide, as the receiver says it. A
+// receiver that does not say it has a band that is always its profile's.
 var profile_center_freq = null;
+var profile_samp_rate = null;
 
-// Whether the band has been moved from where its profile has it, by this
-// listener or by another
+// How wide the band can be made from here: the sample rates the receiver
+// offers for its device, where it lets listeners choose
+var samp_rates = [];
+
+// Whether the band is not what its profile has: moved, or made wider or
+// narrower, by this listener or by another
 function band_moved() {
-    return typeof(profile_center_freq) === 'number' && typeof(center_freq) === 'number'
+    var moved = typeof(profile_center_freq) === 'number' && typeof(center_freq) === 'number'
         && profile_center_freq !== center_freq;
+    var resized = typeof(profile_samp_rate) === 'number' && typeof(bandwidth) === 'number'
+        && profile_samp_rate !== bandwidth;
+    return moved || resized;
+}
+
+// 10 MHz, 12.5 MHz, 2.048 MHz, 250 kHz: a sample rate as how wide a band it
+// is, with no more digits than it has
+function sample_rate_text(rate) {
+    var unit = rate >= 1e6 ? ['MHz', 1e6] : ['kHz', 1e3];
+    return parseFloat((rate / unit[1]).toFixed(3)) + ' ' + unit[0];
+}
+
+// The list that says how wide the band is, and takes another width where the
+// receiver lets listeners choose one. What is set is in it whatever it is.
+function sample_rate_show() {
+    var listbox = $('#openwebrx-samp-rate-listbox');
+    var rates = samp_rates.slice();
+    if (typeof(bandwidth) === 'number' && rates.indexOf(bandwidth) < 0) rates.push(bandwidth);
+    rates.sort(function(a, b) { return a - b; });
+    listbox.html(rates.map(function(rate) {
+        return '<option value="' + rate + '">' + sample_rate_text(rate) + '</option>';
+    }).join(''));
+    if (typeof(bandwidth) === 'number') listbox.val(String(bandwidth));
+    $('.openwebrx-samp-rate-line').css('display', UI.rateChanges && samp_rates.length > 1 ? '' : 'none');
+}
+
+// Somebody has chosen a width. It is the receiver's to set: the list goes
+// back to what is set until the receiver says that it is otherwise.
+function sample_rate_changed() {
+    var rate = parseInt($('#openwebrx-samp-rate-listbox').val());
+    sample_rate_show();
+    if (isNaN(rate) || rate === bandwidth) return;
+    var params = { 'rate': rate };
+    var key = UI.getDemodulatorPanel().getMagicKey();
+    if (key) params.key = key;
+    ws.send(JSON.stringify({ 'type': 'setsamplerate', 'params': params }));
 }
 
 // Which profile the list of profiles shows. A band that has been moved is not
@@ -1172,6 +1213,9 @@ function on_ws_recv(evt) {
                             }
                         }
 
+                        // A band of another width than the one that was drawn
+                        var band_resized = 'samp_rate' in config && typeof(bandwidth) === 'number'
+                            && config['samp_rate'] !== bandwidth;
                         if ('samp_rate' in config)
                             bandwidth = config['samp_rate'];
                         if ('center_freq' in config) {
@@ -1182,6 +1226,12 @@ function on_ws_recv(evt) {
                             UI.bandMoves = !!config['allow_center_freq_changes'];
                         if ('profile_center_freq' in config)
                             profile_center_freq = config['profile_center_freq'];
+                        if ('profile_samp_rate' in config)
+                            profile_samp_rate = config['profile_samp_rate'];
+                        if ('allow_samp_rate_changes' in config)
+                            UI.rateChanges = !!config['allow_samp_rate_changes'];
+                        if ('samp_rates' in config)
+                            samp_rates = config['samp_rates'] || [];
                         if ('fft_size' in config) {
                             fft_size = config['fft_size'];
                             waterfall_clear();
@@ -1218,10 +1268,17 @@ function on_ws_recv(evt) {
                             tuning_step_reset();
                             waterfall_clear();
                             zoom_set(0);
+                        } else if (band_resized) {
+                            // What was drawn was of a band of another width, and so
+                            // was what was seen of it: all of the new one is shown
+                            waterfall_clear();
+                            zoom_set(0);
                         }
 
                         // Which profile it is, or none for a band that has been moved
                         profile_show();
+                        // How wide the band is
+                        sample_rate_show();
 
                         if ('sdr_id' in config || 'profile_id' in config || 'waterfall_levels' in config) {
                             Waterfall.setDefaultRange();
@@ -1277,6 +1334,11 @@ function on_ws_recv(evt) {
                         // Initialize keyboard shortcuts
                         Shortcuts.init(document.body);
 
+                        break;
+                    case "samp_rate":
+                        // A width that was asked for from here and not set: the list
+                        // says again what is set
+                        sample_rate_show();
                         break;
                     case "secondary_config":
                         var s = json['value'];

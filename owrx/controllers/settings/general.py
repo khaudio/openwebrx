@@ -146,10 +146,15 @@ class GeneralSettingsController(SettingsFormController):
                     "Allow users to change the gain of the SDR while listening",
                     infotext="Gain is global",
                 ),
+                CheckboxInput(
+                    "allow_samp_rate_changes",
+                    "Allow users to change the sample rate of the SDR while listening",
+                    infotext="Sample rate is global. Between the narrowest and the widest profile of the device.",
+                ),
                 TextInput(
                     "magic_key",
                     "Magic key",
-                    infotext="Enter the key users have to supply to change center frequency or gain,"
+                    infotext="Enter the key users have to supply to change center frequency, gain or sample rate,"
                     + " access locked devices and profiles, and use other restricted features."
                     + " Leave empty if you do not want to protect these features with a key."
                     + " When enabled, the key has to be added to receiver's URL after the hash"
