@@ -421,6 +421,11 @@ the air, what is not done. In short:
   line that could be seen, the mixer opened below the page, and the touch seemed to do nothing.
 - A list (`select`) has a margin of its own. One that is as wide as a section that folds (which cuts
   off what is too tall, and so scrolls what is too wide) gives that section a bar to scroll sideways.
+- A rule that names a special case outweighs every rule for a state that comes after it. On a phone
+  the rule for a line of a channel named the two columns that a zone of more than ten is shown in,
+  to outweigh what the page of a desk says of those, and outweighed with it the rules for a channel
+  that somebody is on: in such a zone nobody was ever marked. Give a rule the weight it needs and no
+  more, and look at every state in every arrangement there is.
 - A function that is declared at the top of a script belongs to `window`, and whoever calls it by
   name gets what is there at that moment. That is what lets `Phone.js` run after such a function, or
   stand in for it, without the script it is in being touched.

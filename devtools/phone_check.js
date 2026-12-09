@@ -236,6 +236,18 @@
         check('where there is no passband to set, the fader cannot be moved', !width || widthInput.disabled);
     }
 
+    // ---- a channel that somebody is on is marked, in one column and in two. Two lines as the page
+    // makes them, put where the page puts them: what colours they are given does not depend on
+    // their being seen.
+    var lines = $('<div class="openwebrx-channels many"><div class="openwebrx-channel active"></div><div class="openwebrx-channel"></div></div>')
+        .appendTo('#openwebrx-panel-metadata-channels .openwebrx-zone-sections');
+    var colour = function(index) { return getComputedStyle(lines.children()[index]).backgroundColor; };
+    var inTwo = colour(0), idle = colour(1);
+    lines.removeClass('many');
+    var inOne = colour(0);
+    lines.remove();
+    check('a channel that somebody is on is marked, in a zone of more than ten channels as in a smaller one', inTwo === inOne && inTwo !== idle, [inTwo, inOne, idle]);
+
     // ---- bookmarks
     $('.ph-tabs [data-page=channels]').click();
     $('.ph-seg [data-list=bookmarks]').click();

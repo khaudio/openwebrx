@@ -1607,8 +1607,11 @@ html.ph .openwebrx-channels.many {
     column-gap: 8px;
 }
 
-html.ph .openwebrx-channel,
-html.ph .openwebrx-channels.many .openwebrx-channel {
+/* One rule for a line, in one column or in two: it has to outweigh what the page of a desk says
+   of a line in two columns, and no more than that. Written for the two columns by name, it
+   outweighed what follows here too, and a channel that somebody was on was not marked in a zone
+   of more than ten. */
+html.ph .openwebrx-channels .openwebrx-channel {
     box-sizing: border-box;
     align-items: center;
     gap: 10px;

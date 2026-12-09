@@ -208,6 +208,20 @@ class PhoneLayoutTest(unittest.TestCase):
         # one of ours is not one of the page's: a touch on it must not be taken for a touch on a bookmark
         self.assertNotRegex(self.phone, r"className = '[^']*\bbookmark\b")
 
+    def testWhatIsOnAChannelShowsInTwoColumnsToo(self):
+        # The page of a desk has a rule of its own for a line of a zone of more than ten channels, which
+        # are in two columns. What a line is like here has to outweigh that, and must not outweigh what
+        # follows it here: a rule that names the two columns is heavier than the rules for a channel
+        # that somebody is on, which then did not show there.
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        self.assertNotRegex(css, r"\.openwebrx-channels\.many\s+\.openwebrx-channel\b")
+        self.assertIn("html.ph .openwebrx-channels .openwebrx-channel {", css)
+        base = css.index("html.ph .openwebrx-channels .openwebrx-channel {")
+        for state in ("signal", "active", "picked"):
+            rule = "html.ph .openwebrx-channel.{0} {{".format(state)
+            self.assertIn(rule, css)
+            self.assertLess(base, css.index(rule), "what a line is like has to come before what {0} makes of it".format(state))
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)
