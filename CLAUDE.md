@@ -153,6 +153,12 @@ installation. The page is plain JavaScript and CSS without a build step.
   nothing but a mouse-down ever came of a touch. iOS also gives every touch a new identifier and does
   not always report that a finger has gone, which left the code waiting for it forever. A tap had to
   stay within one pixel to tune; it is ten now. A drag past the edge of the band stops at the edge.
+- **A pinch zooms about the fingers** (`zoom_at` in `openwebrx.js`), on both layouts: the frequency
+  under the middle between them stays under it, as the wheel has always zoomed about the pointer. It
+  used the page's own `zoom_set`, which puts what is tuned to where it lies in all of the band, so a
+  view that had been taken to another signal was fetched back to what is listened to as soon as two
+  fingers touched it. What zooms by a button is about what is listened to; what zooms by a gesture is
+  about where the hand is.
 - **Audio** (`AudioEngine.js`). A browser can stop a page's audio at any time, and phones do so to a
   page that has been in the background. The page kept drawing the waterfall in silence until it was
   reloaded. It now notices, asks for the audio back on every touch and when it becomes visible, and
@@ -202,8 +208,8 @@ installation. The page is plain JavaScript and CSS without a build step.
     KiwiSDR's way, which the owner chose): they zoomed about the middle of what was seen, as a
     map's do, and a map has nothing that is listened to. Where what is tuned to is not seen, or
     nothing is, the middle of what is seen stays in the middle. Near an edge of the band what is
-    seen stops at the edge, and what is tuned to moves on the screen with it. A pinch zooms about
-    the fingers. It is under whatever is shown of the band (the waterfall, the spectrum by
+    seen stops at the edge, and what is tuned to moves on the screen with it. It is under whatever
+    is shown of the band (the waterfall, the spectrum by
     itself, the scale carried on) and over the controls, unless somebody switches it off, which
     their browser keeps. Off is off: with nothing shown, the scale carried on is still there.
     Behind controls that take all of the page it is not there, as the scale is not.

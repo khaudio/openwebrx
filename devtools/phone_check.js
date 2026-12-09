@@ -781,6 +781,33 @@
     fingers('touchend', [[touched + 1, 340]]);
     fingers('touchend', [[touched, 60]]);
     check('two fingers moved apart on it show less of the band', zoom_level > zoomBefore, [zoomBefore, zoom_level]);
+    // A pinch zooms about the place between the fingers, so that somebody who has taken the view to
+    // a signal they are not tuned to can zoom in on it. It used to fetch the view back to what is
+    // tuned to, wherever the view had been taken.
+    var underX = function(x) { var s = get_visible_freq_range(); return s.start + (x / waterfallWidth()) * s.bw; };
+    zoom_set(3);
+    var seenNow = view();
+    var awayBy = (tunedHz() > center_freq ? -1 : 1) * (seenNow[1] - seenNow[0]) * 1.5;
+    Phone.band.setView(tunedHz() - center_freq + awayBy);
+    var elsewhere = view();
+    var underWas = underX(200);
+    var pinchFrom = zoom_level;
+    touched += 2;
+    fingers('touchstart', [[touched, 150]]);
+    fingers('touchstart', [[touched, 150], [touched + 1, 250]]);
+    fingers('touchmove', [[touched, 60], [touched + 1, 340]]);
+    fingers('touchend', [[touched + 1, 340]]);
+    fingers('touchend', [[touched, 60]]);
+    var pinched = view();
+    var pinchPixel = (pinched[1] - pinched[0]) / waterfallWidth();
+    check('a pinch shows less of the band about the place between the fingers, and does not fetch the view back to what is tuned to',
+        (tunedHz() < elsewhere[0] || tunedHz() > elsewhere[1]) && zoom_level > pinchFrom
+            && Math.abs(underX(200) - underWas) < 2 * pinchPixel && (tunedHz() < pinched[0] || tunedHz() > pinched[1]),
+        [elsewhere, pinched, underWas, underX(200), tunedHz()]);
+    // and the buttons are as they were: about what is tuned to
+    press(document.querySelector('.ph-overview-row [data-view=in]'));
+    check('and the buttons still zoom about what is tuned to, which the pinch left out of sight',
+        Math.abs((view()[0] + view()[1]) / 2 - (pinched[0] + pinched[1]) / 2) < 2 * pinchPixel, [pinched, view()]);
     zoom_set(3);
     Phone.band.setView(0);
     touched++;

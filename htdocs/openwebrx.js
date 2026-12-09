@@ -702,12 +702,14 @@ function process_touch(evt) {
                 }
                 // If both fingers found...
                 if ((t1 != null) && (t2 != null)) {
-                    // Zoom by distance ratio
+                    // Zoom by distance ratio, about the place between the fingers: what is
+                    // pinched towards is what is wanted, which need not be what is tuned to
                     var dst = Math.abs(t2.clientX - t1.clientX);
+                    var between = (t1.clientX + t2.clientX) / 2;
                     if (dst >= touch_dst0) {
-                        zoom_set(touch_zoom0 + Math.round(dst / touch_dst0) - 1);
+                        zoom_at(touch_zoom0 + Math.round(dst / touch_dst0) - 1, between);
                     } else {
-                        zoom_set(touch_zoom0 - Math.round(touch_dst0 / dst) + 1);
+                        zoom_at(touch_zoom0 - Math.round(touch_dst0 / dst) + 1, between);
                     }
                     // Cancel mouse movement
                     t0 = null;
@@ -1064,6 +1066,28 @@ function zoom_set(level) {
     var demodulator = UI.getDemodulator();
     zoom_center_rel = demodulator != null? demodulator.get_offset_frequency() : 0;
     zoom_center_where = 0.5 + (zoom_center_rel / bandwidth); //this is a kind of hack
+    resize_canvases(true);
+    mkscale();
+    bandplan.draw();
+    bookmarks.position();
+}
+
+// Zoom to a level and keep the frequency that is under a place on the screen under it: what a
+// pinch means. `screenposX` is pixels from the left of what shows the band, as the wheel counts
+// them. `zoom_set` instead puts what is tuned to where it lies in all of the band, which fetches
+// the view back to it from wherever it was taken: a pinch is for looking elsewhere.
+function zoom_at(level, screenposX) {
+    if (!(level >= 0 && level <= zoom_levels.length - 1)) return;
+    level = parseInt(level);
+    var seen = get_visible_freq_range();
+    var width = waterfallWidth();
+    if (!seen || !seen.bw || !width) return zoom_set(level);
+    var where = Math.max(0, Math.min(1, screenposX / width));
+    // in the band's own frequencies: what is drawn is shifted by free_shift on top of them
+    var rel = seen.start + where * seen.bw - free_shift - center_freq;
+    zoom_level = level;
+    zoom_center_rel = rel;
+    zoom_center_where = where;
     resize_canvases(true);
     mkscale();
     bandplan.draw();
