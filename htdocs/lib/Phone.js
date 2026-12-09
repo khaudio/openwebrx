@@ -346,8 +346,6 @@ Phone.receiverPanel = function() {
         '<p class="ph-hint ph-band-row" hidden>Moves what the receiver looks at, for everybody who listens.</p>');
 
     // ---- Gain
-    $gain.append(
-        '<p class="ph-hint ph-gain-hint">The gain is the receiver\u2019s: what is set here is set for everybody who listens.</p>');
     $gain.append($('#openwebrx-gain'));
     $gain.append(
         '<p class="ph-empty ph-gain-none">This receiver does not let listeners set its gain. ' +

@@ -271,7 +271,8 @@ the air, what is not done. In short:
   switched on in the general settings).
 - The gain belongs to the SDR, so a change is a change for every listener and for background decoders.
   That is why it has to be allowed, why it takes the magic key if one is set, and why every page is told
-  the new gain and shows it.
+  the new gain and shows it. That it is everybody's is said where it is allowed ("Gain is global",
+  under the switch in the general settings), not next to what sets it: there it was in the way.
 - It is not written to the profile. It sits in the same layer of the source's settings as a center
   frequency that was changed from the page, and is dropped when the profile changes
   (`SdrSource.setGain`, `resetGain`). The running device gets it the way it gets a changed setting,

@@ -142,3 +142,17 @@ class SetGainMessageTest(TestCase):
         self.client.sdr = None
         self.ask({"gain": {"VGA": 20}, "key": "secret"})
         self.client.write_log_message.assert_not_called()
+
+
+class GainSettingTest(TestCase):
+    def testWhoeverAllowsItIsToldWhoseItIs(self):
+        # said where it is allowed, in the settings, not to every listener next to what sets it
+        try:
+            from owrx.controllers.settings.general import GeneralSettingsController
+        except ImportError as e:
+            self.skipTest("the settings pages need what is not installed here: {0}".format(e))
+        controller = SimpleNamespace(user=SimpleNamespace(name="somebody"))
+        inputs = [i for section in GeneralSettingsController.getSections(controller) for i in section.inputs]
+        allow = next(i for i in inputs if i.id == "allow_gain_changes")
+        self.assertEqual("Gain is global", allow.infotext)
+        self.assertIn("<small>Gain is global</small>", allow.bootstrap_decorate(allow.render_input(True, None)))

@@ -1106,7 +1106,6 @@ html.ph .openwebrx-secondary-demod-listbox {
 
 /* ---------------------------------------------------------------- Gain */
 
-html.ph .ph-page[data-page=gain][data-allowed="0"] .ph-gain-hint,
 html.ph .ph-page[data-page=gain]:not([data-allowed="0"]) .ph-gain-none {
     display: none;
 }

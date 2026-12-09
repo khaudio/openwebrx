@@ -144,6 +144,7 @@ class GeneralSettingsController(SettingsFormController):
                 CheckboxInput(
                     "allow_gain_changes",
                     "Allow users to change the gain of the SDR while listening",
+                    infotext="Gain is global",
                 ),
                 TextInput(
                     "magic_key",
