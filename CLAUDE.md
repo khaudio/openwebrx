@@ -178,11 +178,15 @@ installation. The page is plain JavaScript and CSS without a build step.
     altogether (`Phone.band`). Nothing was left to move the band by: a drag on the scale tunes.
     What stays is the scale carried on downwards, which is moved, pinched and touched the way the
     waterfall is: it is the waterfall's own element, empty, that takes the touches, and what is
-    drawn lies under it. Under that is a bar for all of the band with what is seen marked on it,
-    the bookmarks as lines along it, and a button at each end for wider and narrower. The lines
-    run off both sides and move under the finger, which is what says that they can be moved; the
-    bar says how much there is to either side. What was read about this, and what else was thought
-    of, is in `docs/roadmap.md`.
+    drawn lies under it. The lines run off both sides and move under the finger, which is what
+    says that they can be moved.
+  - A bar for all of the band ("Overview" on the page Display; `Phone.band.set`) has what is seen
+    marked on it, the bookmarks as lines along it, what is tuned to, and a button at each end for
+    wider and narrower. It says how much there is to either side, and is moved itself from
+    anywhere on it. It is under whatever is shown of the band (the waterfall, the spectrum by
+    itself, the scale carried on) and over the controls, unless somebody switches it off, which
+    their browser keeps. Off is off: with nothing shown, the scale carried on is still there.
+    Behind controls that take all of the page it is not there, as the scale is not.
   - `themes.css` is taken out of the page in this layout (`Phone.head`): it paints the page of a desk.
     A theme is a handful of colours at the top of `phone.css`, so a new theme has to be added there
     too, and every rule in that file hangs on `html.ph` so that none reaches the page of a desk.
@@ -341,7 +345,9 @@ the air, what is not done. In short:
   list in it needs a height of its own, or the list ends in the middle.
 - Two panels that each fit do not fit together. Look at the page with everything open that can be.
 - Characters outside of ASCII in a script are written by their codes. How they arrive in the file
-  depends on what wrote it.
+  depends on what wrote it, and so does whether they arrive as codes: an editor that is handed
+  `\u2212` may write the character it stands for. `test/test_phone.py` fails if one is in the
+  scripts of the layout for phones.
 - The page of a desk gives many things their size by their id (`#openwebrx-sdr-profiles-listbox`). A
   rule without an id loses to that whatever else it names: look at what a thing measures in the page,
   not at the rule that was written for it. A list that was 27 pixels tall under a rule that said 52 is

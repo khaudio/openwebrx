@@ -41,7 +41,10 @@ change, and it was brought in with those changes:
 - A theme is a handful of colours, and the themes of one colour are that colour in a few strengths.
 - A phone gets this layout by itself, a tablet and a desk the page they had. Anybody can choose.
 - With the waterfall and the spectrum both off, something is left to move the band by: the scale
-  carried on downwards, and a bar for all of the band under it.
+  carried on downwards.
+- A bar for all of the band, with what is seen marked on it and a button at each end for wider and
+  narrower ("Overview" on the page Display). It is under whatever is shown of the band, the
+  waterfall included, unless somebody switches it off.
 - "Free", next to what moves the band: what is seen can be moved past an edge of the band, and the
   receiver follows when the finger lets go, the way a drag does in programs that have the SDR to
   themselves. On the page of a desk nothing switches it on yet.

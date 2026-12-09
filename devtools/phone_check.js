@@ -299,6 +299,9 @@
         [tall('webrx-canvas-background'), tall('openwebrx-frequency-container'), deckBefore, tall('openwebrx-panels-container')]);
 
     // ---- with nothing of the band shown, it is still moved: by the scale carried on, and by the bar under it
+    var barWas = Phone.band.on;
+    Phone.band.set(true, false);
+    await sleep(100);
     var strip = document.getElementById('webrx-canvas-background').getBoundingClientRect();
     var bandBar = document.querySelector('.ph-overview');
     check('what is left of its place is something to move the band by, as tall as a finger needs',
@@ -353,6 +356,56 @@
     onBar('pointerup', b.left + 3);
     check('a touch on the bar beside what is seen brings it there', view()[0] === Math.round(center_freq - bandwidth / 2), [view()[0], center_freq - bandwidth / 2]);
 
+    // ---- the bar is there by its switch ("Overview"), whatever is shown of the band
+    var rect = function(what) { return (document.getElementById(what) || document.querySelector(what)).getBoundingClientRect(); };
+    var barSwitch = document.getElementById('ph-overview-checkbox');
+    var before = $(barSwitch).closest('.ph-row').prev();
+    check('Display has a switch for it, under the zoom, and it is on', $(barSwitch).is(':visible') && barSwitch.checked && before.find('[data-zoom]').length > 0 && size(barSwitch).h >= 32, before.text());
+    barSwitch.click();
+    await sleep(100);
+    check('switched off, it is gone, and the scale carried on is still there to move the band by',
+        !Phone.band.on && !$(bandBar).is(':visible') && $('.ph-ruler').is(':visible') && rect('webrx-canvas-background').height >= 44, rect('webrx-canvas-background').height);
+    check('this browser keeps that', Phone.store.get('overview', true) === false);
+    UI.setVisualization(true, false);
+    Phone.setDetent('half', false);
+    await sleep(300);
+    var roomWithout = rect('webrx-canvas-background').height;
+    check('and with the waterfall shown there is no bar either', !$(bandBar).is(':visible') && roomWithout > 60, roomWithout);
+    barSwitch.click();
+    await sleep(300);
+    var wfBox = rect('webrx-canvas-background'), barBox = bandBar.getBoundingClientRect(), deckBox = rect('openwebrx-panels-container');
+    check('switched on, it is under the waterfall and over the controls, as tall as a finger needs',
+        Phone.band.on && $(bandBar).is(':visible') && barBox.height >= 40 && barBox.top >= wfBox.bottom - 1 && barBox.bottom <= deckBox.top + 1 && wfBox.height > 60 && wfBox.height < roomWithout,
+        [Math.round(wfBox.top), Math.round(wfBox.height), Math.round(barBox.top), Math.round(barBox.height), Math.round(deckBox.top), roomWithout]);
+    zoom_set(3);
+    Phone.band.setView(0);
+    await sleep(50);
+    b = bandBar.getBoundingClientRect();
+    w = bandBar.children[1].getBoundingClientRect();
+    var share = (view()[1] - view()[0]) / bandwidth;
+    check('what is seen of the waterfall is marked on it, as wide as its share of the band and in its place',
+        Math.abs(w.width - Math.max(Phone.band.LEAST, share * b.width)) < 2 && Math.abs((w.left + w.width / 2) - (b.left + b.width / 2)) < 2, [Math.round(w.width), share * b.width, Math.round(w.left), Math.round(b.left)]);
+    here = view();
+    onBar('pointerdown', w.left + w.width / 2);
+    onBar('pointermove', w.left + w.width / 2 - 30);
+    onBar('pointerup', w.left + w.width / 2 - 30);
+    check('moved along the bar, the waterfall goes with it', Math.abs(view()[0] - here[0] + 30 / b.width * bandwidth) < 1000 && Math.abs(parseFloat(canvas_container.style.left) - zoom_offset_px) < 1, [view()[0] - here[0], -30 / b.width * bandwidth, canvas_container.style.left, zoom_offset_px]);
+    press(document.querySelector('.ph-overview-row [data-view=out]'));
+    check('and the buttons at its ends make what is seen wider and narrower', zoom_level === 2, zoom_level);
+    Phone.setDetent('full', false);
+    await sleep(100);
+    check('behind controls that take all of the page it is not there', !$(bandBar).is(':visible'));
+    Phone.setDetent('half', false);
+    UI.setVisualization(false, true);
+    await sleep(500);
+    barBox = bandBar.getBoundingClientRect();
+    check('with the spectrum by itself it is there, under the scale', $(bandBar).is(':visible') && barBox.top >= rect('openwebrx-frequency-container').bottom - 1 && barBox.bottom <= rect('openwebrx-panels-container').top + 1,
+        [Math.round(barBox.top), Math.round(rect('openwebrx-frequency-container').bottom), Math.round(rect('openwebrx-panels-container').top)]);
+    // as it was for what follows: nothing of the band shown, and the waterfall what was shown last
+    UI.setVisualization(true, false);
+    UI.setVisualization(false, false);
+    await sleep(300);
+
     UI.toggleFree(freeWas);
     zoom_set(zoomWas);
     UI.toggleScanner(true);
@@ -403,6 +456,7 @@
     wf.click();
     check('one of the two switched on switches on the one over both', are() === '11010' && said.join() === 'true', [are(), said]);
     UI.setVisualization(wanted[0], wanted[1]);
+    Phone.band.set(barWas);
     ws.send = realSend;
 
     // ---- the mixer: the dots of a line, and what is behind them

@@ -160,6 +160,8 @@ Phone.setDetent = function(name, keep) {
     var deck = document.getElementById('openwebrx-panels-container');
     if (deck) deck.style.height = '';
     if (keep !== false) Phone.store.set('detent', name);
+    // the bar for all of the band is not there behind controls that take all of the page
+    if (Phone.band.bar) Phone.band.later();
 };
 
 Phone.setPage = function(name) {
@@ -292,20 +294,24 @@ Phone.shell = function() {
     });
 };
 
-// ------------------------------------------------------------------ moving the band with nothing of it shown
+// ------------------------------------------------------------------ all of the band, and moving it with nothing of it shown
 
 // With neither the waterfall nor the spectrum shown, nothing was left to move the band by: a drag on
 // the scale tunes. So the waterfall's place does not go altogether. What stays of it is the scale
 // carried on downwards, which is moved, pinched and touched the way the waterfall is: it is the
-// waterfall's own element, empty, that takes the touches, and what is drawn lies under it. Under
-// that is a bar for all of the band with what is seen marked on it. The bar says that there is more
-// to either side, and how much; it is moved itself, and has what makes the view wider and narrower
-// at its ends, for a thumb that has no second finger.
+// waterfall's own element, empty, that takes the touches, and what is drawn lies under it.
+//
+// Under that, or under the waterfall while that is shown, is a bar for all of the band with what
+// is seen marked on it ("Overview" on the page Display, on unless somebody switches it off). The
+// bar says that there is more to either side, and how much; it is moved itself, and has what makes
+// the view wider and narrower at its ends, for a thumb that has no second finger.
 Phone.band = {
     // the least that what is seen is wide on the bar, in pixels: it has to be got hold of
     LEAST: 40,
     ruler: null,
     bar: null,
+    // whether the bar is wanted
+    on: true,
 
     build: function() {
         var $waterfall = $('#webrx-canvas-background');
@@ -315,7 +321,7 @@ Phone.band = {
             '</div>');
         $waterfall.after(
             '<div class="ph-overview-row">' +
-                '<button type="button" class="ph-key" data-view="out" aria-label="Show more of the band">−</button>' +
+                '<button type="button" class="ph-key" data-view="out" aria-label="Show more of the band">\u2212</button>' +
                 '<div class="ph-overview" role="scrollbar" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" ' +
                         'aria-label="What is shown of the band" tabindex="0">' +
                     '<i class="ph-overview-marks"></i>' +
@@ -330,7 +336,23 @@ Phone.band = {
         this.listen();
     },
 
-    shown: function() {
+    // The bar is there or it is not, wherever the page is at: that is what its switch says
+    set: function(on, keep) {
+        this.on = !!on;
+        document.body.setAttribute('data-ph-overview', this.on ? '1' : '0');
+        $('#ph-overview-checkbox').prop('checked', this.on);
+        if (keep !== false) Phone.store.set('overview', this.on);
+        this.later();
+    },
+
+    // drawn once the page has been laid out anew: what was not there has no size before that
+    later: function() {
+        var self = this;
+        window.requestAnimationFrame(function() { self.draw(); });
+    },
+
+    // the scale carried on is there while nothing of the band is shown
+    ruled: function() {
         return document.body.classList.contains('openwebrx-visualization-off');
     },
 
@@ -367,15 +389,23 @@ Phone.band = {
     },
 
     draw: function() {
-        if (!this.ruler || !this.shown() || !bandwidth) return;
+        if (!this.ruler || !bandwidth) return;
         var seen = get_visible_freq_range();
+        if (!seen || !seen.bw) return;
+        var demodulator = UI.getDemodulator();
+        var tuned = demodulator ? center_freq + demodulator.get_offset_frequency() : null;
+        if (this.ruled()) this.drawRuler(seen, demodulator, tuned);
+        this.drawBar(seen, tuned);
+    },
+
+    // ---- the lines of the scale, carried on
+    drawRuler: function(seen, demodulator, tuned) {
         var width = this.ruler.clientWidth;
-        if (!seen || !seen.bw || !width) return;
+        if (!width) return;
         var perHz = width / seen.bw;
         var at = function(hz) { return (hz - seen.start) * perHz; };
-        var from = center_freq - bandwidth / 2;
 
-        // ---- the lines of the scale, carried on: those that have a number all the way down
+        // those that have a number all the way down, the others a little way
         var spacing = get_scale_mark_spacing(seen);
         var small = spacing.smallbw;
         var large = spacing.params.large_marker_per_hz;
@@ -386,12 +416,10 @@ Phone.band = {
 
         // where the receiver looks: past its edges there is nothing to tune to
         var band = this.ruler.children[0];
-        band.style.left = at(from) + 'px';
+        band.style.left = at(center_freq - bandwidth / 2) + 'px';
         band.style.width = (bandwidth * perHz) + 'px';
 
         // what is tuned to, and how wide it is
-        var demodulator = UI.getDemodulator();
-        var tuned = demodulator ? center_freq + demodulator.get_offset_frequency() : null;
         var pass = this.ruler.children[1];
         var line = this.ruler.children[2];
         line.hidden = pass.hidden = tuned === null;
@@ -403,10 +431,15 @@ Phone.band = {
             pass.style.transform = 'translateX(' + at(tuned + low) + 'px)';
             pass.style.width = Math.max(2, (high - low) * perHz) + 'px';
         }
+    },
 
-        // ---- all of the band, and what is seen of it
+    // ---- all of the band, and what is seen of it
+    drawBar: function(seen, tuned) {
         var bar = this.bar;
         var long = bar.clientWidth;
+        // not there: switched off, or behind controls that take all of the page
+        if (!long) return;
+        var from = center_freq - bandwidth / 2;
         var share = function(hz) { return (hz - from) / bandwidth; };
         var a = Math.max(0, Math.min(1, share(seen.start)));
         var b = Math.max(0, Math.min(1, share(seen.end)));
@@ -569,7 +602,11 @@ Phone.receiverPanel = function() {
             '<button type="button" class="ph-key" data-zoom="in" aria-label="Zoom in">+</button>' +
             '<button type="button" class="ph-chip" data-zoom="all">All</button>' +
             '<button type="button" class="ph-chip" data-zoom="max">Max</button>' +
-        '</div>' +
+        '</div>');
+    // what the zoom is seen and set by without coming here: the bar for all of the band
+    $display.append(Phone.switchRow('Overview', $('<input type="checkbox" id="ph-overview-checkbox">'))
+        .attr('title', 'A bar for all of the band under what is shown of it, with what is seen marked on it'));
+    $display.append(
         '<div class="ph-row">' +
             '<span class="ph-row-label">Levels</span>' +
             '<button type="button" class="ph-chip" data-levels="auto" title="Fits the colours to what is there now">Auto</button>' +
@@ -881,6 +918,7 @@ Phone.touches = function() {
         else if (what === 'all') zoomOutTotal();
         else zoomInTotal();
     });
+    $body.on('change', '#ph-overview-checkbox', function() { Phone.band.set(this.checked); });
     $body.on('click', '[data-levels]', function() {
         var what = this.getAttribute('data-levels');
         if (what === 'auto') Waterfall.setAutoRange();
@@ -1084,10 +1122,8 @@ Phone.follow = function() {
     // whenever the scale is drawn anew, or what is tuned to has moved on it
     after(window, 'mkenvelopes', function() { Phone.band.draw(); });
 
-    // it is there while nothing of the band is shown, and has no size before it is
-    after(UI, 'setVisualization', function() {
-        window.requestAnimationFrame(function() { Phone.band.draw(); });
-    });
+    // the scale carried on is there while nothing of the band is shown, and has no size before it is
+    after(UI, 'setVisualization', function() { Phone.band.later(); });
 
     after(UI, 'showBubble', Phone.placeBubble);
 
@@ -1162,6 +1198,7 @@ $(function() {
 
         // without the waterfall its room is the controls': from the start, not once the receiver has spoken
         UI.loadVisualization();
+        Phone.band.set(Phone.store.get('overview', true), false);
         Phone.setDetent(Phone.store.get('detent', 'half'), false);
         Phone.setList('now');
         Phone.nowChanged();

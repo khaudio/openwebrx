@@ -658,7 +658,7 @@ html.ph body[data-ph-page=display] .ph-page[data-page=display] {
     display: block;
 }
 
-/* ---------------------------------------------------------------- moving the band with nothing of it shown */
+/* ---------------------------------------------------------------- all of the band, and moving it with nothing of it shown */
 
 html.ph .ph-ruler,
 html.ph .ph-overview-row {
@@ -721,7 +721,10 @@ html.ph .ph-ruler-tuned {
     background: var(--ph-accent);
 }
 
-html.ph body.openwebrx-visualization-off .ph-overview-row {
+/* The bar for all of the band ("Overview" on the page Display). It is there or it is not, by
+   its switch, whatever is shown of the band: under the waterfall, under the spectrum by itself,
+   under the scale carried on. */
+html.ph body[data-ph-overview="1"] .ph-overview-row {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
@@ -730,6 +733,25 @@ html.ph body.openwebrx-visualization-off .ph-overview-row {
     background: var(--ph-bg);
     border-top: 1px solid var(--ph-line);
     border-bottom: 1px solid var(--ph-line);
+}
+
+/* Behind controls that take all of the page nothing of the band is in sight, and the bar is not
+   either. Without the waterfall the controls always take what there is, and the scale stays: so
+   does the bar. */
+html.ph body[data-ph-overview="1"][data-ph-detent=full]:not(.openwebrx-waterfall-off) .ph-overview-row {
+    display: none;
+}
+
+/* Under the waterfall, the controls come up to the bar and not over it: they lie over the lower
+   edge of the waterfall by as much as their corners are round. The line between the two is the
+   upper edge of the controls. */
+html.ph body[data-ph-overview="1"] #openwebrx-panels-container {
+    margin-top: 0;
+}
+
+html.ph body[data-ph-overview="1"]:not(.openwebrx-waterfall-off) .ph-overview-row {
+    padding-bottom: 8px;
+    border-bottom: 0;
 }
 
 html.ph .ph-overview-row .ph-key {

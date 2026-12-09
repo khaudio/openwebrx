@@ -145,6 +145,26 @@ class PhoneLayoutTest(unittest.TestCase):
         self.assertNotIn("toggleSpectrum", loading)
         self.assertNotIn("toggleWaterfall", loading)
 
+    def testItsScriptsAreWrittenInAscii(self):
+        # a character outside of ASCII is written by its code: how one arrives in a browser depends on
+        # what the file was written and served as, and an editor may put the character where a code was meant
+        for name in ("Phone.js", "Fader.js"):
+            source = read("htdocs", "lib", name)
+            found = sorted(set(re.findall(r"[^\x00-\x7f]", source)))
+            self.assertEqual([], ["U+{0:04X}".format(ord(c)) for c in found], "characters outside of ASCII in {0}".format(name))
+
+    def testTheBarForAllOfTheBandIsThereByItsSwitch(self):
+        # one switch says whether it is there, whatever is shown of the band: no rule shows it for
+        # another reason, which would have it on the page with its switch off
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        shown = re.findall(r"([^{}]*\.ph-overview-row[^{}]*)\{[^}]*display:\s*flex", css)
+        self.assertEqual(1, len(shown))
+        self.assertIn('body[data-ph-overview="1"]', shown[0])
+        self.assertNotIn("visualization-off", shown[0])
+        self.assertIn("ph-overview-checkbox", self.phone)
+        # on unless somebody has switched it off
+        self.assertIn("Phone.store.get('overview', true)", self.phone)
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)
