@@ -1660,6 +1660,81 @@ html.ph .openwebrx-channel.picked {
     box-shadow: inset 4px 0 0 0 var(--ph-accent);
 }
 
+/* What mutes a channel, at the end of its line: as tall as the line, as wide as a finger needs,
+   and up to the edge of the line. Quiet while the channel is heard, which most are. */
+html.ph .openwebrx-channel-mute {
+    width: 40px;
+    margin: 0 -12px 0 -6px;
+    border-radius: 0 var(--ph-radius) var(--ph-radius) 0;
+    color: var(--ph-muted);
+    opacity: 1;
+}
+
+html.ph .openwebrx-speaker {
+    width: 20px;
+    height: 20px;
+}
+
+html.ph .openwebrx-channel-mute:active {
+    background: color-mix(in srgb, var(--ph-text) 12%, transparent);
+}
+
+html.ph .openwebrx-channel.active .openwebrx-channel-mute {
+    color: inherit;
+}
+
+/* Muted: the line steps back, and its name is struck through, in the colour of what is read
+   second. Not dimmed: what is dimmed is taken for something that cannot be touched, and this is
+   the line that is touched to get the channel back. Somebody on it still shows, as on a channel
+   that is there and not let through: that is what says that something is being missed. What
+   mutes it is the one thing on the line at full strength. */
+html.ph .openwebrx-channel.muted,
+html.ph .openwebrx-channel.muted.signal,
+html.ph .openwebrx-channel.muted.active,
+html.ph .openwebrx-channel.aside,
+html.ph .openwebrx-channel.aside.signal,
+html.ph .openwebrx-channel.aside.active {
+    background: color-mix(in srgb, var(--ph-raised) 55%, transparent);
+    color: var(--ph-muted);
+}
+
+/* A line that is not heard because others of its zone are picked steps back the same way, and
+   is not struck through: nobody has taken it out. */
+html.ph .openwebrx-channel.aside {
+    opacity: 1;
+}
+
+html.ph .openwebrx-channel.muted .openwebrx-channel-name,
+html.ph .openwebrx-channel.muted .openwebrx-channel-what {
+    opacity: 1;
+}
+
+html.ph .openwebrx-channel.muted .openwebrx-channel-name,
+html.ph .openwebrx-channel.aside .openwebrx-channel-name {
+    font-weight: 500;
+}
+
+html.ph .openwebrx-channel.muted .openwebrx-channel-what {
+    text-decoration: none;
+}
+
+html.ph .openwebrx-channel.muted.signal .openwebrx-channel-what,
+html.ph .openwebrx-channel.muted.active .openwebrx-channel-what,
+html.ph .openwebrx-channel.aside.signal .openwebrx-channel-what,
+html.ph .openwebrx-channel.aside.active .openwebrx-channel-what {
+    color: var(--ph-hot);
+}
+
+html.ph .openwebrx-channel.muted .openwebrx-channel-mute {
+    color: var(--ph-text);
+}
+
+html.ph .openwebrx-channel-mute:focus-visible,
+html.ph .openwebrx-mixer-mute:focus-visible {
+    outline: 2px solid var(--ph-accent);
+    outline-offset: -2px;
+}
+
 html.ph .openwebrx-meta-slot {
     border-radius: var(--ph-radius);
     background: var(--ph-raised);
@@ -1797,8 +1872,32 @@ html.ph .openwebrx-mixer-channel {
     transition: background-color 0.14s, box-shadow 0.14s;
 }
 
+/* A channel has one thing more in its first line than the lines over them: what mutes it. It
+   stands after the name, so that what a line is at stays in one column down all of the page,
+   and so that it and the dots, which are both touched, do not stand side by side. */
 html.ph .openwebrx-mixer-channel {
-    grid-template-areas: "name value more" "fader fader fader" "meter meter meter" "extra extra extra";
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-areas: "name mute value more" "fader fader fader fader" "meter meter meter meter" "extra extra extra extra";
+}
+
+html.ph .openwebrx-mixer-channel > .value {
+    min-width: 52px;
+}
+
+/* here there is room for the word next to the loudspeaker, which says what the loudspeaker at
+   the end of a line of the page Channels is */
+html.ph .openwebrx-mixer-mute {
+    grid-area: mute;
+    gap: 6px;
+    height: var(--ph-tap);
+    padding: 0 12px;
+    line-height: 1;
+    font-size: 14px;
+    transition: background-color 0.14s;
+}
+
+html.ph .openwebrx-mixer-mute .word {
+    display: inline;
 }
 
 /* what parts one channel from the next */
@@ -1832,6 +1931,20 @@ html.ph .openwebrx-mixer-line {
 html.ph .openwebrx-mixer-channel > .name {
     grid-area: name;
     font-weight: 500;
+}
+
+/* Muted, what is about how loud it is steps back: what it is at, what moves that, its meter.
+   Its name is struck through and stays to be read, and what mutes it and the dots stay as they
+   are: those are touched. */
+html.ph .openwebrx-mixer-channel.muted > .ph-fader,
+html.ph .openwebrx-mixer-channel.aside > .ph-fader {
+    opacity: 0.5;
+}
+
+html.ph .openwebrx-mixer-channel.muted > .name,
+html.ph .openwebrx-mixer-channel.aside > .name {
+    opacity: 1;
+    color: var(--ph-muted);
 }
 
 html.ph .openwebrx-mixer-line > .label {

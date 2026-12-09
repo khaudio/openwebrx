@@ -1408,6 +1408,16 @@ img.openwebrx-mirror-img
     opacity: 0.75;
 }
 
+/* what the listener has made of a zone: how many are picked, how many muted. Never cut short. */
+.openwebrx-zone-divider .made {
+    flex: 0 0 auto;
+    opacity: 0.75;
+}
+
+.openwebrx-zone-divider .made:empty {
+    display: none;
+}
+
 /* somebody is on a channel of it: said in its heading, which is all there is to see while it is folded */
 .openwebrx-zone-divider.active .what {
     opacity: 1;
@@ -1448,13 +1458,75 @@ img.openwebrx-mirror-img
     opacity: 0.45;
 }
 
-/* muted: struck through, which nothing else is, and stepped back */
+/* Muted: struck through, which nothing else is, and stepped back. What steps back is what is read,
+   and the line under it; what mutes it stays as it is, because that is where to get it back. */
 .openwebrx-channel.muted {
-    opacity: 0.45;
+    background-color: rgba(103, 103, 103, 0.45);
+}
+
+.openwebrx-channel.muted.signal {
+    background-color: rgba(124, 136, 148, 0.45);
+}
+
+.openwebrx-channel.muted.active {
+    background-color: rgba(149, 187, 223, 0.45);
 }
 
 .openwebrx-channel.muted .openwebrx-channel-name, .openwebrx-channel.muted .openwebrx-channel-what {
+    opacity: 0.45;
     text-decoration: line-through;
+}
+
+/* What mutes a channel, at the end of its line: a loudspeaker, crossed out while the channel is
+   muted. It takes a touch up to the edges of its line. */
+.openwebrx-channel-mute {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    width: 24px;
+    margin: -3px -6px -3px -4px;
+    cursor: pointer;
+    opacity: 0.6;
+}
+
+.openwebrx-channels.many .openwebrx-channel-mute {
+    margin-top: -2px;
+    margin-bottom: -2px;
+}
+
+.openwebrx-channel-mute:hover, .openwebrx-channel.muted .openwebrx-channel-mute {
+    opacity: 1;
+}
+
+/* The loudspeaker that what mutes a channel shows, in the list of its zone and at the mixer: in
+   the colour of the text around it, and crossed out while the line it is in is muted. */
+.openwebrx-speaker {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.openwebrx-speaker .body {
+    fill: currentColor;
+    stroke-width: 1;
+}
+
+.openwebrx-speaker .crossed,
+.openwebrx-channel.muted .openwebrx-speaker .heard,
+.openwebrx-mixer-channel.muted .openwebrx-speaker .heard {
+    display: none;
+}
+
+.openwebrx-channel.muted .openwebrx-speaker .crossed,
+.openwebrx-mixer-channel.muted .openwebrx-speaker .crossed {
+    display: inline;
 }
 
 .openwebrx-channel.held-open .openwebrx-channel-name::after {
@@ -1472,7 +1544,8 @@ img.openwebrx-mirror-img
 
 /* The mixer: sections that fold like those of the zones, lines of a label, something to move, and what it is at */
 #openwebrx-panel-mixer {
-    width: 400px;
+    /* as wide as a line of a channel needs to stay one line, with something left to move */
+    width: 440px;
     max-width: 100%;
     box-sizing: border-box;
 }
@@ -1556,8 +1629,40 @@ body.openwebrx-mixer-shown .openwebrx-zones {
     text-decoration: line-through;
 }
 
-.openwebrx-mixer-channel.muted, .openwebrx-mixer-channel.aside {
+/* Muted, or not heard because others of its zone are picked, a line steps back in all that is
+   read and moved, and not in what mutes it or in what opens the rest of it: those are still there
+   to be touched, and what is dimmed is taken for something that is not. */
+.openwebrx-mixer-channel.muted > .name,
+.openwebrx-mixer-channel.muted > .value,
+.openwebrx-mixer-channel.muted > .openwebrx-mixer-meter,
+.openwebrx-mixer-channel.muted > input[type=range],
+.openwebrx-mixer-channel.aside > .name,
+.openwebrx-mixer-channel.aside > .value,
+.openwebrx-mixer-channel.aside > .openwebrx-mixer-meter,
+.openwebrx-mixer-channel.aside > input[type=range] {
     opacity: 0.5;
+}
+
+/* What mutes a channel: the loudspeaker that the list of its zone has for it. A line here has no
+   room for the word next to it; a pointer that rests on it is told. */
+.openwebrx-mixer-mute {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    padding: 5px 6px;
+    box-sizing: border-box;
+    line-height: 18px;
+}
+
+.openwebrx-mixer-mute .word {
+    display: none;
+}
+
+.openwebrx-mixer-mute .openwebrx-speaker {
+    width: 18px;
+    height: 18px;
 }
 
 /* Two bars, one over the other: how far the channel stands out of its noise, with a mark where it

@@ -1122,6 +1122,17 @@ DsdMetaPanel.prototype.showHeader = function() {
     this.slots[1].find('.openwebrx-dsd-system').text(this.calls[1] ? 'Slot 2' : '');
 };
 
+// A line says that its channel is muted, and so does what mutes it: the loudspeaker at its end.
+// What that is called stays the same, and whether it is pressed changes: a name that changes
+// together with the state says it twice, the second time the other way round.
+MetaPanel.showMuted = function(line, muted) {
+    line.toggleClass('muted', muted);
+    line.children('.openwebrx-channel-mute')
+        .attr('aria-label', 'Mute')
+        .attr('aria-pressed', muted ? 'true' : 'false')
+        .attr('title', muted ? 'Muted: touch to hear it again' : 'Mute: not heard until this is touched again');
+};
+
 // A line for each of several channels that are listened to at once. The server says what is on all
 // of them every time something changes, and every few seconds anyway; this shows what it is told.
 // `describe` says of a channel what goes into its line: {what: text, signal: bool, active: bool}.
@@ -1134,7 +1145,9 @@ MetaPanel.showChannels = function(list, channels, describe) {
         channels.forEach(function(channel) {
             list.append($('<div class="openwebrx-channel">'
                 + '<span class="openwebrx-channel-name"></span>'
-                + '<span class="openwebrx-channel-what"></span></div>').attr('data-frequency', channel.frequency));
+                + '<span class="openwebrx-channel-what"></span>'
+                + '<span class="openwebrx-channel-mute" role="button" tabindex="0" aria-pressed="false">' + Zones.SPEAKER + '</span>'
+                + '</div>').attr('data-frequency', channel.frequency));
         });
     }
     var lines = list.children();
@@ -1152,7 +1165,7 @@ MetaPanel.showChannels = function(list, channels, describe) {
         line.toggleClass('signal', !!is.signal);
         line.toggleClass('active', !!is.active);
         line.toggleClass('picked', !!channel.picked);
-        line.toggleClass('muted', !!channel.muted);
+        MetaPanel.showMuted(line, !!channel.muted);
         // not heard because other channels of its zone are picked, or not even run
         line.toggleClass('aside', !!channel.aside || !!channel.off);
         line.toggleClass('held-open', !!channel.open);
@@ -1239,7 +1252,7 @@ ChannelsMetaPanel.prototype.update = function(data) {
         $sections.empty().attr('data-zones', names);
         groups.forEach(function(group) {
             var $divider = $('<div class="openwebrx-section-divider openwebrx-zone-divider">'
-                + '<span class="arrow"></span><span class="name"></span><span class="what"></span>'
+                + '<span class="arrow"></span><span class="name"></span><span class="what"></span><span class="made"></span>'
                 + '<span class="openwebrx-zone-all" title="Hear all of this zone again: nothing picked, nothing muted">All</span></div>');
             $divider.attr('data-section', 'zone:' + group.name).attr('data-zone', group.id);
             $divider.find('.name').text(group.name || 'Channels');
@@ -1252,16 +1265,19 @@ ChannelsMetaPanel.prototype.update = function(data) {
         var $divider = $dividers.eq(index);
         MetaPanel.showChannels($divider.next().find('.openwebrx-channels'), group.channels, describe);
         // Folded away, a zone still says who is on it, and what the listener has made of it: how many
-        // of its channels are picked or muted is what explains that others are not heard.
+        // of its channels are picked or muted is what explains that others are not heard. The two
+        // stand apart. Who is on it is cut short where there is no room for all of them; how many
+        // are muted never is: it is what stands against a mute that has been forgotten.
         var busy = group.channels.filter(function(c) { return c.active; });
         var picked = group.channels.filter(function(c) { return c.picked; }).length;
         var muted = group.channels.filter(function(c) { return c.muted; }).length;
-        var says = [busy.length
+        var made = [];
+        if (picked && busy.length) made.push(picked + ' picked');
+        if (muted) made.push(muted + ' muted');
+        $divider.toggleClass('active', busy.length > 0).find('.what').text(busy.length
             ? busy.map(function(c) { return c.name || (c.frequency / 1e6).toFixed(5); }).join(', ')
-            : (picked ? picked + ' of ' : '') + group.channels.length];
-        if (picked && busy.length) says.push(picked + ' picked');
-        if (muted) says.push(muted + ' muted');
-        $divider.toggleClass('active', busy.length > 0).find('.what').text(says.join(' ' + String.fromCharCode(0xB7) + ' '));
+            : (picked ? picked + ' of ' : '') + group.channels.length);
+        $divider.find('.made').text(made.join(' ' + String.fromCharCode(0xB7) + ' '));
         $divider.find('.openwebrx-zone-all').toggle(picked + muted > 0);
     });
     Mixer.channels(data);

@@ -72,8 +72,9 @@ frequency (for tuning, for the middle of the band, and what they offer for a fre
 band), the bookmarks, moving what is seen past the edge of the band ("Free"), what the band is
 moved by while neither the waterfall nor the spectrum is shown, the bar for all of the band and its
 switch ("Overview"), the switches for the
-waterfall and the spectrum and the one over both, how a line of the mixer opens (with made-up channels,
-unless the mode is Zones), and how large what is touched is. It tunes and sets the squelch of its own
+waterfall and the spectrum and the one over both, how a line of the mixer opens and how a channel is
+muted, at the mixer and in the list of its zone (with made-up channels, unless the mode is Zones), and
+how large what is touched is. It tunes and sets the squelch of its own
 session and puts both back. It does not move the band of the receiver: what the page would ask for that
 is kept from the receiver, and the page is told what a receiver would answer.
 

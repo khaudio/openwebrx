@@ -5,9 +5,9 @@
 // channel has to stand out of the noise to open ("Threshold") and how long it stays open, where
 // the limiter keeps the sum, and, behind the dots of what goes out, whether the channels are
 // turned down by how many are talking ("Scale", which is on unless somebody switches it off); for
-// each channel, how loud it is in the mix, how much further than the others it has to stand out,
-// and whether it is held open. What is set here is heard when the audio that is on its way has
-// been played: a moment later, not at once.
+// each channel, how loud it is in the mix, whether it is heard at all ("Mute"), how much further
+// than the others it has to stand out, and whether it is held open. What is set here is heard
+// when the audio that is on its way has been played: a moment later, not at once.
 //
 // What a zone gives its channels (settings, "Zones") is where they start. What is changed here is
 // kept by this browser, and goes before it.
@@ -136,7 +136,8 @@ var Mixer = {
             $zones.empty().attr('data-channels', same);
             groups.forEach(function(group) {
                 var $divider = $('<div class="openwebrx-section-divider openwebrx-zone-divider">'
-                    + '<span class="arrow"></span><span class="name"></span><span class="what"></span></div>');
+                    + '<span class="arrow"></span><span class="name"></span><span class="what"></span>'
+                    + '<span class="openwebrx-zone-all" title="Hear all of this zone again: nothing picked, nothing muted">All</span></div>');
                 $divider.attr('data-section', 'mixer:' + group.name).attr('data-zone', group.id);
                 $divider.find('.name').text(group.name || 'Channels');
                 var $section = $('<div class="openwebrx-section"></div>');
@@ -147,6 +148,8 @@ var Mixer = {
                         + '<span class="openwebrx-mixer-meter"><span class="key"></span><span class="mark"></span><span class="audio"></span></span>'
                         + '<input type="range" class="openwebrx-panel-slider" data-channel="level" min="-30" max="12" step="1" title="How loud this channel is in the mix">'
                         + '<span class="value"></span>'
+                        + '<span class="openwebrx-button openwebrx-mixer-mute" role="button" tabindex="0" aria-pressed="false" aria-label="Mute" title="Mute: not heard until this is touched again. Its meter goes on showing what is on it.">'
+                        + Zones.SPEAKER + '<span class="word">Mute</span></span>'
                         + '<span class="openwebrx-button openwebrx-mixer-more" title="Squelch of this channel, and holding it open">&hellip;</span>'
                         + '<div class="openwebrx-mixer-extra">'
                         + '<span class="label">Squelch</span>'
@@ -178,12 +181,40 @@ var Mixer = {
             if (!busy($squelch[0])) $squelch.val(squelch);
             $squelch.next('.value').text(self.dB(squelch));
             $row.find('.openwebrx-mixer-open').toggleClass('highlighted', !!channel.open);
-            // what the listener has made of it in the list of the zone shows here, too
+            // What the listener has made of it shows here as it does in the list of the zone. Muted,
+            // its button is lit: lit is "this is so", as it is on everything else here.
             $row.toggleClass('muted', !!channel.muted).toggleClass('aside', !!channel.aside);
+            $row.find('.openwebrx-mixer-mute').toggleClass('highlighted', !!channel.muted)
+                .attr('aria-pressed', channel.muted ? 'true' : 'false');
             // changed from what its zone gives it
             var mine = (channel.frequency in mix.levels) || (channel.frequency in mix.squelch);
             $row.find('.openwebrx-mixer-reset').toggleClass('disabled', !mine);
         });
+        // The heading of a zone says what the listener has made of it, as it does in the list of
+        // the zone, also while the zone is folded away: a mute that is forgotten about is traffic
+        // that is missed, and lines that step back because others are picked need to say why. Next
+        // to it is what the list has there too, which gets all of the zone back.
+        $zones.children('.openwebrx-zone-divider').each(function(index) {
+            var all = groups[index] ? groups[index].channels : [];
+            var picked = all.filter(function(c) { return c.picked; }).length;
+            var muted = all.filter(function(c) { return c.muted; }).length;
+            var says = [];
+            if (picked) says.push(picked + ' picked');
+            if (muted) says.push(muted + ' muted');
+            $(this).find('.what').text(says.join(' ' + String.fromCharCode(0xB7) + ' '));
+            $(this).find('.openwebrx-zone-all').toggle(picked + muted > 0);
+        });
+    },
+
+    // A channel has been muted, or is heard again, here or in the list of its zone. Said at once:
+    // the receiver will say it again when it has it.
+    muted: function(frequency, on) {
+        if (!this.table) return;
+        this.table.channels.forEach(function(channel) {
+            if (channel.frequency !== frequency) return;
+            if (on) channel.muted = true; else delete channel.muted;
+        });
+        if (this.shown) this.render();
     },
 
     // What is behind the dots of a line is that line's, and has to look it: it opens out of the
@@ -274,6 +305,16 @@ var Mixer = {
         var self = this;
         var $panel = this.panel();
         $('#openwebrx-mixer-button').on('click', function() { self.show(!self.shown); });
+        // "All" in the heading of a zone, as in the list of the zone: before the heading itself
+        // hears of it. All of the zone's channels, not only those that have a line here.
+        $panel.on('click', '.openwebrx-zone-all', function(e) {
+            e.stopPropagation();
+            var zone = $(this).closest('.openwebrx-zone-divider').attr('data-zone');
+            var channels = self.table ? self.table.channels : [];
+            Zones.all(zone, channels.filter(function(channel) {
+                return (channel.id || '') === zone;
+            }).map(function(channel) { return channel.frequency; }));
+        });
         $panel.on('click', '.openwebrx-zone-divider', function() {
             Zones.fold($(this), !$(this).next('.openwebrx-section').hasClass('closed'));
         });
@@ -292,6 +333,11 @@ var Mixer = {
             // than the line does while it is on its way
             self.unfold($(this).closest('.openwebrx-mixer-channel, .openwebrx-mixer-line'), !$(this).hasClass('highlighted'));
         });
+        // muting is the same thing here as in the list of the zone, and is kept in the same place
+        $panel.on('click', '.openwebrx-mixer-mute', function() {
+            Zones.mute(parseInt($(this).closest('.openwebrx-mixer-channel').attr('data-frequency')));
+        });
+        $panel.on('keydown', '.openwebrx-mixer-mute', Zones.pressed);
         $panel.on('click', '.openwebrx-mixer-open', function() {
             var frequency = parseInt($(this).closest('.openwebrx-mixer-channel').attr('data-frequency'));
             if (Zones.open[frequency]) delete Zones.open[frequency]; else Zones.open[frequency] = true;

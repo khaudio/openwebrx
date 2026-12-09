@@ -2,8 +2,8 @@
 // out, that a fader does what a finger means, that what is touched is large enough to be touched, what
 // the keys for a frequency do (for tuning, for the middle of the band, for a frequency outside of the
 // band), what the switches for the waterfall and the spectrum do, how the band is moved while neither
-// is shown and past its edge ("Free"), the bar for all of the band and its switch ("Overview"), and how
-// a line of the mixer opens.
+// is shown and past its edge ("Free"), the bar for all of the band and its switch ("Overview"), how
+// a line of the mixer opens, and muting a channel at the mixer and in the list of its zone.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
@@ -795,6 +795,130 @@
         check('closing, the dots say so at once', !dots.classList.contains('highlighted'));
         await sleep(Mixer.UNFOLD + 250);
         check('and it is closed', !line.classList.contains('open') && !$(extra).is(':visible'));
+
+        // ---- muting a channel: at the mixer, and in the list of its zone. What the page would
+        // tell the receiver of it is kept here, and looked at.
+        var told = [];
+        var sendBefore = ws.send;
+        ws.send = function(text) {
+            if (!/zone_mix/.test(String(text))) return sendBefore.apply(ws, arguments);
+            told.push(JSON.parse(JSON.parse(String(text)).params.zone_mix));
+            // A receiver that is listened to in the mode Zones is told, or it would say the opposite
+            // in the middle of this: what is muted is this page's alone, and is put back at the end.
+            if (!faked) return sendBefore.apply(ws, arguments);
+        };
+        // what a receiver says back about it: made up where none is asked
+        var answered = async function() {
+            if (faked) listPanel.metaPanel()[0].update({protocol: 'CHANNELS', mode: 'zones', channels: Mixer.table.channels});
+            else await sleep(800);
+        };
+        var zonesWere = Zones.zones;
+        if (Zones.zones === null) Zones.zones = [];
+        var mutesWere = $.extend({}, Zones.mutes);
+        var picksWere = JSON.stringify(Zones.picks());
+        var listPanel = $('#openwebrx-panel-metadata-channels');
+        if (faked) {
+            // the list of a zone, as a receiver would have the page show it
+            toggle_panel('openwebrx-panel-metadata-channels', true);
+            listPanel.metaPanel()[0].update({protocol: 'CHANNELS', mode: 'zones', channels: Mixer.table.channels});
+        }
+        mixerBox.scrollTop = 0;
+        var strip = channels[0];
+        var its = parseInt(strip.getAttribute('data-frequency'));
+        var muteKey = strip.querySelector('.openwebrx-mixer-mute');
+        var isMuted = function() { return !!Zones.mutes[its]; };
+        if (isMuted()) Zones.mute(its);
+        told.length = 0;
+        check('a line of the mixer has what mutes its channel, with the word on it, 44 pixels or more each way',
+            !!muteKey && /Mute/.test(muteKey.textContent) && size(muteKey).w >= 44 && size(muteKey).h >= 44, muteKey && [muteKey.textContent, size(muteKey)]);
+        muteKey.click();
+        check('a touch on it mutes the channel, and the receiver is told', isMuted() && told.length === 1 && told[0].mutes.indexOf(its) >= 0, told);
+        check('it says so at once: lit, its loudspeaker crossed out, the name struck through',
+            muteKey.classList.contains('highlighted') && muteKey.getAttribute('aria-pressed') === 'true' && strip.classList.contains('muted')
+                && getComputedStyle(muteKey.querySelector('.crossed')).display !== 'none' && getComputedStyle(muteKey.querySelector('.heard')).display === 'none'
+                && /line-through/.test(getComputedStyle(strip.querySelector('.name')).textDecorationLine),
+            [muteKey.className, getComputedStyle(strip.querySelector('.name')).textDecorationLine]);
+        // dimmed is what cannot be touched: the line is not, and neither is what gets the channel back
+        var plainName = getComputedStyle(channels[1].querySelector('.name')).color;
+        check('what is about how loud it is steps back; its name stays to be read, and what gets it back is as it was',
+            parseFloat(getComputedStyle(strip).opacity) === 1 && parseFloat(getComputedStyle(muteKey).opacity) === 1
+                && parseFloat(getComputedStyle(strip.querySelector('.ph-fader')).opacity) < 1
+                && parseFloat(getComputedStyle(strip.querySelector('.name')).opacity) === 1 && getComputedStyle(strip.querySelector('.name')).color !== plainName,
+            [getComputedStyle(strip).opacity, getComputedStyle(muteKey).opacity, getComputedStyle(strip.querySelector('.ph-fader')).opacity, getComputedStyle(strip.querySelector('.name')).color, plainName]);
+        check('it is a button to a keyboard as well', muteKey.getAttribute('role') === 'button' && muteKey.tabIndex === 0 && (function() {
+            muteKey.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+            var off = !isMuted();
+            muteKey.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true}));
+            return off && isMuted();
+        })());
+        var heading = $(strip).closest('.openwebrx-section').prev('.openwebrx-zone-divider');
+        check('its zone says how many are muted, also while it is folded away, and has what gets all of it back',
+            /\d+ muted$/.test(heading.find('.what').text()) && heading.find('.openwebrx-zone-all').is(':visible'), heading.find('.what').text());
+        var foldedWas = heading.next('.openwebrx-section').hasClass('closed');
+        told.length = 0;
+        heading.find('.openwebrx-zone-all').click();
+        check('a touch on that lets the channel be heard again, and does not fold the zone away',
+            !isMuted() && !muteKey.classList.contains('highlighted') && told.length === 1 && told[0].mutes.indexOf(its) < 0
+                && heading.next('.openwebrx-section').hasClass('closed') === foldedWas && !/muted/.test(heading.find('.what').text()),
+            [isMuted(), told.length, heading.find('.what').text()]);
+        // it takes what is picked of the zone with it: that is put back as it was
+        LS.save(Zones.PICKS, picksWere);
+        muteKey.click();
+
+        // the same channel in the list of its zone
+        $('.ph-tabs [data-page=channels]').click();
+        Phone.setList('now');
+        var entry = listPanel.find('.openwebrx-channel').filter(function() { return parseInt(this.getAttribute('data-frequency')) === its; })[0];
+        check('muted at the mixer, it is muted in the list of its zone', !!entry && entry.classList.contains('muted'));
+        if (entry) {
+            await answered();
+            var made = $(entry).closest('.openwebrx-section').prev('.openwebrx-zone-divider').find('.made')[0];
+            check('the heading of its zone says how many are muted, in a place of its own that is not cut short',
+                !!made && $(made).is(':visible') && /\d+ muted$/.test(made.textContent) && made.scrollWidth <= made.clientWidth + 1,
+                made && [made.textContent, made.scrollWidth, made.clientWidth]);
+            var speaker = entry.querySelector('.openwebrx-channel-mute');
+            check('a line of the list has a loudspeaker at its end, as tall as the line and 40 pixels wide or more',
+                !!speaker && size(speaker).w >= 40 && size(speaker).h >= size(entry).h && size(entry).h >= 44, speaker && [size(speaker), size(entry)]);
+            var entryName = getComputedStyle(entry.querySelector('.openwebrx-channel-name'));
+            check('which is crossed out; the name is struck through, and nothing of the line is dimmed',
+                getComputedStyle(speaker.querySelector('.crossed')).display !== 'none' && speaker.getAttribute('aria-pressed') === 'true'
+                    && parseFloat(getComputedStyle(speaker).opacity) === 1 && parseFloat(getComputedStyle(entry).opacity) === 1
+                    && parseFloat(entryName.opacity) === 1 && /line-through/.test(entryName.textDecorationLine),
+                [getComputedStyle(speaker).opacity, getComputedStyle(entry).opacity, entryName.opacity, entryName.textDecorationLine]);
+            told.length = 0;
+            tap(speaker, 76);
+            speaker.click();
+            check('a touch on it lets the channel be heard again, and picks nothing', !isMuted() && !entry.classList.contains('muted')
+                && speaker.getAttribute('aria-pressed') === 'false' && JSON.stringify(Zones.picks()) === picksWere && told.length === 1 && told[0].mutes.indexOf(its) < 0,
+                [isMuted(), Zones.picks(), told.length]);
+            tap(speaker, 76);
+            speaker.click();
+            var name = entry.querySelector('.openwebrx-channel-name');
+            tap(name, 77);
+            check('a touch on a line that is muted lets it be heard again, and that is all it does', !isMuted() && !entry.classList.contains('muted') && JSON.stringify(Zones.picks()) === picksWere, [isMuted(), Zones.picks()]);
+            // held, which was the only way once
+            var nr = name.getBoundingClientRect();
+            var hold = function(type) {
+                name.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 78, pointerType: 'touch', isPrimary: true, clientX: nr.left + 4, clientY: nr.top + 4, button: 0}));
+            };
+            hold('pointerdown');
+            await sleep(Zones.HOLD + 150);
+            hold('pointerup');
+            check('a long touch on a line mutes it, as it always did', isMuted() && entry.classList.contains('muted') && JSON.stringify(Zones.picks()) === picksWere, [isMuted(), Zones.picks()]);
+            $('.ph-tabs [data-page=mixer]').click();
+            check('muted in the list, it is muted at the mixer', muteKey.classList.contains('highlighted') && strip.classList.contains('muted'));
+        }
+        // as it was
+        if (isMuted() !== !!mutesWere[its]) Zones.mute(its);
+        Zones.mutes = mutesWere;
+        ws.send = sendBefore;
+        Zones.zones = zonesWere;
+        if (faked) {
+            listPanel.metaPanel()[0].clear();
+            toggle_panel('openwebrx-panel-metadata-channels', false);
+        } else {
+            Zones.send();
+        }
     }
     if (faked) Mixer.available(false);
 

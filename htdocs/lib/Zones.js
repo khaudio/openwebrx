@@ -28,6 +28,14 @@ var Zones = {
     asked: 0,
     // how long a zone is shown as on its way at the most, in case the answer never comes
     PATIENCE: 8000,
+    // What mutes a channel shows this, in the list of its zone and at the mixer: a loudspeaker,
+    // which is crossed out while the channel is muted (the stylesheets do that, by the class
+    // "muted" of the line it is in). It is drawn in the colour of the text around it.
+    SPEAKER: '<svg class="openwebrx-speaker" viewBox="0 0 24 24" aria-hidden="true">'
+        + '<path class="body" d="M3 9.5h4l5-4.5v14l-5-4.5H3z"/>'
+        + '<path class="heard" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'
+        + '<path class="crossed" d="M15.5 9.5l5.5 5.5M21 9.5l-5.5 5.5"/>'
+        + '</svg>',
 
     // what is kept under a name, if it is the kind of thing that is expected there
     stored: function(key, fallback) {
@@ -136,6 +144,7 @@ var Zones = {
     pick: function(zone, frequency) {
         if (this.mutes[frequency]) {
             delete this.mutes[frequency];
+            this.muted(frequency, false);
         } else {
             var picks = this.picks();
             var picked = (Array.isArray(picks[zone]) ? picks[zone] : []).filter(function(f) { return typeof(f) === 'number'; });
@@ -147,10 +156,29 @@ var Zones = {
         this.send();
     },
 
-    // a long touch: not heard for now, whatever is picked
+    // Not heard for now, whatever is picked: by the button at the end of its line, by the button
+    // of its line at the mixer, or by a long touch on its line. The same thing wherever it is done.
     mute: function(frequency) {
         if (this.mutes[frequency]) delete this.mutes[frequency]; else this.mutes[frequency] = true;
+        this.muted(frequency, !!this.mutes[frequency]);
         this.send();
+    },
+
+    // What mutes a channel is a button to a keyboard as well, and to whatever stands in for one:
+    // the keys that press a button press it.
+    pressed: function(e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        $(this).trigger('click');
+    },
+
+    // Said at once wherever the channel is shown, which is in two places. The receiver says it
+    // again when it has it; until then a button that was touched would look as if it had not been.
+    muted: function(frequency, on) {
+        $('#openwebrx-panel-metadata-channels .openwebrx-channel').each(function() {
+            if (parseInt(this.getAttribute('data-frequency')) === frequency) MetaPanel.showMuted($(this), on);
+        });
+        Mixer.muted(frequency, on);
     },
 
     // all of a zone again: nothing picked, nothing muted
@@ -159,7 +187,11 @@ var Zones = {
         var picks = this.picks();
         delete picks[zone];
         LS.save(this.PICKS, JSON.stringify(picks));
-        frequencies.forEach(function(f) { delete self.mutes[f]; });
+        frequencies.forEach(function(f) {
+            if (!self.mutes[f]) return;
+            delete self.mutes[f];
+            self.muted(f, false);
+        });
         this.send();
     },
 
@@ -237,9 +269,10 @@ var Zones = {
         this.fold($divider);
     },
 
-    // What a finger or a mouse does to a line of a channel: a touch picks it, a long touch mutes it,
-    // and so does the other button of a mouse. Listened for on what holds the lines, which stays
-    // while the lines are told anew what is on them.
+    // What a finger or a mouse does to a line of a channel: a touch picks it, and a touch on the
+    // loudspeaker at its end mutes it. A long touch mutes it too, and so does the other button of a
+    // mouse: that was the only way once, and nothing said that it was there. Listened for on what
+    // holds the lines, which stays while the lines are told anew what is on them.
     HOLD: 550,
     listen: function($sections) {
         var self = this;
@@ -252,9 +285,17 @@ var Zones = {
             var $line = $(el).closest('.openwebrx-channel');
             return $line.length ? {zone: $line.attr('data-zone'), frequency: parseInt($line.attr('data-frequency'))} : null;
         };
+        // the loudspeaker is a button of its own: it does what it does when it is let go, and the
+        // line it stands in hears nothing of that touch
+        $sections.on('click', '.openwebrx-channel-mute', function() {
+            var which = channel(this);
+            if (which) self.mute(which.frequency);
+        });
+        $sections.on('keydown', '.openwebrx-channel-mute', self.pressed);
         $sections.on('pointerdown', '.openwebrx-channel', function(e) {
             done();
             if (e.button > 0) return;
+            if ($(e.target).closest('.openwebrx-channel-mute').length) return;
             press = channel(this);
             if (!press) return;
             press.x = e.clientX;

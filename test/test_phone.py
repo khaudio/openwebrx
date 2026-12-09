@@ -227,6 +227,31 @@ class PhoneLayoutTest(unittest.TestCase):
         tabs = self.phone[self.phone.index('<nav class="ph-tabs">'):self.phone.index("</nav>")]
         self.assertEqual(["tune", "channels", "mixer", "gain", "display"], re.findall(r'data-page="(\w+)"', tabs))
 
+    def testAChannelIsMutedTheSameWayWhereverItIsDone(self):
+        # At the mixer and in the list of its zone, muting is one thing, kept in one place: what is
+        # muted in the one is muted in the other.
+        mixer = read("htdocs", "lib", "Mixer.js")
+        zones = read("htdocs", "lib", "Zones.js")
+        meta = read("htdocs", "lib", "MetaPanel.js")
+        self.assertRegex(mixer, r"on\('click', '\.openwebrx-mixer-mute', function\(\) \{\s*Zones\.mute\(")
+        self.assertRegex(zones, r"on\('click', '\.openwebrx-channel-mute', function\(\) \{[^}]*self\.mute\(")
+        self.assertEqual(1, len(re.findall(r"\bmutes\[frequency\] = true", zones + mixer + meta)))
+        # both show the same loudspeaker, so that the one in the list is known by the word at the mixer
+        self.assertIn("Zones.SPEAKER", mixer)
+        self.assertIn("Zones.SPEAKER", meta)
+        self.assertIn('<span class="word">Mute</span>', mixer)
+        # what mutes a channel is a button of its own: the line it stands in must not take a touch on it
+        # for a touch that picks
+        self.assertIn("if ($(e.target).closest('.openwebrx-channel-mute').length) return;", zones)
+        # A line that is muted steps back in what is read, never as a whole: what gets the channel back
+        # is in it. Neither stylesheet dims the line itself.
+        for name in ("openwebrx.css", "phone.css"):
+            css = re.sub(r"/\*.*?\*/", "", read("htdocs", "css", name), flags=re.S)
+            for selectors, rules in re.findall(r"([^{}]+)\{([^}]*)\}", css):
+                for selector in selectors.split(","):
+                    if re.search(r"\.openwebrx-(mixer-)?channel\.muted(\.\w+)*\s*$", selector.strip()):
+                        self.assertNotRegex(rules, r"(?<![\w-])opacity\s*:", "{0} dims all of a muted line: {1}".format(name, selector.strip()))
+
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
         self.assertEqual(["auto", "phone", "desk"], options)

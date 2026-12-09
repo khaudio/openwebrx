@@ -327,11 +327,32 @@ the air, what is not done. In short:
   this mode.
 - **What a listener makes of the zones** is theirs alone and kept by their browser
   (`htdocs/lib/Zones.js`, `owrx.zones.parseMix`): a touch picks a channel, and its zone is heard on
-  what is picked only; a long touch mutes one; and a mixer (`htdocs/lib/Mixer.js`, behind a button
-  at the top while the mode is Zones) has a level and a share of the squelch for every channel,
-  and for the sum turning down by how many are talking and a limiter (`owrx/mixer.py`). The mix is
-  made on the receiver and comes as the one stream; most of what is set the bank is told while it
-  runs (`ZoneBank.update`), and only other channels or another decoder take another bank.
+  what is picked only; the loudspeaker at the end of its line mutes one; and a mixer
+  (`htdocs/lib/Mixer.js`, behind a button at the top while the mode is Zones) has a level, what
+  mutes it and a share of the squelch for every channel, and for the sum turning down by how many
+  are talking and a limiter (`owrx/mixer.py`). The mix is made on the receiver and comes as the one
+  stream; most of what is set the bank is told while it runs (`ZoneBank.update`), and only other
+  channels or another decoder take another bank.
+- **Muting is one thing, done in two places** (`Zones.mute`): by the loudspeaker at the end of a
+  channel's line in the list of its zone, and by "Mute" in its line of the mixer. It was a long
+  touch on the line and nothing else, which nothing on the page said, and the mixer showed what was
+  muted without a way to mute it or to get it back. The long touch still does it.
+  - Both say it at once (`Zones.muted`), before the receiver has answered: a button that was
+    touched and looks as it did reads as one that did not work. The receiver says it again with
+    its next table.
+  - A muted channel is still received. Its line goes on saying who is on it, and the part of its
+    meter that shows how far it stands out of its noise goes on moving: that is what says that
+    something is being missed. What is muted is its share of the mix (`ZoneBank._applyMix`).
+  - What is muted is struck through, and steps back in the colour of what is read second. It is
+    not dimmed, and neither is what mutes it: dimmed is taken for something that cannot be
+    touched, and these are touched to get the channel back. A line that is not heard because
+    others of its zone are picked steps back the same way and is not struck through.
+  - The heading of a zone says how many are muted, on both pages, and "All" next to it gets all of
+    the zone back. In the list the count has a place of its own, so that it is not what is cut
+    short where many are talking.
+  - A mute is forgotten when the page is loaded anew, as it always was. What is picked and what is
+    set at the mixer is kept.
+  - What was weighed and read for this, and what speaks against it, is in `docs/ux-notes.md`.
 - **Slices.** Cutting a channel out of the band costs the same however narrow it is, so channels that
   are close to each other are cut out of a slice of the band that they share (`owrx/slices.py`
   decides which, among channels that are cut down to the same).
@@ -429,6 +450,9 @@ the air, what is not done. In short:
   to outweigh what the page of a desk says of those, and outweighed with it the rules for a channel
   that somebody is on: in such a zone nobody was ever marked. Give a rule the weight it needs and no
   more, and look at every state in every arrangement there is.
+- What is dimmed is taken for something that cannot be touched, and text at half strength is below
+  what can be read by many. What has to be touched to get something back is not dimmed: it steps
+  back in the colour of what is read second.
 - A function that is declared at the top of a script belongs to `window`, and whoever calls it by
   name gets what is there at that moment. That is what lets `Phone.js` run after such a function, or
   stand in for it, without the script it is in being touched.
@@ -528,6 +552,8 @@ the air, what is not done. In short:
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 - `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
   log that ends early may not have ended: `grep -a`.
+- A panel of the page of a desk opens with a transform (`toggle_panel`). What is measured of it
+  while it opens is scaled, and its lines have no height: wait until it has opened.
 - A script that replaces what stands between two places in a file takes with it everything that
   has been put between them since. A file that still parses is not a file that still has its
   functions: compare their names before and after.
