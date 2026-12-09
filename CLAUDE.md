@@ -445,6 +445,9 @@ the air, what is not done. In short:
   A script that is handed to an interpreter through the shell loses one of every two: keep them
   out of such scripts, or write the file with a tool that takes it as it is.
 - `tar -cf C:/...` takes `C:` for another machine. Write to standard output and redirect.
+- A command can only be so long: on Windows 32 thousand characters for all of it. A script that is
+  handed over as text (`--eval "$(cat script.js)"`) stops working the day it has grown past that.
+  `devtools/screenshot.js` takes the name of the file (`--eval-file`).
 - `pkill -f something` over ssh also matches the shell that runs it, if its command line has the word.
 - `grep` stops at the first line it takes for binary and says so on a channel that is easy to miss. A
   log that ends early may not have ended: `grep -a`.

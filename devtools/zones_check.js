@@ -5,7 +5,7 @@
 //     node devtools/screenshot.js http://receiver:8073/login out.jpg --wait 3000 --after 3000 \
 //         --eval "document.querySelector('[name=user]').value='USER'; document.querySelector('[name=password]').value='PASSWORD'; document.querySelector('form').submit()" \
 //         --eval "location.href='/settings/zones'" \
-//         --eval "$(cat devtools/zones_check.js)"
+//         --eval-file devtools/zones_check.js
 //
 // It makes zones whose names begin with "Zone check", saves them, and removes them again: the zones of
 // the receiver are as they were when it has run through. If it stops half way, remove what is left by hand.

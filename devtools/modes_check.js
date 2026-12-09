@@ -1,7 +1,7 @@
 // Checks, in a real page, which modes have a button and which are in the list next to "DIG", and what
 // picking from that list does. Run it in the page of a receiver with screenshot.js:
 //
-//     node devtools/screenshot.js http://receiver:8073/ out.jpg --wait 9000 --eval "$(cat devtools/modes_check.js)"
+//     node devtools/screenshot.js http://receiver:8073/ out.jpg --wait 9000 --eval-file devtools/modes_check.js
 //
 // It changes the mode of its own session only, never the profile. Modes from the list start their decoder
 // for as long as it takes to look, so it wants a receiver that has DSD-FME; without it, it says so.

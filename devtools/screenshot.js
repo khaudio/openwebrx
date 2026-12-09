@@ -3,11 +3,16 @@
 //
 // Usage: node screenshot.js URL OUT.jpg [--width 1280] [--height 800] [--scale 1] [--mobile] [--wait 6000]
 //                                       [--before "script"] [--eval "script"] [--after 1500] [--clip "x,y,w,h"]
+//                                       [--before-file FILE] [--eval-file FILE]
 //
 // --before runs in the page before any of its own scripts do. --eval runs once the page has had --wait ms to
-// settle; --after is the time it gets to take effect. Pass scripts from a file ("$(cat script.js)"), or the
-// shell will eat every $ in them. --eval can be given several times: the scripts run one after the other, each
-// with --after ms to take effect, and one of them may take the browser to another page (to log in first, say).
+// settle; --after is the time it gets to take effect. --eval can be given several times: the scripts run one
+// after the other, each with --after ms to take effect, and one of them may take the browser to another page
+// (to log in first, say).
+//
+// A script is best given by the name of its file (--eval-file, --before-file): given as text, the shell eats
+// every $ in it unless it comes from a file ("$(cat script.js)"), and a command can only be so long, which on
+// Windows is 32 thousand characters for all of it. --eval and --eval-file run in the order they are given.
 //
 // Needs node 22 or later (for its WebSocket) and Edge. Set EDGE to the browser if it is somewhere else;
 // any Chromium will do. Uses a throwaway browser profile, so it neither sees nor touches anybody's real browser.
@@ -30,9 +35,10 @@ const height = parseInt(opt("height", "800"));
 const scale = parseFloat(opt("scale", "1"));
 const wait = parseInt(opt("wait", "6000"));
 const after = parseInt(opt("after", "1500"));
-const scripts = args.map((a, i) => a === "--eval" ? args[i + 1] : null).filter((a) => a);
+const scripts = args.map((a, i) => a === "--eval" ? args[i + 1] : a === "--eval-file" ? fs.readFileSync(args[i + 1], "utf8") : null)
+    .filter((a) => a);
 // --before runs in the page before any of its own scripts do, on every load
-const before = opt("before", "");
+const before = [opt("before", ""), opt("before-file", "") && fs.readFileSync(opt("before-file", ""), "utf8")].filter((a) => a).join(";\n");
 const clip = opt("clip", "");
 
 const EDGE = process.env.EDGE || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";

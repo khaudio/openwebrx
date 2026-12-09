@@ -5,7 +5,7 @@
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
 //     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
-//         --scale 2 --mobile --wait 10000 --eval "$(cat devtools/phone_check.js)"
+//         --scale 2 --mobile --wait 10000 --eval-file devtools/phone_check.js
 //
 // It tunes and sets the squelch of its own session and puts both back. It changes nothing for anybody
 // else: not the profile, not the gain, and not where the band is (what the page would ask of the

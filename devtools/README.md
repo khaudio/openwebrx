@@ -51,14 +51,19 @@ in the file). It can set things up before the page loads and run script in it af
     # a phone in portrait
     node devtools/screenshot.js http://receiver:8073/ phone.jpg --width 433 --height 736 --scale 2 --mobile --wait 9000
 
-`modes_check.js` is a script for `--eval`: it says which modes have a button and which are in the list
+A script to run in the page is given by the name of its file (`--eval-file`, and `--before-file` for
+what runs before the page's own scripts) or as text (`--eval`, `--before`). By its file is the better
+way: as text the shell eats every `$` in it unless it comes out of a file (`"$(cat script.js)"`), and
+a command can only be so long, which on Windows is 32 thousand characters for all of it.
+
+`modes_check.js` is such a script: it says which modes have a button and which are in the list
 next to "DIG", then picks from the list, presses buttons and follows a link, and says what came of each.
 It changes the mode of its own session only.
 
-    node devtools/screenshot.js http://receiver:8073/ out.jpg --wait 11000 --eval "$(cat devtools/modes_check.js)"
+    node devtools/screenshot.js http://receiver:8073/ out.jpg --wait 11000 --eval-file devtools/modes_check.js
 
-`--eval` can be given several times; the scripts run one after the other, and one of them may take the
-browser to another page. That is how to get to a settings page, which wants a login first.
+`--eval` and `--eval-file` can be given several times; the scripts run one after the other, and one of
+them may take the browser to another page. That is how to get to a settings page, which wants a login first.
 `zones_check.js` goes through the page on which zones are made: it makes zones, writes channels, imports
 a list and a table, saves, and removes what it made. How to run it is at its top.
 `phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
@@ -70,7 +75,7 @@ unless the mode is Zones), and how large what is touched is. It tunes and sets t
 session and puts both back. It does not move the band of the receiver: what the page would ask for that
 is kept from the receiver, and the page is told what a receiver would answer.
 
-    node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval "$(cat devtools/phone_check.js)"
+    node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval-file devtools/phone_check.js
 
 The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
 on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.
