@@ -11,7 +11,7 @@ from owrx.zones import Zones, clean
 
 try:
     from owrx.dsp import DspManager
-    from csdr.chain.bank import ZoneBank, KINDS
+    from csdr.chain.bank import ZoneBank, KINDS, kindOf
     from pycsdr.modules import Buffer, AudioResampler
     from pycsdr.types import Format
 except ImportError:
@@ -232,13 +232,14 @@ class DigitalSlicesTest(TestCase):
             bank.stop()
 
     def testAnalogAndDigitalChannelsInOneBank(self):
-        bank = ZoneBank([fm(851100000, "Analog"), digital(A)])
+        # a narrow channel (owrx.widths): 800 MHz channels are wide, and would be brought down too
+        bank = ZoneBank([fm(849500000, "Analog"), digital(A)])
         try:
             # mixed at the rate of the analog ones, which the voice of a decoder is brought to
             self.assertEqual(bank.getFixedAudioRate(), 12000)
             self.assertTrue(bank.supportsSquelch())
             bank.setWideband(Buffer(Format.COMPLEX_FLOAT), 852000000, 8000000)
-            self.assertEqual(bank.listening, [851100000, A])
+            self.assertEqual(bank.listening, [849500000, A])
             converted = [any(isinstance(w, AudioResampler) for w in branch.workers) for branch, _ in bank.branches]
             self.assertEqual(sorted(converted), [False, True])
             self.assertEqual([line["mode"] for line in bank._table()["channels"]], ["FM", "P25 Phase 2"])
@@ -377,7 +378,21 @@ class FmChannelsTest(Receiving):
             {"frequency": F3, "mode": "FM", "active": False},
         # three channels can be heard: of so few, less is asked than of many
         ], "margin": [4.0, 1.0]})
-        self.assertEqual(self.bank.selectors[F1].bandpassCutoffs, [-5000, 5000])
+        # A GMRS main channel is wide, 5 kHz deviation, and is cut out wide; an FRS channel between
+        # two of them is narrow (owrx.widths). The two narrow ones share the slice.
+        self.assertEqual(self.bank.selectors[F1].bandpassCutoffs, [-8000, 8000])
+        self.assertEqual(self.bank.selectors[F2].bandpassCutoffs, [-5000, 5000])
+
+    def testWideAndNarrowFmAreHeardAtOneRate(self):
+        # the wide channels are brought down to what the narrow ones put out, and mixed with them
+        self.assertEqual(self.bank.audioRate, ZoneBank.AUDIO_RATE)
+        self.assertEqual(kindOf(fm(F1)).rate, 24000)
+        self.assertEqual(kindOf(fm(F2)).rate, 12000)
+        # where the band plan has no GMRS, it is FM as anywhere
+        self.assertEqual(kindOf(fm(F1), region=1).rate, 12000)
+        # a wide channel takes in 2 dB more noise, which is taken off before channels are compared
+        self.assertAlmostEqual(kindOf(fm(F1)).spread(), 2.04, places=2)
+        self.assertEqual(kindOf(fm(F2)).spread(), 0.0)
 
     def testTheChannelSomebodyIsOnIsHeardAndTheOthersAreNot(self):
         self.bank.setWideband(self.sdr, FM_CENTER, FM_RATE)

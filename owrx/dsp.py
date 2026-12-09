@@ -573,7 +573,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
                 "scan_channels",
                 "ssb_agc_profile",
                 "nfm_agc_profile",
-                "am_agc_profile"
+                "am_agc_profile",
+                # which band plan: how wide the channels of a service are depends on it (owrx.widths)
+                "bandplan_region"
             ),
         )
 
@@ -748,7 +750,7 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
             return ZoneBank(self.zonesHeard, agc={
                 "fm": AgcProfile(self.props["nfm_agc_profile"]),
                 "am": AgcProfile(self.props["am_agc_profile"]),
-            }, mix=mix)
+            }, mix=mix, region=self.props["bandplan_region"] if "bandplan_region" in self.props else 0)
         elif demod == "drm":
             from csdr.chain.drm import Drm
             return Drm()

@@ -8,6 +8,7 @@ from owrx.mixer import AudioMixer
 from owrx.slices import plan, saving
 from owrx.squelch import AutoSquelch
 from owrx.zones import MODES, BUDGET, MARGIN, MIX_SETTINGS, inBand, afford
+from owrx import widths
 from pycsdr.modules import Buffer, Shift, FirDecimate, Convert, Limit, AudioResampler, Writer
 from pycsdr.types import Format, AgcProfile
 from threading import Event, Lock, Thread
@@ -56,6 +57,14 @@ class Kind:
     # samples per second of the audio it puts out: 16 bit, one channel
     audioRate = 12000
 
+    def spread(self) -> float:
+        """
+        How much more noise it takes in than a channel of the usual width, in dB. The noise of
+        channels is compared (owrx.squelch): a wide channel would be the noisier all the time, and
+        that much nearer to being opened by its noise than the others.
+        """
+        return 10 * math.log10((self.bandpass[1] - self.bandpass[0]) / (Kind.bandpass[1] - Kind.bandpass[0]))
+
     def workers(self, bank, channel: dict) -> list:
         raise NotImplementedError()
 
@@ -64,10 +73,20 @@ class FmKind(Kind):
     # Demodulated the way the receiver's FM mode does it, at the samples per second a listener usually
     # gets, so that it sounds the same and nothing has to be converted on the way. (The library's
     # filter for the treble of FM at 8000 samples per second is broken.)
+    def __init__(self, wide: bool = False):
+        self.wide = wide
+        if wide:
+            # FM voice with 5 kHz deviation is 16 kHz wide (owrx.widths), which 12 kS/s cannot hold:
+            # cut down to twice that, and brought down to the audio as it is demodulated (NFm)
+            self.rate = 2 * self.audioRate
+            self.bandpass = (-widths.WIDE_FM // 2, widths.WIDE_FM // 2)
+
     def workers(self, bank, channel: dict) -> list:
         # here, not at the top: what it brings in with it brings in this
         from csdr.chain.analog import NFm
-        return [NFm(self.audioRate, bank.agc.get("fm", AgcProfile.SLOW)), Convert(Format.FLOAT, Format.SHORT)]
+        fm = NFm(self.audioRate, bank.agc.get("fm", AgcProfile.SLOW))
+        fm.setWide(self.wide)
+        return [fm, Convert(Format.FLOAT, Format.SHORT)]
 
 
 class AmKind(Kind):
@@ -103,6 +122,18 @@ KINDS = {"fm": FmKind(), "am": AmKind()}
 for _key, _mode in MODES.items():
     if _mode.decoder is not None:
         KINDS[_key] = DecodedKind(_mode.decoder, (-3250, 3250) if _key == "nxdn48" else (-6250, 6250))
+# FM on a channel of a service whose voice swings 5 kHz: GMRS main channels, marine, the weather radio
+WIDE_FM = FmKind(wide=True)
+
+
+def kindOf(channel: dict, region: int = 0) -> Kind:
+    """What a channel is made of: by its mode, and for FM by how wide its service is (owrx.widths)."""
+    kind = KINDS[channel["mode"]]
+    if channel["mode"] == "fm":
+        width = widths.at(channel["frequency"], "nfm", region)
+        if width is not None and width.width >= widths.WIDE_FM:
+            return WIDE_FM
+    return kind
 
 
 class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain, MetaProvider, WidebandUser):
@@ -158,7 +189,9 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     # what of a call the page is told
     CALL_KEYS = ("target", "source", "type", "encrypted", "emergency", "targetname", "sourcename")
 
-    def __init__(self, channels: list, budget: int = BUDGET, agc: dict = None, mix: dict = None):
+    def __init__(self, channels: list, budget: int = BUDGET, agc: dict = None, mix: dict = None, region: int = 0):
+        # which band plan, which says how wide the channels of a service are (owrx.widths)
+        self.region = region
         # every channel that might be listened to, each frequency once, with what the listener has set
         # for it (owrx.zones.candidates). Which of them are listened to is decided when it is known
         # what the SDR receives.
@@ -172,7 +205,7 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         # how fast the gain of the analog channels follows, by mode
         self.agc = dict(agc) if agc else {}
         # nothing to convert where all the channels put out the same
-        rates = {KINDS[channel["mode"]].audioRate for channel in self.channels}
+        rates = {self._kindOf(channel).audioRate for channel in self.channels}
         self.audioRate = rates.pop() if len(rates) == 1 else self.AUDIO_RATE
         self.metaWriter = None
         self.lock = Lock()
@@ -207,8 +240,11 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         self.outlet = BankOutlet()
         super().__init__([self.outlet])
 
+    def _kindOf(self, channel: dict) -> Kind:
+        return kindOf(channel, self.region)
+
     def _kind(self, frequency: int) -> Kind:
-        return KINDS[self.byFrequency[frequency]["mode"]]
+        return self._kindOf(self.byFrequency[frequency])
 
     @staticmethod
     def _settings(mix) -> dict:
@@ -260,7 +296,7 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
         return self.audioRate
 
     def supportsSquelch(self) -> bool:
-        return any(KINDS[channel["mode"]].squelched for channel in self.channels)
+        return any(self._kindOf(channel).squelched for channel in self.channels)
 
     def setMetaWriter(self, writer: Writer) -> None:
         self.metaWriter = writer
@@ -282,8 +318,8 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             slices = []
             # a channel that is listed and not run (a digital one that is not picked) is cut out of nothing
             running = [channel for channel in taken if channel.get("run", True)]
-            for rate in sorted({KINDS[channel["mode"]].rate for channel in running}):
-                alike = [channel["frequency"] for channel in running if KINDS[channel["mode"]].rate == rate]
+            for rate in sorted({self._kindOf(channel).rate for channel in running}):
+                alike = [channel["frequency"] for channel in running if self._kindOf(channel).rate == rate]
                 slices += plan(alike, sampleRate, rate, rate)
             try:
                 for made in slices:
@@ -329,7 +365,7 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
 
     def _startBranch(self, channel, source, sourceCenter, sourceRate, mixer):
         frequency = channel["frequency"]
-        kind = KINDS[channel["mode"]]
+        kind = self._kindOf(channel)
         selector = Selector(sourceRate, kind.rate, withSquelch=kind.squelched)
         selector.setFrequencyOffset(frequency - sourceCenter)
         selector.setBandpass(*kind.bandpass)
@@ -413,7 +449,8 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
     # the analog channels
 
     def _apply(self, frequency, selector, level):
-        selector.setSquelchLevel(level)
+        # what the squelch is told is the power of the channel as it is, not as it is compared
+        selector.setSquelchLevel(level + self._kind(frequency).spread())
         self.applied[frequency] = level
 
     def _power(self, frequency, reader):
@@ -426,7 +463,8 @@ class ZoneBank(BaseDemodulatorChain, FixedIfSampleRateChain, FixedAudioRateChain
             auto = self.auto
             if auto is None:
                 continue
-            auto.onPower(frequency, power)
+            # as if it were as wide as the others: the noise of channels is compared
+            auto.onPower(frequency, power / 10 ** (self._kind(frequency).spread() / 10))
             now = time.monotonic()
             with self.tickLock:
                 due = now - self.lastTick >= self.TICK
