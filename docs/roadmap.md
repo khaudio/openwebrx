@@ -69,9 +69,23 @@ Why each of these is the way it is, what else was thought of, and what was read 
 1. *What a finger cannot do* on either layout gets a way: searching bookmarks from the page of a desk,
    shifting the passband without making it wider or narrower. (The scanner, moving the band and the
    width of the passband have controls in the layout for phones.)
-2. *A phone on its side and a tablet.* The page takes the waterfall to be as wide as the window in a
-   dozen places (`waterfallWidth()`, `window.innerWidth` in the scale). Controls next to the waterfall
-   need that to be asked of the waterfall itself.
+2. *A phone on its side, and a tablet.* The owner asked on 2026-12-09 for a layout for a phone that
+   is held sideways, a little different from the one for upright. Nothing is laid out for it today:
+   the controls stay under the waterfall, where a screen 390 points tall leaves them a few lines, and
+   the bar at the top takes the room that the band wants.
+   - What to look into: the controls beside what is shown of the band rather than under it, so that
+     both have their room; what the receiver is on in one line, as narrow as it can be; which pages
+     are worth having at all on a screen that is shallow; whether the keys for a frequency come up
+     beside the band instead of over it; where the bar for all of the band goes.
+   - It is also where a tablet is decided: the phone's layout with more room, or the desk's with
+     larger controls. Today a tablet gets the desk's unless somebody chooses otherwise.
+   - What stands in the way first: the page takes the waterfall to be as wide as the window in a
+     dozen places (`waterfallWidth()`, `window.innerWidth` in the scale). Controls next to the
+     waterfall need that to be asked of the waterfall itself. Two coordinate systems hang on it,
+     which `CLAUDE.md` says under what the page taught.
+   - A layout that comes and goes as the phone is turned has to keep what is set and what is seen
+     across the change, and must not be chosen by the width alone: a phone upright and a small
+     window on a desk are the same number of points wide.
 3. *The panels of the decoders* (FT8, APRS and the like) are shown as they are, not laid out anew.
 4. *The other pages.* Most of the settings pages and the files page do not say how to be fitted to a
    narrow screen.
