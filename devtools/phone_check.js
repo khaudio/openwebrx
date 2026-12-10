@@ -6,7 +6,7 @@
 // a line of the mixer opens, and muting a channel at the mixer and in the list of its zone.
 // Run it in the page of a receiver with screenshot.js, at the size of a phone:
 //
-//     node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 \
+//     node devtools/screenshot.js "http://receiver:8073/?layout=mobile" out.jpg --width 390 --height 720 \
 //         --scale 2 --mobile --wait 10000 --eval-file devtools/phone_check.js
 //
 // It tunes and sets the squelch of its own session and puts both back. It changes nothing for anybody
@@ -24,7 +24,7 @@
     if (typeof(Phone) === 'undefined') return ['FAIL  this receiver has no layout for phones'];
     check('the page is laid out for a phone', Phone.active && document.documentElement.classList.contains('ph'));
     if (!Phone.active) {
-        results.push('      asked for with ?layout=phone, or by a screen that is small and touched');
+        results.push('      asked for with ?layout=mobile, or by a screen that is small and touched');
         return results;
     }
     check('every function of the page that the layout follows is there', Phone.problems.length === 0, Phone.problems);

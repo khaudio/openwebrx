@@ -182,7 +182,11 @@ installation. The page is plain JavaScript and CSS without a build step.
   Channels, Mixer (while the mode is Zones), Gain, Display, and behind the dots what is not set while
   listening. A bar at their top is dragged to fold them away, to half, or to all of the page.
   - It is chosen by itself where the screen is small and touched (`Phone.isPhone`), by anybody in the
-    list "Layout" (kept by their browser), and for a look by `?layout=phone` or `?layout=desk`.
+    list "Layout" (kept by their browser), and for a look by `?layout=mobile` or `?layout=desktop`.
+    On the page the two are called Mobile and Desktop, which is what the owner asked for. The code
+    keeps its own names: this one is the phone's (`Phone.js`, `phone.css`, the prefix `ph-`), the
+    other the desk's. What a browser stored under the old names, and an address that asks for one
+    by them, still mean the same (`Phone.NAMES`).
   - The mixer stands next to the channels: both are about the channels of the zones. It is there
     while the mode is Zones, and what comes after it moves along when it comes and goes. What
     speaks against that, and what would end it, is in `docs/ux-notes.md`.

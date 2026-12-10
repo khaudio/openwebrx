@@ -18,8 +18,12 @@
 //
 // What is the layout's own is kept under names that start with "ph-".
 var Phone = {
-    // which layout this browser has chosen: 'auto', 'phone' or 'desk'
+    // Which layout this browser has chosen: 'auto', 'mobile' or 'desktop'. On the page they are
+    // called Mobile and Desktop; in here the one for a small touch screen is the phone's, which is
+    // what this file and its stylesheet are named after. What a browser stored before they were
+    // renamed, and an address that asks for one by the old name, still say the same thing.
     KEY: 'ui_layout',
+    NAMES: {mobile: 'mobile', phone: 'mobile', desktop: 'desktop', desk: 'desktop'},
     active: false,
     problems: [],
 
@@ -36,8 +40,7 @@ var Phone = {
 
     choice: function() {
         try {
-            var choice = localStorage.getItem(Phone.KEY);
-            return choice === 'phone' || choice === 'desk' ? choice : 'auto';
+            return Phone.NAMES[localStorage.getItem(Phone.KEY)] || 'auto';
         } catch (e) {
             return 'auto';
         }
@@ -51,16 +54,17 @@ var Phone = {
     },
 
     wanted: function() {
-        // for a look at the other one without choosing it: ?layout=phone, ?layout=desk
-        var asked = /[?&]layout=(phone|desk)\b/.exec(location.search);
-        var choice = asked ? asked[1] : Phone.choice();
-        return choice === 'auto' ? Phone.isPhone() : choice === 'phone';
+        // For a look at the other one without choosing it: ?layout=mobile, ?layout=desktop.
+        // The names they had before, phone and desk, are taken as well.
+        var asked = /[?&]layout=(mobile|desktop|phone|desk)\b/.exec(location.search);
+        var choice = asked ? Phone.NAMES[asked[1]] : Phone.choice();
+        return choice === 'auto' ? Phone.isPhone() : choice === 'mobile';
     },
 
     // somebody picks a layout: it is what the page is built as, so the page is loaded anew
     choose: function(choice) {
         try {
-            if (choice === 'phone' || choice === 'desk') localStorage.setItem(Phone.KEY, choice);
+            if (Phone.NAMES[choice]) localStorage.setItem(Phone.KEY, Phone.NAMES[choice]);
             else localStorage.removeItem(Phone.KEY);
         } catch (e) { /* not kept, then */ }
         // without what may have asked for one of the two in the address, which would go before this

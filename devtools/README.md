@@ -80,7 +80,7 @@ how large what is touched is. It tunes and sets the squelch of its own
 session and puts both back. It does not move the band of the receiver: what the page would ask for that
 is kept from the receiver, and the page is told what a receiver would answer.
 
-    node devtools/screenshot.js "http://receiver:8073/?layout=phone" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval-file devtools/phone_check.js
+    node devtools/screenshot.js "http://receiver:8073/?layout=mobile" out.jpg --width 390 --height 720 --scale 2 --mobile --wait 10000 --eval-file devtools/phone_check.js
 
 The waterfall needs 8 to 16 seconds to fill. This is Chromium, which says nothing about Safari. What leans
 on newer CSS has to be looked at on an iPhone or iPad by somebody who has one.

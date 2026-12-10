@@ -274,5 +274,12 @@ class PhoneLayoutTest(unittest.TestCase):
 
     def testTheLayoutCanBeChosen(self):
         options = re.findall(r'<option value="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
-        self.assertEqual(["auto", "phone", "desk"], options)
+        self.assertEqual(["auto", "mobile", "desktop"], options)
         self.assertIn('onchange="Phone.choose(this.value);"', self.html)
+        # what they are called on the page, and what the two of them were called before: a browser
+        # that chose one then, and an address that asks for one by the old name, mean the same
+        said = re.findall(r'data-short="(\w+)"', self.html[self.html.index('id="openwebrx-layout-listbox"'):].split("</select>")[0])
+        self.assertEqual(["Automatic", "Mobile", "Desktop"], said)
+        names = re.search(r"NAMES: \{([^}]*)\}", self.phone).group(1)
+        for old, now in (("mobile", "mobile"), ("phone", "mobile"), ("desktop", "desktop"), ("desk", "desktop")):
+            self.assertIn("{0}: '{1}'".format(old, now), names)

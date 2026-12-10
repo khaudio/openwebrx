@@ -191,6 +191,30 @@ Below, the hand that moves it does not cover what it moves [12].
 for made searching quicker on a phone [43]; a pinch on the bar itself, so that both views are handled
 alike [7]; letting touches a little above and below the bar count.
 
+### What the two layouts are called: Mobile and Desktop (2026-12-09)
+
+**Asked:** "Name the layouts Desktop and Mobile instead of desk and phone".
+
+**What was there:** the list "Layout" offered Automatic, Phone and Desk, and the address took
+`?layout=phone` and `?layout=desk`. Those are the words this work was done in: a page for a desk, a
+layout for phones.
+
+**Decided:** on the page they are Mobile and Desktop, and the address takes `?layout=mobile` and
+`?layout=desktop`. The old names are still understood, wherever they come from: a browser that chose
+one before reads as the same choice, and a link somebody kept still opens what it opened
+(`Phone.NAMES`). A name a listener chose is not worth breaking, and nothing says on the page what
+the old words meant.
+
+**Why:** Mobile and Desktop are what people call the two, whatever they are holding. The layout is
+for a small touch screen, which a phone is the usual one of but not the only one, and the other is
+for a pointer and a large screen, whether or not it stands on a desk. Phone and Desk also name the
+furniture rather than the thing, and they read oddly next to Automatic, which names a rule.
+
+**What speaks against it:** the code keeps the old words, since `Phone.js`, `phone.css` and the
+prefix `ph-` are in several thousand lines, in tests and in these notes, and renaming them changes
+nothing for anybody who reads the page. So two names for one thing live side by side, which whoever
+works here has to know; `CLAUDE.md` says it where the layout is described.
+
 ### What follows a pointer, where there is no pointer (2026-12-09)
 
 **Reported:** "when I scroll the spectrum with 'show pointer frequency' enabled, the frequency overlay
