@@ -159,6 +159,15 @@ installation. The page is plain JavaScript and CSS without a build step.
   view that had been taken to another signal was fetched back to what is listened to as soon as two
   fingers touched it. What zooms by a button is about what is listened to; what zooms by a gesture is
   about where the hand is.
+- **What follows a pointer is not followed by a finger** ("Show pointer frequency",
+  `UI.toggleCrossFreq`). It shows the frequency beside a pointer that hovers over the band. The
+  page makes mouse events out of touches, and such a mousemove says that no button is down, so a
+  finger that moved the band dragged the display along over whatever lay there, and left it behind
+  where it went up: a finger that goes up is no mouseleave. Which mouse events were made from a
+  finger is now known (`touch_made_mouse`), and they do not show it; a button that goes up hides it
+  as one that goes down does. Its switch is on the page of a desk, where a pointer is, and is not
+  in the layout for phones. Why not by asking the browser what the device can do is in
+  `docs/ux-notes.md`.
 - **Audio** (`AudioEngine.js`). A browser can stop a page's audio at any time, and phones do so to a
   page that has been in the background. The page kept drawing the waterfall in silence until it was
   reloaded. It now notices, asks for the audio back on every touch and when it becomes visible, and
@@ -493,6 +502,12 @@ the air, what is not done. In short:
 - What does something when a finger comes down on it (`pointerdown`) does it to a finger that only
   came down to scroll. A button acts when it is let go.
 - An iPhone zooms the page in when a field with text smaller than 16 pixels is touched.
+- A finger is not a pointer that hovers. It is on the glass or gone, and when it goes there is no
+  `mouseleave`, so whatever followed the pointer stays where the finger left it. A mouse event that
+  the page makes from a touch also says that no button is down, so code that tests for a drag that
+  way takes a dragging finger for a hovering pointer. Where behaviour hangs on hovering, ask where
+  the event came from, not what the device has: `any-hover` answers for any input the machine has,
+  and a laptop with a touch screen has both.
 - The lists that open on a phone are drawn by the system and cannot be themed.
 - Screenshots from `devtools/screenshot.js` are Chromium. They say nothing about Safari.
 - CSS columns that are limited in height do not scroll: they grow more columns to the side. For a

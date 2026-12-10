@@ -191,6 +191,53 @@ Below, the hand that moves it does not cover what it moves [12].
 for made searching quicker on a phone [43]; a pinch on the bar itself, so that both views are handled
 alike [7]; letting touches a little above and below the bar count.
 
+### What follows a pointer, where there is no pointer (2026-12-09)
+
+**Reported:** "when I scroll the spectrum with 'show pointer frequency' enabled, the frequency overlay
+stays open when it shouldn't and covers part of the UI". The switch for it could not be found in the
+layout for phones, so it was switched off from the page of a desk.
+
+**What was there:** upstream shows the frequency beside the pointer while it hovers over the band
+("Show pointer frequency", `UI.toggleCrossFreq`). It hides it when a button goes down and when the
+pointer leaves. The layout for phones makes mouse events out of touches, and such a mousemove says
+that no button is down, so a finger that moved the band dragged the display along with it, over
+whatever lay under it. A finger that goes up is no mouseleave, so what the finger had been dragging
+stayed on the page, in the way, with nothing to put it away.
+
+**What was measured** in the page on the receiver, with scripted fingers: a finger down showed
+nothing, a finger moved showed the frequency and kept it under the finger, and a finger lifted left it
+where it had gone up. The switch is in the page in that layout but never shown.
+
+**Ways:**
+
+- A finger never shows it: it belongs to a pointer that hovers, and there is none here.
+- Show it under the finger while the finger is down, and take it away when the finger goes.
+- Ask the browser whether the device can hover (`@media (hover: none)`) and switch the whole thing off
+  where it cannot.
+- Leave it as it is and put its switch into the layout for phones, so that it can be put away there.
+
+**Decided:** the first. What was made from a finger is known to be (`touch_made_mouse`), and such an
+event does not show it; a button that goes up hides it as one that goes down does, so nothing is left
+on the page that no pointer is on. A pointer that hovers has it as before.
+
+**Why not by what the device has:** what matters is where the event came from, not what is plugged in.
+A tablet with a mouse and a laptop with a touch screen have both, and the media features cannot say
+that the pointer at hand is one that cannot hover: `any-hover` answers for any input the machine has
+[155], a laptop with a touch screen and a trackpad has been seen to answer `none` to both [156], and
+the group that writes the standard says as much, with a query of their own proposed for it and not
+there [157].
+
+**What speaks against it:**
+
+- The switch is on the page of a desk only, and now has no effect for somebody who works that page
+  with fingers alone, on a tablet. It says "pointer", and there is none; nothing on the page says
+  that, which is the cost.
+- Somebody might want the frequency under the finger while placing it. The layout for phones says
+  what is tuned to at the top, and a tap tunes, so what the finger is on is read there a moment
+  later. A display under the finger is also under what it points at, which is what the owner saw.
+- The switch is still not in the layout for phones. It is left out, since nothing a finger does can
+  bring the display up now.
+
 ### Where the buttons of the zoom zoom: about what is tuned to (2026-12-09)
 
 **Asked:** "When zooming in via the "+" key on the overview bar, I expect to zoom centered on the
@@ -1207,3 +1254,9 @@ Where the buttons of the zoom zoom
 152. Gqrx, `src/qtgui/plotter.cpp` and `src/qtgui/dockfft.ui` (read). https://github.com/gqrx-sdr/gqrx/blob/master/src/qtgui/plotter.cpp
 153. KiwiSDR, `web/openwebrx/openwebrx.js` (`zoom_step`) and `web/extensions/ext.js` (read). https://github.com/jks-prv/Beagle_SDR_GPS/blob/master/web/openwebrx/openwebrx.js
 154. Audacity, manual, "View Menu: Zoom" (read). https://manual.audacityteam.org/man/view_menu_zoom.html
+
+What follows a pointer, where there is no pointer
+
+155. MDN, the media feature `any-hover` (second hand: from search results, the page not opened). https://developer.mozilla.org/en-US/docs/Web/CSS/@media/any-hover
+156. Mozilla, bug 1747942, a Surface Laptop 4 with a touch screen and a trackpad answering `hover: none` and `any-hover: none` (second hand: from search results; closed, the fix not checked). https://bugzilla.mozilla.org/show_bug.cgi?id=1747942
+157. W3C CSS working group, "[css-mediaqueries-4] any-hover:none is slightly pointless in current implementation?" (second hand: from search results). https://lists.w3.org/Archives/Public/public-css-archive/2024Sep/0580.html
