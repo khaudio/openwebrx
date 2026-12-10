@@ -815,6 +815,35 @@
     fingers('touchend', [[touched, 250]]);
     here = view();
     check('a touch on it tunes to where it is', Math.abs(UI.getFrequency() - (here[0] + (here[1] - here[0]) * 250 / window.innerWidth)) < 2 * perPixel + tuning_step, UI.getFrequency());
+    // ---- what follows a pointer, under a finger ("Show pointer frequency")
+    // The frequency under the pointer is shown beside it where somebody has asked for that. A
+    // finger is not a pointer that hovers: it showed this while the band was moved, over whatever
+    // lay there, and left it behind where the finger went up.
+    var crossWas = !!document.querySelector('.webrx-cross-freq');
+    UI.toggleCrossFreq(true);
+    var cross = function() {
+        var el = document.querySelector('.webrx-cross-freq');
+        return el && getComputedStyle(el).display !== 'none';
+    };
+    touched++;
+    fingers('touchstart', [[touched, 150]]);
+    fingers('touchmove', [[touched, 230]]);
+    var whileDragging = cross();
+    fingers('touchmove', [[touched, 300]]);
+    fingers('touchend', [[touched, 300]]);
+    check('what follows a pointer does not follow a finger, and is not left on the page when it goes',
+        !whileDragging && !cross(), [whileDragging, cross()]);
+    // a pointer that hovers still has it, and nothing is left when a button goes down or up
+    var mouse = function(type, x, buttons) {
+        canvas_container.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true,
+            clientX: x, clientY: fingerY, buttons: buttons || 0, button: 0}));
+    };
+    mouse('mousemove', 220);
+    var hovering = cross();
+    mouse('mouseup', 220);
+    check('a pointer that hovers has it, and a button that goes up takes it away', hovering && !cross(), [hovering, cross()]);
+    UI.toggleCrossFreq(crossWas);
+
     var b = bandBar.getBoundingClientRect();
     var onBar = function(type, x) {
         bandBar.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerId: 62, pointerType: 'touch', isPrimary: true, clientX: x, clientY: b.top + b.height / 2, button: 0}));

@@ -583,6 +583,12 @@ function touch_is_gone(evt, id) {
     return !touch_in_list(evt.touches, id) && !touch_in_list(evt.changedTouches, id);
 }
 
+// True while a mouse event that was made from a finger is being handled. The dispatch below is
+// synchronous, so whoever handles such an event can tell a finger from a pointer. A finger does
+// not hover: it is either on the glass or gone, and when it goes there is no mouseleave. What
+// follows a hovering pointer has nothing to follow here, and would be left behind on the page.
+var touch_made_mouse = false;
+
 // Makes the mouse handlers forget about the button they believe to be
 // down, without that having the effect of a click.
 function touch_release_mouse() {
@@ -773,7 +779,12 @@ function process_touch(evt) {
             t0.clientX, t0.clientY, false, false, false,
             false, 0/*left*/, null);
 
-        t0.target.dispatchEvent(mouseEvt);
+        touch_made_mouse = true;
+        try {
+            t0.target.dispatchEvent(mouseEvt);
+        } finally {
+            touch_made_mouse = false;
+        }
         ClientLog.madeMouseEvent(type);
     }
 

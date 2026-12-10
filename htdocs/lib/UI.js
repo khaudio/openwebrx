@@ -657,11 +657,15 @@ UI.toggleCrossFreq = function(on) {
         } else {
             $freq = $('<div class="webrx-cross-freq"></div>').appendTo('body');
 
-            $("#webrx-canvas-container").on("mousedown mouseleave", () => {
+            $("#webrx-canvas-container").on("mousedown mouseup mouseleave", () => {
                 $freq.hide();
             }).on('mousemove', (e) => {
-                // If mouse button pressed, it is dragging, cannot display
-                if (!e.buttons) {
+                // If mouse button pressed, it is dragging, cannot display.
+                // A finger is not a pointer that hovers (touch_made_mouse): it showed this while
+                // the band was moved, over whatever lay there, and left it behind where the finger
+                // went up, since a finger that goes up is no mouseleave. Mouseup hides it too, so
+                // that nothing stays on the page that no pointer is on.
+                if (!e.buttons && !window.touch_made_mouse) {
                     var x = get_relative_x(e) / canvas_container.clientWidth;
                     x = center_freq + (bandwidth * x) - (bandwidth / 2);
                     $freq.text(Utils.printFreq(Math.round(x)));
