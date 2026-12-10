@@ -651,15 +651,20 @@ UI.toggleCrossFreq = function(on) {
         $('#openwebrx-crossfreq-checkbox').attr('checked', on);
         LS.save('ui_crossfreq', on);
 
+        // What watches the pointer goes with the setting: switched on and off and on again, it
+        // was bound once more every time, and what had been bound before went on running on a
+        // display that had been taken off the page.
+        $('#webrx-canvas-container').off('.crossfreq');
+
         // Remove crosshair display when disabling
         if (!on) {
             $freq.remove();
         } else {
             $freq = $('<div class="webrx-cross-freq"></div>').appendTo('body');
 
-            $("#webrx-canvas-container").on("mousedown mouseup mouseleave", () => {
+            $("#webrx-canvas-container").on("mousedown.crossfreq mouseup.crossfreq mouseleave.crossfreq", () => {
                 $freq.hide();
-            }).on('mousemove', (e) => {
+            }).on('mousemove.crossfreq', (e) => {
                 // If mouse button pressed, it is dragging, cannot display.
                 // A finger is not a pointer that hovers (touch_made_mouse): it showed this while
                 // the band was moved, over whatever lay there, and left it behind where the finger
