@@ -32,17 +32,29 @@ and removes again. It can build in a container and pack the result, for a receiv
   stayed in the process list, using nothing, until the receiver started its next child process.
 - **Shown since: decoded calls.** The mode P25 Phase 2 (below) decodes the voice channels of the local
   P25 system through the running receiver: talkgroups and radio numbers on both time slots, and voice.
-- **Not shown: a followed call**, on any system. See the next section for why.
+- **Shown since: a followed call.** On a simulcast P25 phase 2 system, in the band where its control
+  channel is on the air: the mode P25 Trunk QPSK reads the control channel, the decoder takes the
+  listener to the voice channel of a call within a second of it starting, the call is decoded with
+  talkgroup and radio numbers on both time slots and heard, and the listener is back on the control
+  channel when it ends. Four calls in two minutes, through the running receiver, with
+  `devtools/ws_trunk_probe.py`. What this needed was not a change to the code but a band in which
+  both kinds of channel lie: see the next section.
 
 ## What was found on the air
 
 With `devtools/band_survey.py` and the scripts in `devtools/lab/`, on the receiver this fork runs on.
 Frequencies and system numbers are left out here on purpose; they say where the receiver is.
 
-**The local P25 system is phase 2 (TDMA, 6000 symbols per second), and its control channel is not in
-the band its voice channels are in.** A scanner database lists control channels in two bands 85 MHz
-apart; the one in use was in the other band, out of reach of an SDR that receives 8 to 20 MHz at once.
-So there is nothing to follow calls from. What can be done is to listen to a voice channel, and for
+**The local P25 system is phase 2 (TDMA, 6000 symbols per second), and has channels in two bands
+85 MHz apart.** A scanner database lists control channels in both. In the upper band, where the work
+started, none of the listed control channels was on the air, and an SDR that receives 8 to 20 MHz at
+once cannot reach into the other band: there was nothing to follow calls from. In the lower band the
+control channel in use is there, and the strongest signal in it, with the voice channels of three
+sites of the same system within 10 MHz of it. That is the band to put a profile on, and where calls
+are followed. **What the database lists is not what is in use; a survey of the band says which
+control channel is.**
+
+Where a control channel cannot be reached, what can be done is to listen to a voice channel, and for
 that a decoder has to be told the three numbers the voice is scrambled with (WACN, system ID, NAC),
 which it would otherwise learn from the control channel.
 
@@ -68,8 +80,8 @@ system's channels (`-C`), which is not wired up.
 
 ## Scanning, where calls cannot be followed
 
-With the control channel out of reach, a listener had to pick a voice channel and wait for a call to
-come to it. Now the profile can list the channels of the system ("Channels to scan"), and in the mode
+Where no control channel can be reached, a listener had to pick a voice channel and wait for a call
+to come to it. Now the profile can list the channels of the system ("Channels to scan"), and in the mode
 P25 Phase 2 the receiver takes the listener to whichever of them has a call (`owrx/scanner.py`).
 
 It does not step through the channels the way a scanner with one narrow receiver has to. All of them

@@ -334,8 +334,12 @@ the air, what is not done. In short:
   (`external/patches/dsd-fme`).
 - **Following calls.** DSD-FME follows a call by telling the receiver that feeds it to retune. Here
   that moves the listener's demodulator within what the SDR receives (`RigControlEndpoint`,
-  `DspManager.tune`), and the page is told (`tuned`). This has not been seen working on the air: the
-  control channels of the systems it was tried on are out of reach or badly received.
+  `DspManager.tune`), and the page is told (`tuned`). This works on the air, on a simulcast P25
+  system whose control channel and voice channels lie within what one band of the SDR covers: the
+  mode P25 Trunk QPSK on the control channel reads it, is taken to a voice channel when a call
+  starts, decodes it with talkgroup and radio numbers on both time slots, and comes back. A system
+  that has channels in two bands 85 MHz apart is followed only in the band whose control channel is
+  on the air; what a scanner database lists is not what is in use.
 - **P25 Phase 2** listens to a voice channel of a system without its control channel. The profile has
   to say which system it is ("P25 system"), and the signal has to be well above one step of the SDR's
   converter: gain mattered more than anything else.
