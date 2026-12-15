@@ -80,9 +80,11 @@ Scanner.prototype.start = function() {
     if (!this.timer) {
         // Nothing found yet
         this.current = -1;
-        // Get all scannable bookmarks from the bookmark bar
+        // Get all scannable bookmarks from the bookmark bar. What is not drawn on the band is
+        // not visited either: what is seen is what a scanner is expected to step through, and the
+        // listener took those sets off the band (UI.bookmarkShown).
         this.bookmarks = this.bbar.getAllBookmarks().filter(
-          (b) => !!b.scannable && !!b.frequency && !!b.modulation
+          (b) => !!b.scannable && !!b.frequency && !!b.modulation && UI.bookmarkShown(b)
         );
 
         // If there are bookmarks to scan...

@@ -283,3 +283,28 @@ class PhoneLayoutTest(unittest.TestCase):
         names = re.search(r"NAMES: \{([^}]*)\}", self.phone).group(1)
         for old, now in (("mobile", "mobile"), ("phone", "mobile"), ("desktop", "desktop"), ("desk", "desktop")):
             self.assertIn("{0}: '{1}'".format(old, now), names)
+
+    def testTagsAreSwitchedTheSameWayOnBothLayouts(self):
+        # Which sets of bookmarks are drawn is one thing, decided in one place: the flags over the
+        # scale and the list beside them both ask UI.bookmarkShown, so a tag that is switched off
+        # is off wherever bookmarks are read.
+        ui = read("htdocs", "lib", "UI.js")
+        bar = read("htdocs", "lib", "BookmarkBar.js")
+        self.assertIn("UI.bookmarkShown = function(b)", ui)
+        # drawn while any of its tags is drawn: one disappears only when nothing on the page wants it
+        self.assertRegex(ui, r"bookmarkShown = function\(b\) \{[^}]*some\(")
+        self.assertIn("return UI.bookmarkShown(b);", bar)
+        self.assertIn("if (!UI.bookmarkShown(b)) return false;", self.phone)
+        # how many are not drawn is said on both, away from the switch that did it
+        self.assertIn('class="openwebrx-tags-hidden"', self.html)
+        self.assertIn("ph-bm-hidden", self.phone)
+        # and there is a way back to all of them
+        self.assertIn("UI.showAllTags();", self.html)
+        self.assertIn("ph-bm-all", self.phone)
+        # What is switched off is struck through and steps back; it is not dimmed, since it is what
+        # is touched to get the bookmarks back.
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        rule = re.search(r"html\.ph \.ph-chip\.off\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(rule, "no rule for a tag that is switched off")
+        self.assertIn("line-through", rule.group(1))
+        self.assertNotRegex(rule.group(1), r"(?<![\w-])opacity\s*:")

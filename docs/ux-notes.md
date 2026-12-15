@@ -92,6 +92,89 @@ Each of these has decided something already. The numbers are sources, at the end
 
 ## Decisions
 
+### Tags on bookmarks, and switching sets of them off (2026-12-15)
+
+**Asked:** "Can we create groups of bookmarks? Similar to zones like GMRS, Business, and if so, what
+would be a wise way to group them? The idea being that groups can be switched off so they don't
+appear until switched on. Or would that cause too much clutter and confusion?" Then, having been
+told what multi-membership would mean: "Tags for bookmarks sounds like a good way to do it because
+then some could have multiple tags and if all tags are set to hidden then it hides the bookmark."
+
+**The numbers:** this receiver has 222 bookmarks, 133 of them in the band of one profile. At the
+widest view they are one flag over the scale. With the two sets that nobody listens to switched off
+(the repeater inputs, and the channels that were heard but are in no database and are named by
+their frequency), 99 of 133 go and the one flag becomes two. So switching sets off thins the band
+but does not undo the crowding: of what is left, 64 are still business channels inside four
+megahertz. The two are different problems, and this is not the fix for the second.
+
+**Weighed:** (A) one group per bookmark, chosen from a list, as a field like its name. (B) Tags,
+several per bookmark, switched off by the listener. (C) No new field: the group is the file a
+bookmark came from, which the receiver already keeps several of. (D) No groups; a text filter over
+the list, which the page of a desk already has as a search. (E) One bit per bookmark: show it at
+every zoom, or only when zoomed in. (F) Reuse the zones, which already are named lists of channels
+that a listener switches on.
+
+**What others do:**
+
+- Gqrx has exactly this: a bookmark carries tags, and 2.17 changed the panadapter to draw only the
+  bookmarks of the tag groups that are active [158]. Its scanner takes a list of tags to visit.
+- SDR# keeps one group per entry, shows one group at a time rather than any set, and remembers
+  which was chosen; names on the spectrum come and go between versions and forks [159][160].
+- Scanners (Uniden and the like) have systems and departments inside a favourites list, each of
+  which can be "avoided"; there, avoided means not listened to, not merely not shown.
+
+**What the reading says:** nothing was found that tests either rule. The rules that decided it are
+the ones already in this file: a status that is no longer true is worse than none, what is dimmed is
+taken for something that cannot be touched, and one way must not mean two things.
+
+**Decided:**
+
+- Tags, several per bookmark, and the rule the owner stated: a bookmark is drawn while any of its
+  tags is drawn, so one disappears only when nothing on the page wants it.
+- Nothing is tagged by hand that need not be. A bookmark that says nothing about itself is tagged
+  from where it is in the band plan (`owrx/tags.py`), reading the most particular allocation that
+  holds it and answering by the mode only where no allocation says anything.
+- **One derived tag, never two.** Under the rule above, a tag switch does nothing to a bookmark that
+  carries a second tag that is still on: tag the repeater inputs both "GMRS" and "GMRS input", and
+  switching the inputs off leaves all of them on the band. A switch that does nothing reads as a
+  switch that is broken. So the derivation hands out one tag, and the inputs are "GMRS input" and
+  not "GMRS". Several tags are for what really belongs to two things, set by hand, where either one
+  is reason enough to draw it.
+- Derived tags are not stored. The band plan may say something else of a frequency tomorrow, and a
+  tag that was derived once would then be wrong and stay wrong.
+- Which tags are off is the listener's own and kept by their browser, like what they have picked and
+  muted. The bookmarks themselves stay the receiver's.
+- What is switched off is said with a count where bookmarks are read, so that a thin band does not
+  read as a receiver that lost them, and there is an "All" that brings everything back, which is the
+  word the zone headings already use for the same job. A tag that is off is struck through and steps
+  back in the colour of what is read second; it is not dimmed, since it is what is touched to get
+  the bookmarks back.
+- Searching looks through the ones that are switched off as well and says which tag has them, and
+  that is what switches the tag back on: a search that finds nothing because of a switch somewhere
+  else is worse than one that says where the thing is.
+- The scanner visits what is drawn. What is seen is what one expects a scanner to step through.
+- On the page of a desk the switches are a step away, behind the line that says how many are not
+  drawn, because the section they stand in already runs off the bottom of a window 800 pixels tall
+  before anything is added to it. On a phone they are a chip each, over the list of the bookmarks.
+
+**Against it:**
+
+- The count of what is not drawn is not on every page of the phone layout. It is in the list of the
+  bookmarks and on the button that opens that list, the way a zone says how many of its channels are
+  muted; from the page Tune, nothing says that the band is missing anything. The alternative was the
+  top bar, which is for what is listened to.
+- "One derived tag" means there is no single switch for "everything GMRS, inputs included". Two
+  switches do it.
+- A listener who switches a tag off and comes back a week later finds a band with holes in it and
+  the reason three touches away. The count is what has to carry that, and it is small.
+- The word "tag" is already used in this code for what the band plan hangs on a band. They are
+  different fields on different things, and nobody sees the band ones.
+
+**Not built:** no colour per tag, as Gqrx has, because the phosphor themes are one colour. No tag
+field in the dialog that adds a bookmark from the receiver page: what a listener adds in their own
+browser is tagged "Mine". Nothing was done about the flags that still join into one at a wide view;
+that is its own job.
+
 ### Moving the band with nothing of it shown (2026-12-08)
 
 **Asked:** with the waterfall and the spectrum both off, there was no way to see other parts of the
@@ -1284,3 +1367,9 @@ What follows a pointer, where there is no pointer
 155. MDN, the media feature `any-hover` (second hand: from search results, the page not opened). https://developer.mozilla.org/en-US/docs/Web/CSS/@media/any-hover
 156. Mozilla, bug 1747942, a Surface Laptop 4 with a touch screen and a trackpad answering `hover: none` and `any-hover: none` (second hand: from search results; closed, the fix not checked). https://bugzilla.mozilla.org/show_bug.cgi?id=1747942
 157. W3C CSS working group, "[css-mediaqueries-4] any-hover:none is slightly pointless in current implementation?" (second hand: from search results). https://lists.w3.org/Archives/Public/public-css-archive/2024Sep/0580.html
+
+Tags on bookmarks
+
+158. Gqrx, release notes, 2.17: "Only show bookmarks for active tag groups in the panadapter" (second hand: from search results, the file not opened). https://sources.debian.org/src/gqrx-sdr/2.17.6-2/resources/news.txt
+159. rtl-sdr.com, "Fork of SDR# with Added Features", which lists a group per entry, scanning a group, and the chosen group being remembered (second hand: from search results). https://www.rtl-sdr.com/fork-sdr-added-features/
+160. RadioReference, "sdr sharp freq manager show spectrum", on names from the frequency manager being drawn on the spectrum or not (second hand: from search results). https://forums.radioreference.com/software-defined-radio/366224-sdr-sharp-freq-manager-show-spectrum.html

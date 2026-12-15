@@ -269,6 +269,7 @@ Phone.shell = function() {
                 '<input type="search" class="ph-bm-filter" placeholder="Find a bookmark" aria-label="Find a bookmark" autocomplete="off" autocapitalize="off" spellcheck="false">' +
                 '<button type="button" class="ph-chip ph-bm-add">Add</button>' +
             '</div>' +
+            '<div class="ph-bm-tags" hidden></div>' +
             '<div class="ph-bm-list"></div>' +
             '<p class="ph-empty ph-bm-none" hidden></p>' +
         '</div>');
@@ -515,6 +516,8 @@ Phone.band = {
         var from = center_freq - bandwidth / 2;
         var stops = [];
         Phone.bookmarkList.forEach(function(b) {
+            // the bar is the band: a bookmark whose tags are all switched off is not on it either
+            if (!UI.bookmarkShown(b)) return;
             var p = (b.frequency - from) / bandwidth * 100;
             if (!(p >= 0 && p <= 100)) return;
             p = p.toFixed(3) + '%';
@@ -909,6 +912,7 @@ Phone.renderBookmarks = function() {
     var find = ($('.ph-bm-filter').val() || '').trim().toLowerCase();
     var tuned = Phone.tuned();
     var shown = Phone.bookmarkList.filter(function(b) {
+        if (!UI.bookmarkShown(b)) return false;
         return !find || String(b.name || '').toLowerCase().indexOf(find) >= 0;
     });
     $list.empty();
@@ -923,10 +927,64 @@ Phone.renderBookmarks = function() {
             $list.append($b);
         }
     });
+    // Looking for a bookmark looks through the ones that are switched off as well, and says how
+    // many of them there are: a search that finds nothing because of a switch further up is worse
+    // than one that says where the thing is.
+    var alsoOff = !find? 0 : Phone.bookmarkList.filter(function(b) {
+        return !UI.bookmarkShown(b) && String(b.name || '').toLowerCase().indexOf(find) >= 0;
+    }).length;
     var none = '';
     if (!Phone.bookmarkList.length) none = 'There are no bookmarks in this band.';
-    else if (!shown.length) none = 'No bookmark of this band has that in its name.';
+    else if (alsoOff) none = alsoOff + ' with that in the name are switched off above.';
+    else if (!shown.length && find) none = 'No bookmark of this band has that in its name.';
+    else if (!shown.length) none = 'Every bookmark of this band is switched off above.';
     $('.ph-bm-none').text(none).prop('hidden', !none);
+};
+
+// ------------------------------------------------------------------ the tags of the bookmarks
+//
+// Which sets of bookmarks are drawn on the band, as a chip each: lit while the set is drawn,
+// struck through and a step back in colour while it is not. Not dimmed, since these are what is
+// touched to get the bookmarks back. The chips say how many bookmarks each tag has here, and how
+// many of the band's are not drawn, so that a thin band does not read as a receiver that lost
+// them. Where everything in the band is one thing there is nothing to choose, and no chips.
+
+Phone.renderTags = function() {
+    var $box = $('.ph-bm-tags');
+    if (!$box.length) return;
+    var list = UI.tagList();
+    $box.empty();
+    Phone.tagsHidden();
+    if (list.length < 2) {
+        $box.prop('hidden', true);
+        return;
+    }
+    $box.prop('hidden', false);
+    list.forEach(function(t) {
+        $('<button type="button" class="ph-chip ph-bm-tag"></button>')
+            .attr('data-tag', t.name)
+            .attr('aria-pressed', t.on? 'true' : 'false')
+            .toggleClass('off', !t.on)
+            .text(t.name + ' ' + t.count)
+            .appendTo($box);
+    });
+    var hidden = UI.tagsHiddenCount();
+    if (hidden) {
+        $('<button type="button" class="ph-chip ph-bm-all">All</button>').appendTo($box);
+        $('<span class="ph-bm-hidden"></span>').text(hidden + ' hidden').appendTo($box);
+    }
+};
+
+// How many bookmarks of the band are not drawn, on the button that opens the list of them: the
+// chips are in the list, and the state has to be readable from outside it, the way a zone says how
+// many of its channels are muted while it is folded away. It is not on every page of the layout;
+// what speaks against that is in docs/ux-notes.md.
+Phone.tagsHidden = function() {
+    var $seg = $('.ph-seg [data-list=bookmarks]');
+    if (!$seg.length) return;
+    var hidden = UI.tagsHiddenCount();
+    $seg.empty().append(document.createTextNode('Bookmarks'));
+    if (hidden) $seg.append($('<span class="ph-seg-count"></span>').text(hidden + ' off'));
 };
 
 // Which bookmark is tuned to: its line in the list, and its flag over the scale, which then
@@ -1524,6 +1582,8 @@ Phone.touches = function() {
 
     // ---- Bookmarks
     $body.on('input', '.ph-bm-filter', Phone.renderBookmarks);
+    $body.on('click', '.ph-bm-tag', function() { UI.toggleTag(this.getAttribute('data-tag')); });
+    $body.on('click', '.ph-bm-all', function() { UI.showAllTags(); });
     $body.on('focus', '.ph-bm-filter', function() {
         // room to see what is found, with a keyboard over the lower half of the page
         if (Phone.detent !== 'full') Phone.setDetent('full', false);

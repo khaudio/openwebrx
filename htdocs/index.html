@@ -447,6 +447,12 @@
                                 Spectrum
                             </label>
                         </div>
+                        <div class="openwebrx-panel-line openwebrx-bookmark-tags-line" style="display: none;" onclick="UI.toggleTagList();" title="Which sets of bookmarks are drawn on the band. One is drawn while any of its tags is on. The receiver keeps the bookmarks; what is switched off here is this browser's own.">
+                            <label><span class="openwebrx-tags-caret">&blacktriangleright;</span>&nbsp;Bookmarks</label>
+                            <span class="openwebrx-tags-hidden"></span>
+                            <div class="openwebrx-button openwebrx-tags-all" onclick="event.stopPropagation(); UI.showAllTags();" title="Draw all of them again">All</div>
+                        </div>
+                        <div id="openwebrx-bookmark-tags"></div>
                         <div class="openwebrx-panel-line">
                             <label class="openwebrx-checkbox">
                                 <input id="openwebrx-frame-checkbox" type="checkbox" onchange="UI.toggleFrame(this.checked);" />

@@ -222,6 +222,35 @@ DescriptionEditor.prototype.getInputHtml = function() {
     return '<input class="form-control form-control-sm" type="text">';
 };
 
+// The sets a bookmark belongs to, typed as one line of them. Empty means it is tagged from where
+// it is in the band plan instead (owrx.tags), which is why nothing is filled in here for one that
+// has no tags of its own: filling it in would freeze what the band plan may say otherwise tomorrow.
+function TagsEditor(table) {
+    Editor.call(this, table);
+}
+
+TagsEditor.prototype = new Editor();
+
+TagsEditor.prototype.getInputHtml = function() {
+    return '<input class="form-control form-control-sm" type="text" placeholder="Business, Schools">';
+};
+
+TagsEditor.prototype.getValue = function() {
+    return (this.input.val() || '').split(',').map(function(t) {
+        return t.trim();
+    }).filter(function(t, i, all) {
+        return t && all.indexOf(t) === i;
+    });
+};
+
+TagsEditor.prototype.setValue = function(value) {
+    this.input.val(Array.isArray(value)? value.join(', ') : (value || ''));
+};
+
+TagsEditor.prototype.getHtml = function() {
+    return this.getValue().join(', ');
+};
+
 function ScannableEditor(table) {
     Editor.call(this, table);
 }
@@ -255,6 +284,7 @@ $.fn.bookmarktable = function() {
         modulation: ModulationEditor,
         underlying: UnderlyingEditor,
         description: DescriptionEditor,
+        tags: TagsEditor,
         scannable: ScannableEditor
     };
 
@@ -450,6 +480,7 @@ $.fn.bookmarktable = function() {
                                 // provide reasonable defaults for missing fields
                                 if (!('underlying' in b))  b.underlying = '';
                                 if (!('description' in b)) b.description = '';
+                                if (!Array.isArray(b.tags)) b.tags = [];
                                 if (!('scannable' in b)) {
                                     var modesToScan = ['lsb', 'usb', 'cw', 'am', 'sam', 'nfm'];
                                     b.scannable = modesToScan.indexOf(b.modulation) >= 0;
@@ -461,6 +492,7 @@ $.fn.bookmarktable = function() {
                                         '<td data-editor="modulation" data-value="' + b.modulation + '">' + renderModulation(b.modulation, modes) + '</td>' +
                                         '<td data-editor="underlying" data-value="' + b.underlying + '">' + renderModulation(b.underlying, modes) + '</td>' +
                                         '<td data-editor="description" data-value="' + b.description + '">' + b.description + '</td>' +
+                                        '<td data-editor="tags" data-value="' + b.tags.join(', ') + '">' + b.tags.join(', ') + '</td>' +
                                         '<td data-editor="scannable" data-value="' + b.scannable + '">' + (b.scannable? '&check;':'') + '</td>' +
                                         '<td>' +
                                             '<button type="button" class="btn btn-sm btn-danger bookmark-delete">delete</button>' +

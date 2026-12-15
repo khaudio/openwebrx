@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from owrx.config.core import CoreConfig
 from owrx.config import Config
+from owrx import tags
 import json
 import os.path
 import os
@@ -19,6 +20,11 @@ class Bookmark(object):
         self.modulation = j["modulation"]
         self.underlying = j["underlying"] if "underlying" in j else ""
         self.description = j["description"] if "description" in j else ""
+        # What sets of bookmarks it belongs to, for a listener who takes sets off the band
+        # (owrx.tags). Set by hand it may be several; said nothing of, it is tagged from where it
+        # is, and that is not written back to the file: the band plan may say something else of it
+        # tomorrow, and a tag that was derived once would then be wrong and stay wrong.
+        self.tags = [str(t).strip() for t in j["tags"] if str(t).strip()] if isinstance(j.get("tags"), list) else None
         self.srcFile = srcFile
         # By default, only scan modulations that make sense to scan
         if "scannable" in j:
@@ -41,6 +47,14 @@ class Bookmark(object):
     def getDescription(self):
         return self.description
 
+    def getTags(self):
+        """The tags it was given, or none."""
+        return list(self.tags) if self.tags else []
+
+    def tagsForPage(self, region: int = 0):
+        """The tags a page shows it under: its own, or the one its place in the band plan says."""
+        return self.getTags() or [tags.at(self.getFrequency(), self.getModulation(), region)]
+
     def isScannable(self):
         return self.scannable
 
@@ -48,7 +62,9 @@ class Bookmark(object):
         return self.srcFile
 
     def __dict__(self):
-        return {
+        # What is stored and what is sent to a page differ in one thing: tags that were derived are
+        # not stored (see the constructor), so only what was set by hand is in here.
+        d = {
             "name": self.getName(),
             "frequency": self.getFrequency(),
             "modulation": self.getModulation(),
@@ -56,6 +72,15 @@ class Bookmark(object):
             "description": self.getDescription(),
             "scannable": self.isScannable(),
         }
+        if self.tags:
+            d["tags"] = self.getTags()
+        return d
+
+    def forPage(self, region: int = 0):
+        """What a page is sent: the stored bookmark with the tags it is shown under."""
+        d = self.__dict__()
+        d["tags"] = self.tagsForPage(region)
+        return d
 
 
 class BookmarkSubscription(object):

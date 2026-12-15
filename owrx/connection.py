@@ -339,15 +339,18 @@ class OpenWebRxReceiverClient(OpenWebRxClient, SdrSourceEventClient):
             if "center_freq" in configProps and "samp_rate" in configProps:
                 frequencyRange = (cf - srh, cf + srh)
                 dial_frequencies = Bandplan.getSharedInstance().collectDialFrequencies(frequencyRange)
-                bookmarks = [b.__dict__() for b in Bookmarks.getSharedInstance().getBookmarks(frequencyRange)]
+                # a page is sent the tags a bookmark is shown under, which for one that carries
+                # none are read off where it is in the band plan (owrx.tags)
+                region = self.stack["bandplan_region"] if "bandplan_region" in self.stack else 0
+                bookmarks = [b.forPage(region) for b in Bookmarks.getSharedInstance().getBookmarks(frequencyRange)]
                 # Search EIBI schedule for bookmarks, if enabled
                 range = self.stack["eibi_bookmarks_range"]
                 if range > 0:
-                    bookmarks += [b.__dict__() for b in EIBI.getSharedInstance().currentBookmarks(frequencyRange, rangeKm=range)]
+                    bookmarks += [b.forPage(region) for b in EIBI.getSharedInstance().currentBookmarks(frequencyRange, rangeKm=range)]
                 # Search RepeaterBook for bookmarks, if enabled
                 range = self.stack["repeater_range"]
                 if range > 0:
-                    bookmarks += [b.__dict__() for b in Repeaters.getSharedInstance().getBookmarks(frequencyRange, rangeKm=range)]
+                    bookmarks += [b.forPage(region) for b in Repeaters.getSharedInstance().getBookmarks(frequencyRange, rangeKm=range)]
             self.write_dial_frequencies(dial_frequencies)
             self.write_bookmarks(bookmarks)
 

@@ -59,6 +59,12 @@ function BookmarkBar() {
     me.$search.find('.openwebrx-button[data-action=cancel]').click(function(){
         me.$search.hide();
     });
+    // a result that is not drawn says which tag has it; that is what switches the tag back on
+    me.$search.on('click', '.search-tag-off', function(e){
+        e.stopPropagation();
+        UI.toggleTag($(this).data('tag'), true);
+        me.searchBookmarks();
+    });
     me.$search.find('.openwebrx-button[data-action=submit]').click(function(){
         me.searchBookmarks();
     });
@@ -96,8 +102,16 @@ BookmarkBar.prototype.replace_bookmarks = function(bookmarks, source, editable) 
     this.render();
 };
 
+// Every bookmark of this band, whatever it came from and whether or not it is drawn
+BookmarkBar.prototype.allBookmarks = function(){
+    return Object.values(this.bookmarks).reduce(function(l, v){ return l.concat(v); }, []);
+};
+
 BookmarkBar.prototype.render = function(){
-    var bookmarks = Object.values(this.bookmarks).reduce(function(l, v){ return l.concat(v); });
+    var bookmarks = this.allBookmarks();
+    // what there is to switch off in this band, and what of it is switched off (UI.tagsOff)
+    UI.countTags(bookmarks);
+    bookmarks = bookmarks.filter(function(b) { return UI.bookmarkShown(b); });
     bookmarks = bookmarks.sort(function(a, b) {
         if (a.frequency != b.frequency) {
             return a.frequency - b.frequency;
@@ -239,9 +253,15 @@ BookmarkBar.prototype.searchBookmarks = function() {
         return (a.name.localeCompare(b.name) || (a.frequency - b.frequency))
     });
 
-    // Prepare search results
+    // Prepare search results. Searching looks through every bookmark of the band, those whose
+    // tags are switched off included: a search that finds nothing because of a switch somewhere
+    // else is worse than one that says where the thing is. Such a result says which tag has it,
+    // and the tag is switched back on by touching that.
     text = result.map(b =>
         '<tr><td class="search-left">' + b.name +
+        (UI.bookmarkShown(b)? '' :
+            ' <span class="search-tag-off" data-tag="' + UI.bookmarkTags(b)[0] + '">' +
+            UI.bookmarkTags(b)[0] + ' is off</span>') +
         '</td><td class="search-right">' +
         Utils.linkifyFreq(b.frequency, b.modulation) +
         '</td></tr>'

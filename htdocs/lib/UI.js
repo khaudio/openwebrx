@@ -41,6 +41,7 @@ UI.loadSettings = function() {
     this.setOpacity(LS.has('ui_opacity')? LS.loadInt('ui_opacity') : 100);
     this.toggleOpacity(LS.has('ui_opacityBump')? LS.loadBool('ui_opacityBump') : false);
     this.toggleCrossFreq(LS.has('ui_crossfreq')? LS.loadBool('ui_crossfreq') : false);
+    this.loadTags();
     this.toggleFrame(LS.has('ui_frame')? LS.loadBool('ui_frame') : false);
     this.toggleWheelSwap(LS.has('ui_wheel')? LS.loadBool('ui_wheel') : false);
     this.toggleBandplan(LS.has('ui_bandplan')? LS.loadBool('ui_bandplan') : false);
@@ -908,4 +909,150 @@ UI.wfThemes = {
         0xAA1501, 0xA71401, 0xA41201, 0xA11101, 0x9E1001, 0x9B0F01, 0x980D01, 0x950C01,
         0x920B01, 0x8E0A01, 0x8B0901, 0x880801, 0x850701, 0x810602, 0x7E0502, 0x7A0402
     ]
+};
+
+//
+// Tags on bookmarks: which sets of them this browser draws on the band
+//
+// A receiver with a few hundred bookmarks draws a few hundred flags over its scale. Every bookmark
+// carries at least one tag (owrx.tags: its own, or the one its place in the band plan says), and a
+// listener switches tags off. A bookmark is drawn while any of its tags is on, so one disappears
+// only when nothing on the page wants it, and a bookmark that belongs to two things does not go
+// away with one of them.
+//
+// Which tags are off is this listener's own, like what they have picked and muted, and is kept by
+// their browser; the bookmarks themselves are the receiver's. What is off is said where the
+// bookmarks are read, with a count, so that a thin band never reads as a receiver that lost them.
+//
+
+// the tags this browser has switched off, by name
+UI.tagsOff = [];
+// every tag of the bookmarks the receiver has sent for this band, with how many carry it
+UI.tagCounts = {};
+
+// Whether the switches themselves are shown. Closed to begin with: a band may hold a dozen
+// services, and the section they stand in is already as tall as a window can take. What is
+// switched off is said on the line that opens them, so the state is read without opening it.
+UI.tagListOpen = false;
+
+UI.toggleTagList = function(open) {
+    if (typeof(open) === 'undefined') open = !this.tagListOpen;
+    this.tagListOpen = !!open;
+    LS.save('ui_bm_tags_open', this.tagListOpen);
+    this.renderTags();
+};
+
+UI.loadTags = function() {
+    this.tagListOpen = LS.has('ui_bm_tags_open')? LS.loadBool('ui_bm_tags_open') : false;
+    var off = [];
+    try {
+        if (LS.has('ui_bm_tags_off')) off = JSON.parse(LS.loadStr('ui_bm_tags_off')) || [];
+    } catch (e) { off = []; }
+    this.tagsOff = Array.isArray(off)? off.filter(function(t) { return typeof t === 'string'; }) : [];
+};
+
+// What a bookmark is shown under. The receiver tags its own; the two sets the page makes itself
+// are tagged by where they come from, which is what somebody would switch off about them.
+UI.bookmarkTags = function(b) {
+    if (b && Array.isArray(b.tags) && b.tags.length) return b.tags;
+    if (b && b.source === 'dial_frequencies') return ['Band plan'];
+    if (b && b.source === 'local') return ['Mine'];
+    return ['Other'];
+};
+
+UI.tagHidden = function(tag) {
+    return this.tagsOff.indexOf(tag) >= 0;
+};
+
+// Shown while any of its tags is shown
+UI.bookmarkShown = function(b) {
+    var off = this.tagsOff;
+    if (!off.length) return true;
+    return this.bookmarkTags(b).some(function(t) { return off.indexOf(t) < 0; });
+};
+
+UI.toggleTag = function(tag, on) {
+    if (typeof(on) === 'undefined') on = this.tagHidden(tag);
+    var off = this.tagsOff.filter(function(t) { return t !== tag; });
+    if (!on) off.push(tag);
+    this.setTagsOff(off);
+};
+
+// Everything back, which is the way out of having switched too much off
+UI.showAllTags = function() {
+    this.setTagsOff([]);
+};
+
+UI.setTagsOff = function(off) {
+    this.tagsOff = off;
+    LS.save('ui_bm_tags_off', JSON.stringify(off));
+    // the flags over the scale, the list beside them, and the switches themselves
+    if (typeof(bookmarks) !== 'undefined' && bookmarks) bookmarks.render();
+    if (typeof(Phone) !== 'undefined' && Phone.renderBookmarks) {
+        Phone.renderBookmarks();
+        // the bar for all of the band carries the same bookmarks
+        if (Phone.band && Phone.band.marks) Phone.band.marks();
+    }
+    this.renderTags();
+};
+
+// What the receiver has in this band, which is what there is to switch: counted whenever the
+// bookmarks change, since a band that does not hold a service has nothing to say about it.
+UI.countTags = function(all) {
+    var counts = {};
+    var self = this;
+    (all || []).forEach(function(b) {
+        self.bookmarkTags(b).forEach(function(t) {
+            counts[t] = (counts[t] || 0) + 1;
+        });
+    });
+    this.tagCounts = counts;
+    this.renderTags();
+};
+
+// The tags in the band, in order, with how many bookmarks each has and whether it is on
+UI.tagList = function() {
+    var self = this;
+    return Object.keys(this.tagCounts).sort().map(function(t) {
+        return {name: t, count: self.tagCounts[t], on: !self.tagHidden(t)};
+    });
+};
+
+// How many bookmarks of this band are not drawn
+UI.tagsHiddenCount = function() {
+    var self = this;
+    var n = 0;
+    var all = (typeof(bookmarks) !== 'undefined' && bookmarks)? bookmarks.allBookmarks() : [];
+    all.forEach(function(b) { if (!self.bookmarkShown(b)) n++; });
+    return n;
+};
+
+// The switches, where this layout has them. The page of a desk has them on its Display section;
+// the layout for phones makes its own out of the same list (Phone.renderTags).
+UI.renderTags = function() {
+    var $box = $('#openwebrx-bookmark-tags');
+    // Nothing to choose where everything in the band is one thing: then there are no switches at
+    // all, not switches that are there but not shown.
+    var many = this.tagList().length > 1;
+    if ($box.length) {
+        var list = many? this.tagList() : [];
+        $box.empty();
+        list.forEach(function(t) {
+            var $line = $('<div class="openwebrx-panel-line openwebrx-panel-subline"></div>');
+            var $label = $('<label class="openwebrx-checkbox"></label>');
+            var $box2 = $('<input type="checkbox">').prop('checked', t.on).on('change', function() {
+                UI.toggleTag(t.name, this.checked);
+            });
+            $label.append($box2, document.createTextNode(' ' + t.name + ' (' + t.count + ')'));
+            $line.append($label);
+            $box.append($line);
+        });
+    }
+    $('.openwebrx-bookmark-tags-line').toggle(many);
+    $('#openwebrx-bookmark-tags').toggle(many && this.tagListOpen);
+    $('.openwebrx-tags-caret').html(this.tagListOpen? '&blacktriangledown;' : '&blacktriangleright;');
+    var hidden = this.tagsHiddenCount();
+    $('.openwebrx-tags-hidden').text(hidden? hidden + ' hidden' : '').toggle(!!hidden);
+    $('.openwebrx-tags-all').toggle(!!hidden);
+    if (typeof(Phone) !== 'undefined' && Phone.renderTags) Phone.renderTags();
 };

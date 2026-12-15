@@ -56,6 +56,7 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `owrx/squelch.py` | Finding the level a channel has to reach to be heard, among many. |
 | `owrx/samplerate.py` | How wide the band of an SDR can be made while listening: what is offered, and what is refused. |
 | `owrx/widths.py` | How wide a filter a channel starts at, by the service it belongs to. |
+| `owrx/tags.py` | What a bookmark belongs to, where it says nothing itself: the table of what the band plan puts where. |
 | `owrx/controllers/` | HTTP: pages, static files (`assets.py`), templates (`template.py`), settings (`settings/zones.py`: the page for zones). |
 | `owrx/config/defaults.py` | What a receiver is like if nobody has set it up. Stored settings override this. |
 | `htdocs/openwebrx.js` | The receiver page: WebSocket client, waterfall, scale, touch and mouse handling. |
@@ -295,6 +296,29 @@ installation. The page is plain JavaScript and CSS without a build step.
     where it had been moved to.
   - The entry without a name is what lets the active profile be chosen: a list only says that it
     changed when something else is chosen than what it shows.
+- **Tags on bookmarks** (`owrx/tags.py`, `UI.js`, `BookmarkBar.js`, `Phone.js`). A receiver with a
+  few hundred bookmarks draws a few hundred flags over its scale. Every bookmark carries at least
+  one tag, and a listener switches tags off; which are off is their browser's own, like what they
+  have picked and muted.
+  - A bookmark is drawn while any of its tags is drawn (`UI.bookmarkShown`), so one disappears only
+    when nothing on the page wants it. The flags, the list beside them, the bar for all of the band
+    and the scanner all ask that one function; searching does not, and says which tag has what it
+    found, which is what switches that tag back on.
+  - A bookmark that says nothing about itself is tagged from where it is: `owrx/tags.py` is the
+    table of the allocations, read from the most particular that holds a frequency, and answering by
+    the mode only where no allocation says anything. **One derived tag, never two**: a bookmark with
+    a second tag that is still on would not go away when the first is switched off, and a switch
+    that does nothing reads as a switch that is broken. That is why the repeater inputs are
+    "GMRS input" and not also "GMRS". What is set by hand, in the settings table, may be several.
+  - Derived tags are not stored (`Bookmark.forPage` sends them, `__dict__` does not keep them): the
+    band plan may say something else of a frequency tomorrow.
+  - What is switched off is said with a count where bookmarks are read, and there is "All" to get
+    them all back. What is off is struck through and steps back in colour, not dimmed: it is what is
+    touched to get the bookmarks back. On the page of a desk the switches are a step away, behind
+    the line that says the count, because that section already runs off a window that is 800 pixels
+    tall. `devtools/tags_check.js` goes through all of it in a real page, on either layout.
+  - What speaks against it, and what the two other programs that have this do, is in
+    `docs/ux-notes.md` ("Tags on bookmarks").
 - **Panels at the start** (`index.html`). Chat and Status are closed until somebody opens them with
   their buttons at the top: on a phone they covered a good part of the waterfall. The chat, which is
   also the log, still opens by itself for an error or a chat message. Which panels are open is not

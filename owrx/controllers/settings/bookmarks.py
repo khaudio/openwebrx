@@ -4,6 +4,7 @@ from owrx.controllers.settings import SettingsBreadcrumb
 from owrx.bookmarks import Bookmark, Bookmarks
 from owrx.modes import Modes, AnalogMode
 from owrx.breadcrumb import Breadcrumb, BreadcrumbItem, BreadcrumbMixin
+from owrx.config import Config
 import json
 import math
 
@@ -24,7 +25,7 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
     def render_table(self):
         bookmarks = Bookmarks.getSharedInstance().getEditableBookmarks()
         emptyText = """
-            <tr class="emptytext"><td colspan="7">
+            <tr class="emptytext"><td colspan="8">
                 No bookmarks in storage. You can add new bookmarks using the buttons below. 
             </td></tr>
         """
@@ -37,6 +38,7 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
                     <th>Modulation</th>
                     <th>Underlying</th>
                     <th>Description</th>
+                    <th>Tags</th>
                     <th>Scan</th>
                     <th>Actions</th>
                 </tr>
@@ -83,6 +85,7 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
                 <td data-editor="modulation" data-value="{modulation}">{modulation_name}</td>
                 <td data-editor="underlying" data-value="{underlying}">{underlying_name}</td>
                 <td data-editor="description" data-value="{description}">{description}</td>
+                <td data-editor="tags" data-value="{tags}">{tags_shown}</td>
                 <td data-editor="scannable" data-value="{scannable}">{scannable_check}</td>
                 <td>
                     <button type="button" class="btn btn-sm btn-danger bookmark-delete">delete</button>
@@ -99,9 +102,18 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
             modulation_name=name1 if mode1 is None else mode1.name,
             underlying_name="None" if not name2 else name2 if mode2 is None else mode2.name,
             description=bookmark.getDescription(),
+            # What is stored is what it was given; a bookmark that was given none is tagged from
+            # where it is, which is shown the way what is not stored is shown elsewhere here.
+            tags=", ".join(bookmark.getTags()),
+            tags_shown=", ".join(bookmark.getTags()) if bookmark.getTags() else
+            '<span class="text-muted">{0}</span>'.format(", ".join(bookmark.tagsForPage(self._region()))),
             scannable="true" if scan else "false",
             scannable_check="&check;" if scan else "",
         )
+
+    def _region(self) -> int:
+        pm = Config.get()
+        return pm["bandplan_region"] if "bandplan_region" in pm else 0
 
     def _findBookmark(self, bookmark_id):
         bookmarks = Bookmarks.getSharedInstance()
@@ -125,6 +137,22 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
             # Frequency must be >0
             if data["frequency"] <= 0:
                 return "Frequency must be positive"
+            # Tags are given as a list, or typed as one line of them; none of them is kept as
+            # none at all, so that the bookmark is tagged from where it is again (owrx.tags)
+            if "tags" in data:
+                value = data["tags"]
+                if value is None:
+                    value = []
+                if isinstance(value, str):
+                    value = value.split(",")
+                if not isinstance(value, list):
+                    return "Tags must be a list"
+                tags = []
+                for tag in value:
+                    tag = str(tag).strip()
+                    if tag and tag not in tags:
+                        tags.append(tag)
+                data["tags"] = tags or None
             # Get both modes
             mode1 = Modes.findByModulation(data["modulation"]) if "modulation" in data else None
             mode2 = Modes.findByModulation(data["underlying"]) if "underlying" in data else None
@@ -158,7 +186,7 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
         try:
             newd = {}
             data = json.loads(self.get_body().decode("utf-8"))
-            for key in ["name", "frequency", "modulation", "underlying", "description", "scannable"]:
+            for key in ["name", "frequency", "modulation", "underlying", "description", "tags", "scannable"]:
                 if key in data:
                     newd[key] = data[key]
                 elif hasattr(bookmark, key):
@@ -184,7 +212,7 @@ class BookmarksController(AuthorizationMixin, BreadcrumbMixin, WebpageController
         def create(bookmark_data):
             # sanitize
             data = {}
-            for key in ["name", "frequency", "modulation", "underlying", "description", "scannable"]:
+            for key in ["name", "frequency", "modulation", "underlying", "description", "tags", "scannable"]:
                 if key in bookmark_data:
                     data[key] = bookmark_data[key]
             error = self._sanitizeBookmark(data)

@@ -2568,3 +2568,40 @@ html.ph .openwebrx-dialog .buttons .openwebrx-button {
         transition: none;
     }
 }
+
+/* The tags of the bookmarks: which sets of them are drawn on the band (Phone.renderTags). One
+   that is switched off is struck through and steps back in the colour of what is read second, the
+   way a muted channel does, and is not dimmed: it is what is touched to get the bookmarks back. */
+html.ph .ph-bm-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 10px;
+}
+
+html.ph .ph-chip.off {
+    background: var(--ph-surface);
+    color: var(--ph-muted);
+    text-decoration: line-through;
+    box-shadow: inset 0 0 0 1px var(--ph-line);
+}
+
+/* how many of the band's bookmarks are not drawn: the state is easy to forget, so it is said
+   next to what caused it and not only by the chips */
+html.ph .ph-bm-hidden {
+    flex: 0 0 auto;
+    color: var(--ph-muted);
+    font-size: 13px;
+}
+
+/* how many bookmarks of the band are not drawn, on the button that opens the list of them */
+html.ph .ph-seg-count {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--ph-raised-2);
+    color: var(--ph-muted);
+    font-size: 12px;
+    line-height: 18px;
+}

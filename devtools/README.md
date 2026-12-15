@@ -67,6 +67,16 @@ It changes the mode of its own session only.
 them may take the browser to another page. That is how to get to a settings page, which wants a login first.
 `zones_check.js` goes through the page on which zones are made: it makes zones, writes channels, imports
 a list and a table, saves, and removes what it made. How to run it is at its top.
+`tags_check.js` goes through the tags of the bookmarks, on either layout: that every tag of the band
+is offered with how many bookmarks it has, that a bookmark is drawn while any of its tags is drawn,
+that what is switched off is said with a count and is struck through rather than dimmed, that one
+touch brings all of them back, and that a browser keeps what was chosen. The bookmarks it works with
+are made up, in the band the receiver is on, and are told to the page the way the receiver tells it
+bookmarks; the receiver's own are put back afterwards. It changes nothing for anybody else.
+
+    node devtools/screenshot.js "http://receiver:8073/?layout=mobile" out.jpg --width 390 \
+        --height 820 --scale 2 --mobile --wait 11000 --eval-file devtools/tags_check.js
+
 `phone_check.js` goes through the layout for phones: that the page is laid out, what a finger means on
 a fader (sideways, at an angle, up and down, after resting), the buttons at its ends, the keys for a
 frequency (for tuning, for the middle of the band, and what they offer for a frequency outside of the

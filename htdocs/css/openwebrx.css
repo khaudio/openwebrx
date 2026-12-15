@@ -2940,3 +2940,53 @@ body.openwebrx-mixer-shown .openwebrx-zones {
     background-color: #ffffff;
     color: #000000;
 }
+
+/* Tags on bookmarks: which sets of them are drawn on the band (UI.renderTags). The switches are
+   set in under the line they belong to, like the ones under Visualization. */
+.openwebrx-bookmark-tags-line {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+
+.openwebrx-bookmark-tags-line label {
+    flex: 1 1 auto;
+}
+
+/* How many of the band's bookmarks are not drawn: a state that is easy to forget, said away from
+   the switch that caused it */
+.openwebrx-tags-hidden {
+    flex: 0 0 auto;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 11px;
+}
+
+/* A band may hold a dozen services. The switches are kept to about six lines, with the rest
+   scrolled inside this block: the Display section they stand in is already as tall as the window
+   can take, and a section that grows with the band would push what is under it off the screen. */
+#openwebrx-bookmark-tags {
+    max-height: 132px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.openwebrx-tags-all {
+    flex: 0 0 auto;
+    padding: 1px 6px;
+    margin: 0;
+    font-size: 11px;
+    line-height: 16px;
+    height: auto;
+    width: auto;
+}
+
+/* A bookmark that a search found and that no tag draws says which tag has it; touching that
+   switches the tag back on, so it has to look like something that is touched. */
+.search-tag-off {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 11px;
+    text-decoration: underline dotted;
+    cursor: pointer;
+    white-space: nowrap;
+}
