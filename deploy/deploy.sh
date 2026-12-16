@@ -130,6 +130,11 @@ if [ "$NO_DEPS" = 0 ]; then
     fi
     say "installing what it takes to build a package"
     $SUDO apt-get install -y -qq build-essential fakeroot debhelper dh-python python3-all python3-setuptools
+    # The DSP bindings and the connectors are what the receiver runs on, and the build needs them
+    # too (see the tests below). They are dependencies of the package in any case, so installing
+    # them here only brings them a few minutes forward.
+    say "installing the DSP library and the connectors, which the receiver runs on"
+    $SUDO apt-get install -y -qq python3-csdr owrx-connector
 fi
 
 # ---------------------------------------------------------------- build it
@@ -170,8 +175,11 @@ CHANGELOG="$SRC/debian/changelog"
 mv "$CHANGELOG.new" "$CHANGELOG"
 
 # The tests run as part of the build, so a commit that does not pass them does not reach a
-# receiver. They do without the DSP library where it is not installed yet, which is what a machine
-# that has never had a receiver on it looks like while this builds.
+# receiver. The tests that need the DSP library skip themselves where it is missing, but the build
+# needs it all the same: what discovers them imports every package it walks through, and csdr/
+# imports pycsdr at its top. So it is installed above, with the build tools. Without it the build
+# fails in its own tests on a machine that has never had a receiver on it, which is the one machine
+# where a first deployment is most likely to be run.
 if [ "$NO_TEST" = 1 ]; then
     say "building the package, without running the tests"
     ( cd "$SRC" && DEB_BUILD_OPTIONS="${DEB_BUILD_OPTIONS:-} nocheck" dpkg-buildpackage -b -uc -us )

@@ -102,7 +102,10 @@ installation. The page is plain JavaScript and CSS without a build step.
     `owrx/build.py` into what it packages; `owrx/version.py` reads it, and the receiver says it in
     its log and to `openwebrx --version`. The checkout never has that file.
   - The build runs the tests, and a failing one stops it before anything is installed. Tests that
-    need the checkout (`external/`) skip where it is not there.
+    need the checkout (`external/`) skip where it is not there. The DSP bindings do not skip: what
+    discovers the tests imports every package it walks through, and `csdr/` imports `pycsdr` at its
+    top, so a build without `python3-csdr` fails in its own tests. The deployment installs it with
+    the build tools, and `debian/control` names it as a build dependency.
   - `--build-only` leaves the `.deb` next to the checkout; the package is `Architecture: all`, so
     one built anywhere installs anywhere. `--dirty` packages the working tree, and a dirty tree
     stops a deployment otherwise.

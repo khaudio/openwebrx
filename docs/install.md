@@ -183,7 +183,9 @@ commit, and says so in the version. Without it a dirty tree stops the deployment
 built from the commit would not have those changes in it and the mistake is a quiet one.
 
 **Leave apt alone.** `--no-deps` skips the repository and the build tools, for a machine that has
-them already. `--no-test` builds without running the tests.
+them already. That machine needs `python3-csdr` among them: the build imports it, whether or not
+the tests run, and says `Unmet build dependencies` without it. `--no-test` builds without running
+the tests.
 
 **Through make.** `make deb`, `make install`, `make external`, `make test`, `make clean`. They are
 one line each and call what is above; the options are on `deploy/deploy.sh`.
