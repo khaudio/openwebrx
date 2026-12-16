@@ -11,6 +11,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
+# What is tested here is the checkout: how the decoders under external/ are built and installed.
+# A build of the package copies the receiver's own code and nothing else, so there is nothing to
+# test then, and this says so instead of failing.
+if not (REPO / "external" / "manage.py").exists():
+    raise unittest.SkipTest("external/ is not here: this is not a checkout")
+
 spec = importlib.util.spec_from_file_location("external_manage", str(REPO / "external" / "manage.py"))
 manage = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(manage)

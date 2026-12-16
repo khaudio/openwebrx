@@ -65,6 +65,8 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `htdocs/lib/Phone.js`, `htdocs/css/phone.css` | The same page laid out for a phone. `Fader.js` is the fader that stands in for a slider there. |
 | `test/` | Unit tests (`unittest`). |
 | `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
+| `deploy/deploy.sh` | Builds the fork into a Debian package and installs it. See `docs/install.md`. |
+| `debian/` | What that package is: its dependencies, its service, what it does when installed. |
 | `docs/roadmap.md` | What has been asked for and is not built yet, in order, with what is known about each. |
 | `docs/ux-notes.md` | Why the controls of the page are the way they are: what was weighed, what was read, what other programs do. |
 
@@ -87,6 +89,24 @@ installation. The page is plain JavaScript and CSS without a build step.
 
 ## Deploying
 
+- **The fork is its own Debian package.** `deploy/deploy.sh`, run in a checkout on the machine the
+  receiver runs on, builds one from the commit that is checked out and installs it: it adds the
+  package repository of OpenWebRX+ (where the DSP libraries and the connectors come from, which this
+  fork does not build), installs what it takes to build, builds, installs, and keeps apt from
+  putting the packaged OpenWebRX+ over it (`/etc/apt/preferences.d/openwebrx-fork`). After a pull it
+  is the whole of a deployment. `docs/install.md` is the account for whoever sets up a machine.
+  - Every build is its own version, the commit on the end of the one in `debian/changelog`
+    (`1.2.133+fork52.g887671a2`), so apt sees each as newer than the last. The build writes
+    `owrx/build.py` into what it packages; `owrx/version.py` reads it, and the receiver says it in
+    its log and to `openwebrx --version`. The checkout never has that file.
+  - The build runs the tests, and a failing one stops it before anything is installed. Tests that
+    need the checkout (`external/`) skip where it is not there.
+  - `--build-only` leaves the `.deb` next to the checkout; the package is `Architecture: all`, so
+    one built anywhere installs anywhere. `--dirty` packages the working tree, and a dirty tree
+    stops a deployment otherwise.
+- A machine may still run the fork the old way, out of a checkout, with a drop-in that points the
+  service at it. That drop-in is what decides what runs, whatever is installed; `deploy.sh` finds
+  one and offers to remove it.
 - The server reads the page files (`htdocs`) from disk for every request. A change to them is live as
   soon as the files are in the checkout the receiver runs from. Python changes need a restart of the
   service, which disconnects whoever is listening.

@@ -17,7 +17,7 @@ from socketserver import ThreadingMixIn
 from owrx.service import Services
 from owrx.websocket import WebSocketConnection
 from owrx.reporting import ReportingEngine
-from owrx.version import openwebrx_version
+from owrx.version import openwebrx_version, full_version
 from owrx.audio.queue import DecoderQueue
 from owrx.admin import add_admin_parser, run_admin_action
 from owrx.reporting import ReportingEngine
@@ -91,7 +91,7 @@ def main():
         logging.getLogger().setLevel(logging.DEBUG)
 
     if args.version:
-        print("OpenWebRX+ version {version}".format(version=openwebrx_version))
+        print("OpenWebRX+ version {version}".format(version=full_version))
         return 0
 
     CoreConfig.load(args.config)
@@ -120,7 +120,7 @@ Support and info:       https://groups.io/g/openwebrx
         flush=True
     )
 
-    logger.info("OpenWebRX+ version {0} starting up...".format(openwebrx_version))
+    logger.info("OpenWebRX+ version {0} starting up...".format(full_version))
 
     for sig in [signal.SIGINT, signal.SIGTERM]:
         signal.signal(sig, handleSignal)

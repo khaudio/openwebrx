@@ -1,5 +1,5 @@
 Source: openwebrx
-Maintainer: Marat Fayzullin <luarvique@gmail.com>
+Maintainer: khaudio <29213041+khaudio@users.noreply.github.com>
 Section: hamradio
 Priority: optional
 Rules-Requires-Root: no
@@ -9,8 +9,8 @@ Build-Depends: debhelper (>= 11),
                python3-all (>= 3.5),
                python3-setuptools
 Homepage: https://www.openwebrx.de/
-Vcs-Browser: https://github.com/luarvique/openwebrx
-Vcs-Git: https://github.com/luarvique/openwebrx.git
+Vcs-Browser: https://github.com/khaudio/openwebrx
+Vcs-Git: https://github.com/khaudio/openwebrx.git
 
 Package: openwebrx
 Architecture: all
@@ -60,4 +60,8 @@ Recommends: python3-digiham (>= 0.6.11),
             lame,
             dream
 Description: multi-user web sdr
- Open source, multi-user SDR receiver with a web interface
+ Open source, multi-user SDR receiver with a web interface.
+ .
+ This is a fork of OpenWebRX+: a layout for phones, zones of channels listened to at once,
+ the decoders of DSD-FME, the gain and the width of the band set while listening, and tags
+ on bookmarks. It takes the place of the openwebrx package and uses its dependencies.

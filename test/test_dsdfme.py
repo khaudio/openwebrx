@@ -223,7 +223,10 @@ class CallParserTest(TestCase):
 
     def testWhatThePatchPrintsIsWhatIsRead(self):
         # the two ends of this are in two places; hold them together
-        patch = (REPO / "external" / "patches" / "dsd-fme" / "0001-say-who-is-talking.patch").read_text()
+        patchFile = REPO / "external" / "patches" / "dsd-fme" / "0001-say-who-is-talking.patch"
+        if not patchFile.exists():
+            self.skipTest("external/ is not here: this is not a checkout")
+        patch = patchFile.read_text()
         self.assertIn('"\\nOWRX CALL %d %s\\n"', patch)
         self.assertIn('"\\nOWRX END %d\\n"', patch)
 

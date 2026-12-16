@@ -1,102 +1,121 @@
 # Installing this fork
 
-This fork does not come as a package. It runs on top of an installed OpenWebRX+: the packages bring
-the DSP libraries, the connectors to the SDR devices, the service and its user, and the fork takes
-the place of the receiver's own code. Nothing of the installed OpenWebRX+ is changed, and going back
-to it is removing one file.
+This fork builds its own Debian package and installs as the receiver. Clone it, run one command,
+and the machine has a receiver: the service, its user, its data directory and the web admin. There
+is no OpenWebRX+ to install first and nothing to swap afterwards.
 
-This is how the receiver the fork is developed on is set up: Debian 13, OpenWebRX+ 1.2.133 from its
-package repository, with `python3-csdr` 0.18.45, `digiham` 0.6.11, `owrx-connector` 0.6.5 and
-`codecserver` 0.2.0. It has not been tried on a machine that was set up from nothing by these steps,
-nor on other systems. The fork was taken from OpenWebRX+ 1.2.133; a much newer or older set of
-packages may not fit it.
+What it does not build is the signal processing: the DSP library, the connectors to the SDR devices
+and the decoders are the packages of OpenWebRX+, and the deployment adds that package repository and
+takes them from it. So the fork stays the size of a fork, and the parts that are the same as
+upstream's stay upstream's.
 
-## 1. Install OpenWebRX+
+## What it runs on
 
-Follow its own instructions: packages for Debian, Ubuntu and Raspberry Pi OS are in the
-[package repository](https://luarvique.github.io/ppa/). Get it to the point where the receiver page
-opens in a browser and the SDR is received. If something does not work at this point, it is not the
-fork.
+The package repository of OpenWebRX+ has what is needed for:
 
-Make a user for the settings pages, if there is none yet:
+| | |
+|---|---|
+| Debian | 11 bullseye, 12 bookworm, 13 trixie |
+| Ubuntu | 22.04 jammy, 24.04 noble |
+| Architectures | amd64, arm64, armhf |
 
-    sudo openwebrx admin adduser NAME
+A Raspberry Pi 4 or 5 running Raspberry Pi OS (which says it is Debian bookworm or trixie) is one of
+those; so is Debian on a Pi. The receiver the fork is developed on is Debian 13 on amd64. Anything
+else would have to build `python3-csdr` and `owrx-connector` by hand first, and the deployment stops
+and says so rather than pretending.
 
-## 2. Get the fork
+The package itself is `Architecture: all`: it is Python and a web page. One built on any machine
+installs on any other.
 
-Put it where the user the service runs as (`openwebrx`) can read it. A home directory usually is not
-such a place.
+## Installing
 
-    sudo mkdir -p /srv/openwebrx-fork
-    sudo chown "$USER" /srv/openwebrx-fork
-    git clone --recurse-submodules URL-OF-THIS-REPOSITORY /srv/openwebrx-fork
+    git clone https://github.com/khaudio/openwebrx.git
+    cd openwebrx
+    deploy/deploy.sh
 
-Any directory will do; the steps below call it `/srv/openwebrx-fork`. The submodules are the sources
-of the decoders under `external/`; a receiver that does not build those does not need them, and
-`git clone` without `--recurse-submodules` is enough.
+The first run adds the package repository, installs what it takes to build a package, builds one
+from the commit that is checked out, installs it with its dependencies, and starts the service. It
+asks for a password for the web admin (the user is called `admin`); leaving it empty is allowed, and
+`sudo openwebrx admin adduser NAME` makes a user later.
 
-## 3. Run the fork in place of the packaged code
+It ends by saying where the receiver page is. There is nothing else to do.
 
-The service is started by systemd. A file next to its unit says what to start instead:
-
-    sudo mkdir -p /etc/systemd/system/openwebrx.service.d
-    sudo tee /etc/systemd/system/openwebrx.service.d/10-fork.conf > /dev/null <<'EOF'
-    # Runs the fork instead of the packaged code. To go back to the package: remove this file, then
-    #   systemctl daemon-reload && systemctl restart openwebrx
-    [Service]
-    ExecStart=
-    ExecStart=/usr/bin/python3 /srv/openwebrx-fork/openwebrx.py
-    EOF
-    sudo systemctl daemon-reload
-    sudo systemctl restart openwebrx
-
-The empty `ExecStart=` is needed: it takes away what the unit starts, and the line after it says what
-to start. To see that it worked:
-
-    systemctl status openwebrx        # shows the python3 line from above as what runs
-    journalctl -u openwebrx -n 30     # ends in "Ready to serve requests."
-
-and on the receiver page the mode buttons end with **Zones**, and the settings have a page of that
-name.
-
-The fork uses the settings, bookmarks and users that are there: they are in the data directory of
-the installed OpenWebRX+ (`/var/lib/openwebrx`) and in `/etc/openwebrx`, where the packaged code has
-them, and it keeps what it adds (`zones.json`) in the same place.
-
-## 4. The decoders that are installed separately
-
-Some modes need a program the receiver does not ship: the software voice codec for DMR, NXDN,
-D-Star and YSF, and DSD-FME for P25 and for digital channels in zones. `external/` builds and
-installs them, on the receiver or, if its disk is small, on another machine with Docker:
-
-    external/manage.py list                 # what there is, and what is installed
-    external/manage.py install dsd-fme      # build and install on this machine
-
-`external/README.md` has the rest. Restart the receiver afterwards. None of this is needed for the
-receiver to run; without a program, the modes that need it are not offered.
+Cloning with `--recurse-submodules` is only for building the decoders under `external/` from source
+(see `external/README.md`); a receiver that does not do that does not need them, and they are not
+part of the package.
 
 ## Updating
 
-    cd /srv/openwebrx-fork
     git pull
-    sudo systemctl restart openwebrx
+    deploy/deploy.sh
 
-What is under `htdocs` (the pages) is read from disk for every request, so a change to it is there
-with the next reload of the page. A change to the Python code needs the restart, which disconnects
-whoever is listening.
+Every build is its own version, with the commit it was built from on the end of it
+(`1.2.133+fork52.g887671a2`), so apt sees each as newer than the last and what is on a machine can
+be told from what is in the repository:
 
-## Going back
+    dpkg -l openwebrx                 # the version that is installed
+    openwebrx --version               # the same, from the receiver itself
+    journalctl -u openwebrx | head    # the line it logs as it starts
 
-    sudo rm /etc/systemd/system/openwebrx.service.d/10-fork.conf
-    sudo systemctl daemon-reload
-    sudo systemctl restart openwebrx
+Settings, bookmarks, zones and users live in `/var/lib/openwebrx` and are never touched by a
+deployment. Neither is anything in `/etc/openwebrx` that has been edited.
 
-The packaged code runs again, with the same settings. It does not know what the fork has added: set
-the "Initial modulation" of a profile that starts in a mode of the fork (Zones, or one of the modes
-by DSD-FME) to something else first. `zones.json` is left alone and is there again when the fork is.
+## What the deployment does
 
-## What is one's own
+| | |
+|---|---|
+| `/etc/apt/sources.list.d/openwebrx-plus.list` | where the DSP packages come from |
+| `/etc/apt/preferences.d/openwebrx-fork` | keeps apt from putting the packaged OpenWebRX+ over this one |
+| `/usr/lib/python3/dist-packages/owrx`, `csdr`, `htdocs` | the receiver's own code |
+| `/usr/bin/openwebrx` | what the service starts |
+| `/lib/systemd/system/openwebrx.service` | the service |
+| `/etc/openwebrx/` | the band plans, the bookmarks of the installation, `openwebrx.conf` |
+| `/var/lib/openwebrx/` | what the receiver is set up as, and what it has collected |
 
-Zones are made on the receiver (settings, "Zones"), by hand or by import, and are kept in its data
-directory. None are shipped: the channels around a receiver are that receiver's. `.gitignore` keeps
-zone files and a directory `local/` out of this repository, for lists and notes kept next to the code.
+The package repository of OpenWebRX+ has a package named `openwebrx` as well. Without the
+preferences file, the next `apt upgrade` would quietly replace this fork with it. That is what the
+file is for, and removing it is how one goes back:
+
+    sudo rm /etc/apt/preferences.d/openwebrx-fork
+    sudo apt install --allow-downgrades openwebrx
+
+## Other ways to run it
+
+**Build here, install there.** On a machine that is not the receiver:
+
+    deploy/deploy.sh --build-only
+
+which leaves `openwebrx_<version>_all.deb` next to the checkout. On the receiver:
+
+    sudo apt install ./openwebrx_<version>_all.deb
+
+The dependencies still have to be reachable there, so that machine needs the package repository of
+OpenWebRX+ (the first lines of `deploy/deploy.sh` say how it is added, or run `deploy/deploy.sh
+--build-only` there once).
+
+**Build what is not committed.** `deploy/deploy.sh --dirty` packages the working tree instead of the
+commit, and says so in the version. Without it a dirty tree stops the deployment, because a package
+built from the commit would not have those changes in it and the mistake is a quiet one.
+
+**Leave apt alone.** `--no-deps` skips the repository and the build tools, for a machine that has
+them already.
+
+## From a machine that ran the fork the old way
+
+The fork used to run out of a checkout, with a drop-in that pointed the service at it
+(`/etc/systemd/system/openwebrx.service.d/10-fork.conf`). The drop-in is what decides what runs, so
+it has to go, or the package that was just installed is not what the receiver is using.
+`deploy/deploy.sh` finds such a file, shows it and offers to remove it; `--take-over` answers yes
+and `--keep-drop-in` answers no. The checkout it pointed at can be deleted afterwards.
+
+## When something does not work
+
+- The build runs the receiver's own tests, and a failing test stops it before anything is installed.
+  That is deliberate: a commit that does not pass them does not get onto a receiver.
+- `journalctl -u openwebrx -f` while reloading the page is where errors of the receiver itself show.
+- A receiver that starts but finds no SDR is usually a missing connector or a device the user
+  `openwebrx` may not open; `dpkg -l | grep connector` and the device's permissions are the places
+  to look.
+- The version of the DSP packages and this fork have to fit each other. The fork was taken from
+  OpenWebRX+ 1.2.133 and is developed against `python3-csdr` 0.18.45, `owrx-connector` 0.6.5,
+  `digiham` 0.6.11 and `codecserver` 0.2.0. A much newer set may not fit it.

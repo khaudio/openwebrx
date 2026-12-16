@@ -16,3 +16,6 @@ zones.json.*
 zones-*.csv
 # a place for whatever else is one's own: lists of channels to import, notes on the systems around
 /local/
+
+# written by deploy/deploy.sh into what it packages, never into the checkout
+owrx/build.py
