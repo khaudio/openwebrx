@@ -40,9 +40,37 @@ asks for a password for the web admin (the user is called `admin`); leaving it e
 
 It ends by saying where the receiver page is. There is nothing else to do.
 
-Cloning with `--recurse-submodules` is only for building the decoders under `external/` from source
-(see `external/README.md`); a receiver that does not do that does not need them, and they are not
-part of the package.
+`make install` does the same, for hands that type that first; `make` on its own says what else
+there is. Nothing in the receiver is compiled, so there is no build step of its own: the server is
+Python and the page is plain JavaScript and CSS.
+
+## The decoders
+
+Most of what the receiver can decode is other programs. They come in three kinds, and a deployment
+treats them differently:
+
+- **Part of the receiver.** FAX, SSTV, AIS, FLEX, POCSAG, ISM, RDS, CW, RTTY, SAM and the rest are
+  in the DSP library, which is a dependency: they are there as soon as the receiver is.
+- **Packages.** `digiham` (DMR, YSF, D-Star, NXDN, P25 phase 1), `direwolf` (APRS), `dumpvdl2`,
+  `acarsdec`, `dumphfdl`, `rtl-433`, `multimon-ng`, `dablin`, `dump1090-fa-minimal`, `redsea` and
+  more are `Recommends` of this package, and apt installs those by default. So they arrive with the
+  receiver and nothing has to be done about them. `apt install --no-install-recommends` is how to
+  say no.
+- **Built from source** (`external/`): the decoders that nobody packages, because of the patents on
+  what they decode. That is `dsd-fme`, which is what the modes starting with "DSD" are, and
+  `mbelib` and `codecserver-softmbe` under it. These are **not** installed by a plain deployment:
+
+      deploy/deploy.sh --with-external     # with the deployment
+      external/manage.py install --all     # or at any time afterwards
+      external/manage.py list              # what is there and what is not
+
+  It wants compilers and a few hundred megabytes of room, and takes a while on a small machine.
+  `external/README.md` says how it works, including building them on one machine for another.
+  Cloning with `--recurse-submodules` is not needed for it: what is built is the commit this
+  repository pins, which `external/manage.py` fetches itself when the submodule is not checked out.
+
+A receiver without any of the third kind does everything else it did before; the modes it cannot do
+are not offered. The "Features" page of a running receiver says what it found.
 
 ## Updating
 
@@ -98,7 +126,10 @@ commit, and says so in the version. Without it a dirty tree stops the deployment
 built from the commit would not have those changes in it and the mistake is a quiet one.
 
 **Leave apt alone.** `--no-deps` skips the repository and the build tools, for a machine that has
-them already.
+them already. `--no-test` builds without running the tests.
+
+**Through make.** `make deb`, `make install`, `make external`, `make test`, `make clean`. They are
+one line each and call what is above; the options are on `deploy/deploy.sh`.
 
 ## From a machine that ran the fork the old way
 

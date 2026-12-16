@@ -24,6 +24,7 @@ set -euo pipefail
 BUILD_ONLY=0
 NO_DEPS=0
 NO_TEST=0
+WITH_EXTERNAL=0
 TAKE_OVER=
 DIRTY=0
 KEEP=0
@@ -35,6 +36,8 @@ Usage: deploy/deploy.sh [options]
   --build-only   build the package and stop; say where it is
   --no-deps      do not touch apt: no repository, no build tools
   --no-test      build without running the receiver's tests
+  --with-external  build and install the decoders that nobody packages (external/), which
+                 takes compilers, a few hundred megabytes and a while
   --dirty        build what is in the working tree, not what is committed
   --take-over    remove a drop-in that runs the fork from a checkout, without asking
   --keep-drop-in leave such a drop-in alone, without asking
@@ -48,6 +51,7 @@ while [ $# -gt 0 ]; do
         --build-only) BUILD_ONLY=1 ;;
         --no-deps) NO_DEPS=1 ;;
         --no-test) NO_TEST=1 ;;
+        --with-external) WITH_EXTERNAL=1 ;;
         --dirty) DIRTY=1 ;;
         --take-over) TAKE_OVER=yes ;;
         --keep-drop-in) TAKE_OVER=no ;;
@@ -237,6 +241,15 @@ if [ -f "$DROPIN" ]; then
     fi
 fi
 
+# The decoders that come as packages are Recommends of this one, so apt has them already. The ones
+# that nobody packages, because of the patents on what they decode or because nobody has, are built
+# from the sources that external/ pins (external/README.md). They are asked for, not assumed: they
+# want compilers and a few hundred megabytes, and a receiver without them does what it did before.
+if [ "$WITH_EXTERNAL" = 1 ]; then
+    say "building the decoders that are not packaged (external/)"
+    "$REPO/external/manage.py" install --all
+fi
+
 $SUDO systemctl enable --now openwebrx >/dev/null 2>&1 || true
 $SUDO systemctl restart openwebrx
 sleep 2
@@ -248,6 +261,13 @@ echo
 echo "    openwebrx $VERSION"
 echo "    the receiver page: http://$(hostname -I 2>/dev/null | awk '{print $1}'):${PORT:-8073}/"
 echo
+if [ "$WITH_EXTERNAL" = 0 ] && ! "$REPO/external/manage.py" check >/dev/null 2>&1; then
+    echo "    some decoders that this receiver knows are not installed. The ones that come as"
+    echo "    packages are in now; the ones that have to be built are not:"
+    echo "        external/manage.py list          what is there and what is not"
+    echo "        deploy/deploy.sh --with-external build and install them"
+    echo
+fi
 echo "    its log:           journalctl -u openwebrx -f"
 echo "    what is installed: dpkg -l openwebrx"
 echo "    back to the packaged OpenWebRX+:"

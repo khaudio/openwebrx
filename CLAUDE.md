@@ -104,6 +104,11 @@ installation. The page is plain JavaScript and CSS without a build step.
   - `--build-only` leaves the `.deb` next to the checkout; the package is `Architecture: all`, so
     one built anywhere installs anywhere. `--dirty` packages the working tree, and a dirty tree
     stops a deployment otherwise.
+  - The decoders that come as packages are `Recommends` of this one, so apt brings them with it.
+    The ones that are built because nobody packages them (`external/`: dsd-fme and what is under
+    it) are not: `--with-external` does them, and a deployment that leaves them out says so.
+  - Nothing in the receiver is compiled, so there is no build step of its own. The `Makefile` is a
+    front for the above and the tests, one line per target, for hands that type `make` first.
 - A machine may still run the fork the old way, out of a checkout, with a drop-in that points the
   service at it. That drop-in is what decides what runs, whatever is installed; `deploy.sh` finds
   one and offers to remove it.
