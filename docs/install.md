@@ -107,6 +107,63 @@ file is for, and removing it is how one goes back:
     sudo rm /etc/apt/preferences.d/openwebrx-fork
     sudo apt install --allow-downgrades openwebrx
 
+## The SDR
+
+A deployment installs no drivers: a receiver is whatever hardware somebody has, and drivers for
+devices that are not there are noise. One command per device, once:
+
+    deploy/drivers.sh --list      what it knows about
+    deploy/drivers.sh --check     what is installed, and what is plugged in
+    deploy/drivers.sh hackrf      a HackRF, including the HackRF Pro
+    deploy/drivers.sh bladerf     a bladeRF 1 or 2.0 micro
+
+It installs the SoapySDR module for the device and the library under it, which is what the
+receiver's connectors talk to, and the device's own tools, which are what one reaches for when
+something does not work. Then it sees to the part that is easy to miss: that the user the service
+runs as may open the device.
+
+- **The HackRF Pro needs nothing of its own.** It says it is a HackRF One on the bus
+  (`1d50:6089`), so the ordinary libhackrf and its udev rule are all of it.
+- **A bladeRF needs a rule the packaged one does not give it.** What comes with the bladeRF hands
+  the device to whoever is logged in at the machine (`TAG+="uaccess"`), and a receiver runs as a
+  system user with no session: on a machine nobody is logged into, which is what a receiver
+  usually is, that is nothing at all. `drivers.sh` adds a rule that puts the device in `plugdev`,
+  which the receiver's user is in. It also says what to do about the FPGA image, which a bladeRF
+  loads at every power-up and Debian keeps in `non-free-firmware`.
+- **An RTL-SDR dongle** gets the kernel's television driver kept off it.
+- **An SDRplay** needs its maker's own driver, which nobody may package; the OpenWebRX+ package
+  repository has the way to it.
+
+A device that was plugged in before its rule was installed keeps the permissions it had: unplug it
+and plug it in again. `deploy/drivers.sh --check` says what is there, and asks the device nothing,
+so it can be run while the receiver is using it.
+
+## Moving a receiver to another machine
+
+What a receiver has been set up as lives in `/var/lib/openwebrx`: `settings.json` (everything the
+settings pages set, the SDR and its profiles), `bookmarks.json`, `zones.json`, and `users.json`
+(the users of the settings pages, with their passwords hashed). Nothing of it is in this
+repository, and none of it should ever be: it says where the receiver is and what is listened to
+around it.
+
+    deploy/settings.sh save              # on the machine that has them
+    scp local/openwebrx-*.tar.gz pi:     # or however it gets there
+    deploy/settings.sh load openwebrx-....tar.gz    # on the other one
+
+`save` without a name writes into `local/`, which `.gitignore` keeps out of the repository, and
+makes the file readable by you alone. `show FILE` says what is in one without unpacking it: the
+receiver's name, its SDRs and how many profiles, zones and bookmarks there are. `load` keeps what
+is on the machine already (`/var/lib/openwebrx/before-load-<when>.tar.gz`), stops the receiver,
+puts the files in place with the right owner, and starts it again.
+
+What is not carried: what the receiver has downloaded for itself (the shortwave schedule, the
+repeaters, the other receivers on the map), which comes back by itself, and `/etc/openwebrx`, which
+belongs to the package. The users come with it, so the admin password on the new machine becomes
+the one from the old.
+
+The SDR has to be there, with its driver, or the receiver starts and finds nothing:
+`deploy/drivers.sh --check`.
+
 ## Other ways to run it
 
 **Build here, install there.** On a machine that is not the receiver:

@@ -11,6 +11,9 @@ help:
 	@echo "make test       run the receiver's tests"
 	@echo "make clean      remove packages built here"
 	@echo
+	@echo "deploy/drivers.sh hackrf    what an SDR needs; --list, --check"
+	@echo "deploy/settings.sh save     a receiver's settings, to take to another machine"
+	@echo
 	@echo "An installation, and every deployment after a pull, is 'make install' or"
 	@echo "deploy/deploy.sh itself, which takes the options. See docs/install.md."
 

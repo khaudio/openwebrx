@@ -66,6 +66,8 @@ installation. The page is plain JavaScript and CSS without a build step.
 | `test/` | Unit tests (`unittest`). |
 | `devtools/` | Probes, harnesses and the screenshot tool. See `devtools/README.md`. |
 | `deploy/deploy.sh` | Builds the fork into a Debian package and installs it. See `docs/install.md`. |
+| `deploy/drivers.sh` | What an SDR needs on the machine, one device at a time. Not part of a deployment. |
+| `deploy/settings.sh` | A receiver's own settings, bookmarks, zones and users, off one machine and onto another. |
 | `debian/` | What that package is: its dependencies, its service, what it does when installed. |
 | `docs/roadmap.md` | What has been asked for and is not built yet, in order, with what is known about each. |
 | `docs/ux-notes.md` | Why the controls of the page are the way they are: what was weighed, what was read, what other programs do. |
@@ -109,6 +111,16 @@ installation. The page is plain JavaScript and CSS without a build step.
     it) are not: `--with-external` does them, and a deployment that leaves them out says so.
   - Nothing in the receiver is compiled, so there is no build step of its own. The `Makefile` is a
     front for the above and the tests, one line per target, for hands that type `make` first.
+- **Drivers are not part of a deployment** (`deploy/drivers.sh`): a receiver is whatever hardware
+  somebody has. One command per device, and `--check` says what is installed and what is plugged
+  in, asking the device nothing, so it runs while the receiver is using it. A HackRF Pro needs
+  nothing of its own: it says it is a HackRF One on the bus (`1d50:6089`). A bladeRF does: what
+  comes with it tags the device for whoever is logged in (`uaccess`), which on a receiver is
+  nobody, so the script puts it in `plugdev` instead.
+- **What a receiver has been set up as is its own** (`deploy/settings.sh save|show|load`):
+  `settings.json`, `bookmarks.json`, `zones.json` and `users.json` in `/var/lib/openwebrx`. That is
+  how it moves between machines, and `save` writes into `local/`, which git keeps out. None of it
+  belongs in the repository: it says where the receiver is and what is listened to around it.
 - A machine may still run the fork the old way, out of a checkout, with a drop-in that points the
   service at it. That drop-in is what decides what runs, whatever is installed; `deploy.sh` finds
   one and offers to remove it.
